@@ -142,6 +142,18 @@ final class AppleTranslationCoordinator: ObservableObject {
             complete(work.id, with: .failure(error))
         }
     }
+
+    /// Availability of the "en → target" pair as a representative probe for
+    /// whether the target language's model is installed (Apple downloads
+    /// models per language, not per pair). Shared by the settings hint and
+    /// the quick panel's pin-during-download logic. LanguageAvailability is
+    /// not Sendable, so it lives entirely in this nonisolated region.
+    nonisolated static func availabilityStatus(targetIdentifier: String) async -> LanguageAvailability.Status {
+        await LanguageAvailability().status(
+            from: Locale.Language(identifier: "en"),
+            to: Locale.Language(identifier: targetIdentifier)
+        )
+    }
 }
 
 /// Protocol shim so phase-2 backends (OpenAI-compatible APIs) can swap in

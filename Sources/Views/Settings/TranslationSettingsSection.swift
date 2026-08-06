@@ -50,26 +50,13 @@ struct TranslationSettingsSection: View {
             }
         }
         .task {
-            supportedLanguages = await Self.fetchSupportedLanguages()
+            supportedLanguages = await AppleTranslationProvider().supportedTargetLanguages()
         }
         .task(id: "\(targetLanguage)|\(languageManager.current)") {
-            targetStatus = await Self.fetchStatus(targetIdentifier: resolvedIdentifier)
+            targetStatus = await AppleTranslationCoordinator.availabilityStatus(
+                targetIdentifier: resolvedIdentifier
+            )
         }
-    }
-
-    // LanguageAvailability is not Sendable, so it must be created and used
-    // within one nonisolated region instead of crossing out of the MainActor.
-    private nonisolated static func fetchSupportedLanguages() async -> [Locale.Language] {
-        await LanguageAvailability().supportedLanguages
-    }
-
-    /// `status(from:to:)` requires a source; English is a representative probe
-    /// since Apple's models are downloaded per language, not per pair.
-    private nonisolated static func fetchStatus(targetIdentifier: String) async -> LanguageAvailability.Status {
-        await LanguageAvailability().status(
-            from: Locale.Language(identifier: "en"),
-            to: Locale.Language(identifier: targetIdentifier)
-        )
     }
 
     private var resolvedIdentifier: String {

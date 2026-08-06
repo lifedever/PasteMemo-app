@@ -2494,11 +2494,26 @@ struct QuickPanelView: View {
         case nil, .failed:
             let itemID = item.itemID
             Task { @MainActor in
-                try? await AppleTranslationCoordinator.shared.translate(
+                // First-ever translation into this language triggers the system
+                // model-download sheet, which attaches to the panel window — and
+                // the panel auto-dismisses on focus loss, which would tear the
+                // sheet down. Pin the panel for the download, then restore.
+                let needsDownload = await AppleTranslationCoordinator
+                    .availabilityStatus(targetIdentifier: targetID) == .supported
+                let wasPinned = isPanelPinned
+                if needsDownload, !wasPinned {
+                    isPanelPinned = true
+                    QuickPanelWindowController.shared.isPinned = true
+                }
+                _ = try? await AppleTranslationCoordinator.shared.translate(
                     text: source,
                     itemID: itemID,
                     target: Locale.Language(identifier: targetID)
                 )
+                if needsDownload, !wasPinned, isPanelPinned {
+                    isPanelPinned = false
+                    QuickPanelWindowController.shared.isPinned = false
+                }
             }
         }
         return true
