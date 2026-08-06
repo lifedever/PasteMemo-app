@@ -87,14 +87,6 @@ struct MainWindowView: View {
             detailView
         }
         .searchable(text: $searchText, prompt: L10n.tr("search.placeholder"))
-        .background {
-            // Session host for the ⌘K "Translate" action — required here too
-            // so translation works even when the quick panel was never opened
-            // (see TranslationHostView; multiple mounted hosts are safe).
-            if #available(macOS 15.0, *) {
-                TranslationHostView()
-            }
-        }
         .onChange(of: selectedFilter) {
             selectedItems.removeAll()
             selectionAnchor = nil
@@ -947,28 +939,6 @@ struct MainWindowView: View {
             }
         case .openInPreview:
             QuickLookHelper.shared.openInPreviewApp(item: item)
-        case .translate:
-            // The main window has no target app to paste into — translate
-            // (cached or fresh), then copy the result (mirrors `.pasteOCR`).
-            if #available(macOS 15.0, *),
-               let source = TranslationSettings.sourceText(for: item) {
-                let itemID = item.itemID
-                let targetID = TranslationSettings.resolvedTargetIdentifier
-                Task { @MainActor in
-                    guard let text = try? await AppleTranslationCoordinator.shared.translate(
-                        text: source,
-                        itemID: itemID,
-                        target: Locale.Language(identifier: targetID)
-                    ) else {
-                        ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("quick.translation.failed"), icon: .info))
-                        return
-                    }
-                    let pasteboard = NSPasteboard.general
-                    pasteboard.clearContents()
-                    pasteboard.setString(text, forType: .string)
-                    ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
-                }
-            }
         case .addToRelay:
             let items = selectedItems.count > 1 ? selectedClipItems : [item]
             RelayManager.shared.addToQueue(clipItems: items)

@@ -99,10 +99,10 @@ struct QuickPreviewPane: View {
         VStack(spacing: 0) {
             Group {
                 if item.isSensitive {
-                    SensitiveMask { quickContentWithTranslation }
+                    SensitiveMask { quickContentArea }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    quickContentWithTranslation
+                    quickContentArea
                 }
             }
             .background(Color.primary.opacity(0.04))
@@ -149,25 +149,6 @@ struct QuickPreviewPane: View {
             }
         }
         } // zombie-object guard: isDeleted alone is unsafe after deleteAndNotify — see QuickPanelView.swift
-    }
-
-    /// `quickContentArea` plus the on-demand translation card (⌘I). Wrapped at
-    /// this level — inside the sensitive mask, outside the per-type branches —
-    /// so every text-like branch gets the card without touching each one.
-    /// Image clips instead embed the card next to their OCR card (see
-    /// `imagePreviewWithOCR`).
-    @ViewBuilder
-    private var quickContentWithTranslation: some View {
-        if #available(macOS 15.0, *), item.contentType != .image {
-            VStack(spacing: 0) {
-                quickContentArea
-                TranslationSnippetCard(item: item, searchText: searchText)
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 10)
-            }
-        } else {
-            quickContentArea
-        }
     }
 
     @ViewBuilder
@@ -352,10 +333,6 @@ struct QuickPreviewPane: View {
 
             if ocrEnabled, let ocrText = item.ocrText, !ocrText.isEmpty {
                 ocrSnippetCard(text: ocrText)
-            }
-
-            if #available(macOS 15.0, *) {
-                TranslationSnippetCard(item: item, searchText: searchText)
             }
         }
         .padding(10)

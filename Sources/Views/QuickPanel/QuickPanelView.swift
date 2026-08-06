@@ -326,15 +326,6 @@ struct QuickPanelView: View {
             .allowsHitTesting(true)
         }
         } // ZStack
-        .background {
-            // Hidden host that owns the TranslationSession — on macOS 15 the
-            // session is only reachable through `.translationTask`, so it must
-            // live in a view. The panel hides via orderOut (view stays in the
-            // hierarchy), so the host survives across panel show/hide.
-            if #available(macOS 15.0, *) {
-                TranslationHostView()
-            }
-        }
         .onAppear {
             store.configure(modelContext: modelContext)
             rebuildGroupedItems()
@@ -364,9 +355,6 @@ struct QuickPanelView: View {
             showCommandPalette = false
             suggestionsArmed = false
             userTypedSlash = false
-            if #available(macOS 15.0, *) {
-                AppleTranslationCoordinator.shared.cancelPending()
-            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .quickPanelPinnedResignKey)) { _ in
             // Pinned + user clicked another app: release search focus so the text field
@@ -1111,9 +1099,6 @@ struct QuickPanelView: View {
                     footerKey("↑↓", L10n.tr("quick.navigate"))
                     footerKey("⌘O", cmdOFooterLabel)
                     footerKey("⌘T", isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin"))
-                    if TranslationSettings.isEnabled {
-                        footerKey("⌘I", L10n.tr("cmd.translate"))
-                    }
                     if !HotkeyManager.shared.isManagerCleared {
                         footerKey(
                             shortcutDisplayString(
@@ -1650,9 +1635,6 @@ struct QuickPanelView: View {
             case 31:
                 if hasCmd { handleOpenLink(); return nil }
                 return event
-            case 34: // Cmd+I — 翻译当前条目；译文就绪后再按一次粘贴译文
-                if hasCmd, handleTranslateOrPaste() { return nil }
-                return event
             case 36:
                 // Let IME confirm its candidate before handling Enter
                 if let textView = event.window?.firstResponder as? NSTextView,
@@ -1792,8 +1774,6 @@ struct QuickPanelView: View {
             if let item = currentItem {
                 pasteOCRText(for: item)
             }
-        case .translate:
-            _ = handleTranslateOrPaste()
         case .openInPreview:
             if let item = currentItem {
                 QuickLookHelper.shared.openInPreviewApp(item: item)
@@ -2471,73 +2451,6 @@ struct QuickPanelView: View {
             }
             clipboardManager.pasteAsPlainText(text, targetApp: appToRestore)
         }
-    }
-
-    /// ⌘I / palette "Translate": first invocation translates the selected clip
-    /// (the result shows as a card in the preview pane); invoking again once
-    /// the translation is ready pastes it. Returns false when translation
-    /// doesn't apply here (disabled, macOS 14, untranslatable clip) so the key
-    /// event can pass through.
-    @discardableResult
-    private func handleTranslateOrPaste() -> Bool {
-        guard #available(macOS 15.0, *), TranslationSettings.isEnabled,
-              !isMultiSelected,
-              let item = currentItem,
-              let source = TranslationSettings.sourceText(for: item) else { return false }
-        let targetID = TranslationSettings.resolvedTargetIdentifier
-        let key = TranslationKey(itemID: item.itemID, targetLanguage: targetID)
-        switch AppleTranslationCoordinator.shared.state(for: key) {
-        case .ready(let text):
-            pasteTranslatedText(text, for: item)
-        case .translating:
-            break  // already in flight; the preview card shows the spinner
-        case nil, .failed:
-            let itemID = item.itemID
-            Task { @MainActor in
-                // First-ever translation into this language triggers the system
-                // model-download sheet, which attaches to the panel window — and
-                // the panel auto-dismisses on focus loss, which would tear the
-                // sheet down. Pin the panel for the download, then restore.
-                let needsDownload = await AppleTranslationCoordinator
-                    .availabilityStatus(targetIdentifier: targetID) == .supported
-                let wasPinned = isPanelPinned
-                if needsDownload, !wasPinned {
-                    isPanelPinned = true
-                    QuickPanelWindowController.shared.isPinned = true
-                }
-                _ = try? await AppleTranslationCoordinator.shared.translate(
-                    text: source,
-                    itemID: itemID,
-                    target: Locale.Language(identifier: targetID)
-                )
-                if needsDownload, !wasPinned, isPanelPinned {
-                    isPanelPinned = false
-                    QuickPanelWindowController.shared.isPinned = false
-                }
-            }
-        }
-        return true
-    }
-
-    /// Paste a ready translation, mirroring `pasteOCRText`'s cached branch:
-    /// derived text goes through `writeStringToPasteboard` (PasteMemo-marked so
-    /// it doesn't re-enter history), then dismiss + activate + ⌘V in one tick.
-    /// With auto-paste off this copies instead, like `copyItemToClipboardAndDismiss`.
-    private func pasteTranslatedText(_ text: String, for item: ClipItem) {
-        let appToRestore = QuickPanelWindowController.shared.previousApp
-        markItemUsed(item)
-        writeStringToPasteboard(text)
-
-        guard quickPanelAutoPaste, let app = appToRestore else {
-            SoundManager.playCopy()
-            QuickPanelWindowController.shared.dismiss()
-            ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
-            return
-        }
-        SoundManager.playPaste()
-        QuickPanelWindowController.shared.dismiss()
-        app.activate()
-        clipboardManager.simulatePaste(targetApp: app)
     }
 
     private func writeStringToPasteboard(_ text: String) {
