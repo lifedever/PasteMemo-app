@@ -873,3 +873,20 @@
 "settings.imageGridDensity.dense" = "密";
 
 "settings.ocr.memoryHint" = "开启后会在后台用 Vision 识别图片中的文字，可能增加内存占用。";
+
+/* Translation (⌘I) */
+"cmd.translate" = "翻译";
+"cmd.pasteTranslation" = "粘贴译文";
+"quick.translation" = "译文";
+"quick.translation.translating" = "翻译中…";
+"quick.translation.failed" = "翻译失败";
+"quick.translation.retry" = "重试";
+"quick.translation.pasteHint" = "再按 ⌘I 粘贴译文";
+"settings.translation" = "翻译";
+"settings.translation.enable" = "启用翻译";
+"settings.translation.targetLanguage" = "目标语言";
+"settings.translation.followApp" = "跟随应用语言（%@）";
+"settings.translation.hint" = "翻译完全在本机通过 Apple 端上模型完成。在快捷面板中按 ⌘I 翻译选中条目。";
+"settings.translation.needsDownload" = "首次翻译时将下载该语言模型。";
+"settings.translation.installed" = "语言模型已就绪。";
+"settings.translation.unsupported" = "不支持该语言组合。";

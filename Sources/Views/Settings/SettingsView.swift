@@ -661,6 +661,13 @@ struct PreviewPane: View {
             .disabled(offlineModeEnabled)
 
             OCRSettingsSection()
+
+            // Translation requires the macOS 15 Translation framework; on
+            // macOS 14 the whole section (like every other entry point) is
+            // hidden.
+            if #available(macOS 15.0, *) {
+                TranslationSettingsSection()
+            }
         }
         .formStyle(.grouped)
     }

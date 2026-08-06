@@ -927,3 +927,20 @@
 "settings.imageGridDensity.dense" = "좁게";
 
 "settings.ocr.memoryHint" = "켜면 Vision으로 이미지 속 문자를 백그라운드에서 인식합니다. 메모리 사용량이 늘어날 수 있습니다.";
+
+/* Translation (⌘I) */
+"cmd.translate" = "번역";
+"cmd.pasteTranslation" = "번역문 붙여넣기";
+"quick.translation" = "번역문";
+"quick.translation.translating" = "번역 중…";
+"quick.translation.failed" = "번역 실패";
+"quick.translation.retry" = "다시 시도";
+"quick.translation.pasteHint" = "⌘I를 다시 누르면 번역문을 붙여넣습니다";
+"settings.translation" = "번역";
+"settings.translation.enable" = "번역 활성화";
+"settings.translation.targetLanguage" = "대상 언어";
+"settings.translation.followApp" = "앱 언어 따르기(%@)";
+"settings.translation.hint" = "번역은 Apple의 온디바이스 모델을 사용해 이 Mac에서만 수행됩니다. 빠른 패널에서 ⌘I를 눌러 선택한 항목을 번역하세요.";
+"settings.translation.needsDownload" = "처음 번역할 때 언어 모델을 다운로드합니다.";
+"settings.translation.installed" = "언어 모델이 준비되었습니다.";
+"settings.translation.unsupported" = "이 언어 조합은 지원되지 않습니다.";

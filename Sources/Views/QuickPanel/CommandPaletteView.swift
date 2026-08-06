@@ -16,6 +16,10 @@ enum CommandAction: Hashable {
     /// there's no target app, e.g. in the main window.
     case pasteOCR
     case openInPreview
+    /// Translate the clip's text on-device (macOS 15+). First run translates and
+    /// shows the result in the preview pane; once the translation for the current
+    /// target language is cached, the action becomes "Paste Translation".
+    case translate(willPaste: Bool)
     case showInFinder
     case copy
     case transform(RuleAction)
@@ -38,6 +42,7 @@ enum CommandAction: Hashable {
         case .retryOCR: "text.viewfinder"
         case .pasteOCR: "doc.text"
         case .openInPreview: "photo.on.rectangle.angled"
+        case .translate: "translate"
         case .showInFinder: "folder"
         case .copy: "doc.on.doc"
         case .transform: "wand.and.stars"
@@ -59,6 +64,7 @@ enum CommandAction: Hashable {
         case .retryOCR: L10n.tr("cmd.retryOCR")
         case .pasteOCR: L10n.tr("cmd.pasteOCR")
         case .openInPreview: L10n.tr("cmd.openInPreview")
+        case .translate(let willPaste): willPaste ? L10n.tr("cmd.pasteTranslation") : L10n.tr("cmd.translate")
         case .showInFinder: L10n.tr("cmd.showInFinder")
         case .copy: L10n.tr("cmd.copy")
         case .transform(let action): action.displayLabel
@@ -80,6 +86,7 @@ enum CommandAction: Hashable {
         case .retryOCR: "Y"
         case .pasteOCR: "G"
         case .openInPreview: "L"
+        case .translate: "I"
         case .showInFinder: "O"
         case .copy: "C"
         case .transform: nil
@@ -101,6 +108,7 @@ enum CommandAction: Hashable {
         case .retryOCR: 16   // Y
         case .pasteOCR: 5     // G
         case .openInPreview: 37 // L
+        case .translate: 34  // I
         case .showInFinder: 31 // O
         case .copy: 8        // C
         case .transform: nil
@@ -126,7 +134,7 @@ enum CommandAction: Hashable {
     var group: Int {
         switch self {
         case .paste, .pasteAndDestroy, .cmdEnter, .copyColorFormat: 0
-        case .retryOCR, .pasteOCR, .openInPreview, .showInFinder: 1
+        case .retryOCR, .pasteOCR, .translate, .openInPreview, .showInFinder: 1
         case .copy, .addToRelay, .splitAndRelay: 2
         case .pin, .toggleSensitive, .delete: 3
         case .transform, .runRule: 4
@@ -140,6 +148,7 @@ enum CommandAction: Hashable {
     var dismissesQuickPanel: Bool {
         switch self {
         case .paste, .pasteAndDestroy, .cmdEnter, .copy, .pasteOCR: true
+        case .translate(let willPaste): willPaste
         default: false
         }
     }
@@ -227,6 +236,22 @@ struct CommandPaletteContent: View {
            let item,
            canOpenInPreview(item) {
             list.append(.openInPreview)
+        }
+        // Translate (macOS 15+, on-device): any clip with translatable text.
+        // Once this item's translation for the current target language is
+        // cached, the row flips to "Paste Translation" and closes the panel.
+        if !isMultiSelected,
+           let item,
+           TranslationSettings.isEnabled,
+           TranslationSettings.sourceText(for: item) != nil {
+            if #available(macOS 15.0, *) {
+                let key = TranslationKey(
+                    itemID: item.itemID,
+                    targetLanguage: TranslationSettings.resolvedTargetIdentifier
+                )
+                let willPaste = AppleTranslationCoordinator.shared.cachedTranslation(for: key) != nil
+                list.append(.translate(willPaste: willPaste))
+            }
         }
         // File-based clips always offer "Show in Finder"; plain-text clips do too
         // when their content is itself an existing filesystem path.

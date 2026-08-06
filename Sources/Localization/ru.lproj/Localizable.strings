@@ -899,3 +899,20 @@
 "settings.imageGridDensity.dense" = "Плотная";
 
 "settings.ocr.memoryHint" = "Когда включено, PasteMemo распознаёт текст на изображениях в фоне с помощью Vision, что может увеличить расход памяти.";
+
+/* Translation (⌘I) */
+"cmd.translate" = "Перевести";
+"cmd.pasteTranslation" = "Вставить перевод";
+"quick.translation" = "Перевод";
+"quick.translation.translating" = "Перевод…";
+"quick.translation.failed" = "Не удалось перевести";
+"quick.translation.retry" = "Повторить";
+"quick.translation.pasteHint" = "Нажмите ⌘I ещё раз, чтобы вставить перевод";
+"settings.translation" = "Перевод";
+"settings.translation.enable" = "Включить перевод";
+"settings.translation.targetLanguage" = "Целевой язык";
+"settings.translation.followApp" = "Как язык приложения (%@)";
+"settings.translation.hint" = "Перевод выполняется полностью на этом Mac с помощью локальных моделей Apple. Нажмите ⌘I в быстрой панели, чтобы перевести выбранный элемент.";
+"settings.translation.needsDownload" = "Языковая модель будет загружена при первом переводе.";
+"settings.translation.installed" = "Языковая модель установлена.";
+"settings.translation.unsupported" = "Эта языковая пара не поддерживается.";

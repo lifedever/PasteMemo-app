@@ -885,3 +885,20 @@
 "settings.imageGridDensity.dense" = "密";
 
 "settings.ocr.memoryHint" = "開啟後會在背景用 Vision 辨識圖片中的文字，可能增加記憶體佔用。";
+
+/* Translation (⌘I) */
+"cmd.translate" = "翻譯";
+"cmd.pasteTranslation" = "貼上譯文";
+"quick.translation" = "譯文";
+"quick.translation.translating" = "翻譯中…";
+"quick.translation.failed" = "翻譯失敗";
+"quick.translation.retry" = "重試";
+"quick.translation.pasteHint" = "再按 ⌘I 貼上譯文";
+"settings.translation" = "翻譯";
+"settings.translation.enable" = "啟用翻譯";
+"settings.translation.targetLanguage" = "目標語言";
+"settings.translation.followApp" = "跟隨 App 語言（%@）";
+"settings.translation.hint" = "翻譯完全在本機透過 Apple 裝置端模型完成。在快捷面板中按 ⌘I 翻譯選取的項目。";
+"settings.translation.needsDownload" = "首次翻譯時將下載該語言模型。";
+"settings.translation.installed" = "語言模型已就緒。";
+"settings.translation.unsupported" = "不支援該語言組合。";

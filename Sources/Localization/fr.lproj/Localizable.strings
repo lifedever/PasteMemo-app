@@ -929,3 +929,20 @@ Utilisez %@ pour coller un par un.";
 "settings.imageGridDensity.dense" = "Dense";
 
 "settings.ocr.memoryHint" = "Une fois activé, PasteMemo reconnaît le texte des images en arrière-plan via Vision, ce qui peut augmenter la mémoire utilisée.";
+
+/* Translation (⌘I) */
+"cmd.translate" = "Traduire";
+"cmd.pasteTranslation" = "Coller la traduction";
+"quick.translation" = "Traduction";
+"quick.translation.translating" = "Traduction en cours…";
+"quick.translation.failed" = "Échec de la traduction";
+"quick.translation.retry" = "Réessayer";
+"quick.translation.pasteHint" = "Appuyez à nouveau sur ⌘I pour coller la traduction";
+"settings.translation" = "Traduction";
+"settings.translation.enable" = "Activer la traduction";
+"settings.translation.targetLanguage" = "Langue cible";
+"settings.translation.followApp" = "Suivre la langue de l'app (%@)";
+"settings.translation.hint" = "Les traductions s'effectuent entièrement sur ce Mac grâce aux modèles locaux d'Apple. Appuyez sur ⌘I dans le panneau rapide pour traduire l'élément sélectionné.";
+"settings.translation.needsDownload" = "Le modèle de langue sera téléchargé lors de la première traduction.";
+"settings.translation.installed" = "Modèle de langue installé.";
+"settings.translation.unsupported" = "Cette combinaison de langues n'est pas prise en charge.";

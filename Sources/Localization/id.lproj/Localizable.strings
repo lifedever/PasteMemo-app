@@ -899,3 +899,20 @@ Gunakan %@ untuk menempel satu per satu.";
 "settings.imageGridDensity.dense" = "Rapat";
 
 "settings.ocr.memoryHint" = "Saat aktif, PasteMemo mengenali teks pada gambar di latar belakang dengan Vision, yang dapat menambah penggunaan memori.";
+
+/* Translation (⌘I) */
+"cmd.translate" = "Terjemahkan";
+"cmd.pasteTranslation" = "Tempel Terjemahan";
+"quick.translation" = "Terjemahan";
+"quick.translation.translating" = "Menerjemahkan…";
+"quick.translation.failed" = "Terjemahan gagal";
+"quick.translation.retry" = "Coba Lagi";
+"quick.translation.pasteHint" = "Tekan ⌘I lagi untuk menempelkan terjemahan";
+"settings.translation" = "Terjemahan";
+"settings.translation.enable" = "Aktifkan Terjemahan";
+"settings.translation.targetLanguage" = "Bahasa Tujuan";
+"settings.translation.followApp" = "Ikuti Bahasa Aplikasi (%@)";
+"settings.translation.hint" = "Terjemahan sepenuhnya diproses di Mac ini dengan model on-device Apple. Tekan ⌘I di panel cepat untuk menerjemahkan item yang dipilih.";
+"settings.translation.needsDownload" = "Model bahasa akan diunduh saat pertama kali menerjemahkan.";
+"settings.translation.installed" = "Model bahasa sudah terpasang.";
+"settings.translation.unsupported" = "Kombinasi bahasa ini tidak didukung.";
