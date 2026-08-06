@@ -932,12 +932,9 @@ Usa %@ para pegar uno por uno.";
 
 /* Translation (⌘I) */
 "cmd.translate" = "Traducir";
-"cmd.pasteTranslation" = "Pegar traducción";
-"quick.translation" = "Traducción";
 "quick.translation.translating" = "Traduciendo…";
 "quick.translation.failed" = "Error de traducción";
 "quick.translation.retry" = "Reintentar";
-"quick.translation.pasteHint" = "Pulsa ⌘I de nuevo para pegar la traducción";
 "settings.translation" = "Traducción";
 "settings.translation.enable" = "Activar traducción";
 "settings.translation.targetLanguage" = "Idioma de destino";
@@ -946,3 +943,18 @@ Usa %@ para pegar uno por uno.";
 "settings.translation.needsDownload" = "El modelo de idioma se descargará la primera vez que traduzcas.";
 "settings.translation.installed" = "Modelo de idioma instalado.";
 "settings.translation.unsupported" = "Esta combinación de idiomas no es compatible.";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "Barra de herramientas flotante";
+"selectionToolbar.enable" = "Activar la barra de herramientas de selección";
+"selectionToolbar.shortcut" = "Atajo de invocación";
+"selectionToolbar.description" = "Selecciona texto en cualquier app y pulsa el atajo para mostrar una barra de herramientas junto al cursor: traducir, copiar, guardar en PasteMemo y más. Requiere permiso de accesibilidad.";
+"selectionToolbar.action.save" = "Guardar en PasteMemo";
+"selectionToolbar.action.automation" = "Ejecutar regla de automatización";
+"selectionToolbar.toast.noSelection" = "No se detectó texto seleccionado";
+"selectionToolbar.toast.needAccessibility" = "Se necesita el permiso de accesibilidad para leer el texto seleccionado";
+"selectionToolbar.toast.saved" = "Guardado en PasteMemo";
+"selectionToolbar.toast.translationCopied" = "Traducción copiada al portapapeles";
+"selectionToolbar.toast.ruleApplied" = "«%@» aplicada a la selección";
+"selectionToolbar.toast.shortcutTriggered" = "Atajo en ejecución";
+"selectionToolbar.automation.empty" = "No hay reglas coincidentes";

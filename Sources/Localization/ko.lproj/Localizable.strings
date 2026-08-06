@@ -930,12 +930,9 @@
 
 /* Translation (⌘I) */
 "cmd.translate" = "번역";
-"cmd.pasteTranslation" = "번역문 붙여넣기";
-"quick.translation" = "번역문";
 "quick.translation.translating" = "번역 중…";
 "quick.translation.failed" = "번역 실패";
 "quick.translation.retry" = "다시 시도";
-"quick.translation.pasteHint" = "⌘I를 다시 누르면 번역문을 붙여넣습니다";
 "settings.translation" = "번역";
 "settings.translation.enable" = "번역 활성화";
 "settings.translation.targetLanguage" = "대상 언어";
@@ -944,3 +941,18 @@
 "settings.translation.needsDownload" = "처음 번역할 때 언어 모델을 다운로드합니다.";
 "settings.translation.installed" = "언어 모델이 준비되었습니다.";
 "settings.translation.unsupported" = "이 언어 조합은 지원되지 않습니다.";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "플로팅 도구 막대";
+"selectionToolbar.enable" = "선택 텍스트 도구 막대 활성화";
+"selectionToolbar.shortcut" = "호출 단축키";
+"selectionToolbar.description" = "아무 앱에서나 텍스트를 선택한 뒤 단축키를 누르면 커서 근처에 도구 막대가 나타납니다: 번역, 복사, PasteMemo에 저장 등. 손쉬운 사용 권한이 필요합니다.";
+"selectionToolbar.action.save" = "PasteMemo에 저장";
+"selectionToolbar.action.automation" = "자동화 규칙 실행";
+"selectionToolbar.toast.noSelection" = "선택된 텍스트가 없습니다";
+"selectionToolbar.toast.needAccessibility" = "선택한 텍스트를 읽으려면 손쉬운 사용 권한이 필요합니다";
+"selectionToolbar.toast.saved" = "PasteMemo에 저장했습니다";
+"selectionToolbar.toast.translationCopied" = "번역문을 클립보드에 복사했습니다";
+"selectionToolbar.toast.ruleApplied" = "선택 텍스트에 \"%@\" 규칙을 적용했습니다";
+"selectionToolbar.toast.shortcutTriggered" = "단축어를 실행했습니다";
+"selectionToolbar.automation.empty" = "일치하는 규칙이 없습니다";

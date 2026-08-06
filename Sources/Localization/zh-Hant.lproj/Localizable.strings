@@ -888,12 +888,9 @@
 
 /* Translation (⌘I) */
 "cmd.translate" = "翻譯";
-"cmd.pasteTranslation" = "貼上譯文";
-"quick.translation" = "譯文";
 "quick.translation.translating" = "翻譯中…";
 "quick.translation.failed" = "翻譯失敗";
 "quick.translation.retry" = "重試";
-"quick.translation.pasteHint" = "再按 ⌘I 貼上譯文";
 "settings.translation" = "翻譯";
 "settings.translation.enable" = "啟用翻譯";
 "settings.translation.targetLanguage" = "目標語言";
@@ -902,3 +899,18 @@
 "settings.translation.needsDownload" = "首次翻譯時將下載該語言模型。";
 "settings.translation.installed" = "語言模型已就緒。";
 "settings.translation.unsupported" = "不支援該語言組合。";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "懸浮工具列";
+"selectionToolbar.enable" = "啟用劃詞懸浮工具列";
+"selectionToolbar.shortcut" = "呼出快速鍵";
+"selectionToolbar.description" = "在任意應用程式中選取文字後按下快速鍵，即可在游標附近呼出工具列：翻譯、複製、存入 PasteMemo 等。需要輔助使用權限。";
+"selectionToolbar.action.save" = "存入 PasteMemo";
+"selectionToolbar.action.automation" = "執行自動化規則";
+"selectionToolbar.toast.noSelection" = "未偵測到選取的文字";
+"selectionToolbar.toast.needAccessibility" = "讀取選取文字需要輔助使用權限";
+"selectionToolbar.toast.saved" = "已存入 PasteMemo";
+"selectionToolbar.toast.translationCopied" = "譯文已複製到剪貼板";
+"selectionToolbar.toast.ruleApplied" = "已對選取文字套用「%@」";
+"selectionToolbar.toast.shortcutTriggered" = "捷徑已執行";
+"selectionToolbar.automation.empty" = "沒有符合的規則";

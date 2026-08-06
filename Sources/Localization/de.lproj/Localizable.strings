@@ -914,12 +914,9 @@ Verwenden Sie %@ zum Einfügen.";
 
 /* Translation (⌘I) */
 "cmd.translate" = "Übersetzen";
-"cmd.pasteTranslation" = "Übersetzung einsetzen";
-"quick.translation" = "Übersetzung";
 "quick.translation.translating" = "Übersetzen…";
 "quick.translation.failed" = "Übersetzung fehlgeschlagen";
 "quick.translation.retry" = "Erneut versuchen";
-"quick.translation.pasteHint" = "Erneut ⌘I drücken, um die Übersetzung einzusetzen";
 "settings.translation" = "Übersetzung";
 "settings.translation.enable" = "Übersetzung aktivieren";
 "settings.translation.targetLanguage" = "Zielsprache";
@@ -928,3 +925,18 @@ Verwenden Sie %@ zum Einfügen.";
 "settings.translation.needsDownload" = "Das Sprachmodell wird bei der ersten Übersetzung geladen.";
 "settings.translation.installed" = "Sprachmodell installiert.";
 "settings.translation.unsupported" = "Diese Sprachkombination wird nicht unterstützt.";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "Schwebende Werkzeugleiste";
+"selectionToolbar.enable" = "Auswahl-Werkzeugleiste aktivieren";
+"selectionToolbar.shortcut" = "Aufruf-Kurzbefehl";
+"selectionToolbar.description" = "Text in einer beliebigen App auswählen und den Kurzbefehl drücken – die Werkzeugleiste erscheint neben dem Cursor: Übersetzen, Kopieren, in PasteMemo sichern und mehr. Erfordert die Bedienungshilfen-Berechtigung.";
+"selectionToolbar.action.save" = "In PasteMemo sichern";
+"selectionToolbar.action.automation" = "Automatisierungsregel ausführen";
+"selectionToolbar.toast.noSelection" = "Kein ausgewählter Text erkannt";
+"selectionToolbar.toast.needAccessibility" = "Zum Lesen des ausgewählten Texts ist die Bedienungshilfen-Berechtigung erforderlich";
+"selectionToolbar.toast.saved" = "In PasteMemo gesichert";
+"selectionToolbar.toast.translationCopied" = "Übersetzung in die Zwischenablage kopiert";
+"selectionToolbar.toast.ruleApplied" = "„%@“ auf die Auswahl angewendet";
+"selectionToolbar.toast.shortcutTriggered" = "Kurzbefehl wird ausgeführt";
+"selectionToolbar.automation.empty" = "Keine passenden Regeln";

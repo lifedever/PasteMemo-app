@@ -902,12 +902,9 @@ Gunakan %@ untuk menempel satu per satu.";
 
 /* Translation (⌘I) */
 "cmd.translate" = "Terjemahkan";
-"cmd.pasteTranslation" = "Tempel Terjemahan";
-"quick.translation" = "Terjemahan";
 "quick.translation.translating" = "Menerjemahkan…";
 "quick.translation.failed" = "Terjemahan gagal";
 "quick.translation.retry" = "Coba Lagi";
-"quick.translation.pasteHint" = "Tekan ⌘I lagi untuk menempelkan terjemahan";
 "settings.translation" = "Terjemahan";
 "settings.translation.enable" = "Aktifkan Terjemahan";
 "settings.translation.targetLanguage" = "Bahasa Tujuan";
@@ -916,3 +913,18 @@ Gunakan %@ untuk menempel satu per satu.";
 "settings.translation.needsDownload" = "Model bahasa akan diunduh saat pertama kali menerjemahkan.";
 "settings.translation.installed" = "Model bahasa sudah terpasang.";
 "settings.translation.unsupported" = "Kombinasi bahasa ini tidak didukung.";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "Bilah Alat Mengambang";
+"selectionToolbar.enable" = "Aktifkan Bilah Alat Seleksi";
+"selectionToolbar.shortcut" = "Pintasan Pemanggil";
+"selectionToolbar.description" = "Pilih teks di aplikasi mana pun lalu tekan pintasan untuk memunculkan bilah alat di dekat kursor: terjemahkan, salin, simpan ke PasteMemo, dan lainnya. Memerlukan izin Aksesibilitas.";
+"selectionToolbar.action.save" = "Simpan ke PasteMemo";
+"selectionToolbar.action.automation" = "Jalankan Aturan Otomatisasi";
+"selectionToolbar.toast.noSelection" = "Tidak ada teks terpilih yang terdeteksi";
+"selectionToolbar.toast.needAccessibility" = "Izin Aksesibilitas diperlukan untuk membaca teks terpilih";
+"selectionToolbar.toast.saved" = "Disimpan ke PasteMemo";
+"selectionToolbar.toast.translationCopied" = "Terjemahan disalin ke papan klip";
+"selectionToolbar.toast.ruleApplied" = "\"%@\" diterapkan ke seleksi";
+"selectionToolbar.toast.shortcutTriggered" = "Pintasan sedang dijalankan";
+"selectionToolbar.automation.empty" = "Tidak ada aturan yang cocok";

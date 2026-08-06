@@ -608,7 +608,9 @@ final class ClipboardManager: ObservableObject {
 
     /// Office-private types are dropped at capture time so they never land in the
     /// database; see `OFFICE_PRIVATE_TYPE_PREFIXES` for rationale.
-    private func capturePasteboardSnapshot(from pasteboard: NSPasteboard) -> Data? {
+    /// Internal (not private) so `SelectionGrabber` can snapshot the user's
+    /// pasteboard before the synthesized ⌘C and restore it afterwards.
+    func capturePasteboardSnapshot(from pasteboard: NSPasteboard) -> Data? {
         guard let types = pasteboard.types, !types.isEmpty else { return nil }
         // Detect Word cross-reference/bookmark copy BEFORE the blanket com.microsoft.*
         // strip below removes the link markers. When Word places a bookmark link on
@@ -1558,7 +1560,9 @@ final class ClipboardManager: ObservableObject {
         }
     }
 
-    private func simulateCommandV(targetPid: pid_t? = nil) {
+    /// Internal (not private) so the selection toolbar's rule paste-back can
+    /// synthesize a bare ⌘V without `simulatePaste`'s addNewLineAfterPaste hook.
+    func simulateCommandV(targetPid: pid_t? = nil) {
         // privateState: 合成事件的修饰位完全由我们指定，不会并入用户此刻按住的物理键
         // （全局热键释放时机、⌘1–9 置顶快粘、Ctrl 触发接力都可能还压着键）。
         let source = CGEventSource(stateID: .privateState)
@@ -1605,6 +1609,37 @@ final class ClipboardManager: ObservableObject {
                 event.post(tap: .cghidEventTap)
             }
         }
+    }
+
+    /// Insert a piece of text straight into history without touching the system
+    /// pasteboard — the selection toolbar's "Save to PasteMemo" action.
+    /// Deliberately skips the ignored-apps check: this is an explicit user
+    /// action, not automatic capture. Deduplicates like normal capture.
+    @discardableResult
+    func insertText(_ text: String, sourceApp: String?, sourceAppBundleID: String?) -> ClipItem? {
+        guard let container = modelContainer else { return nil }
+        let context = container.mainContext
+        let detected = detectContentType(text)
+        let staging = ClipItem(
+            content: text,
+            contentType: detected.type,
+            sourceApp: sourceApp,
+            sourceAppBundleID: sourceAppBundleID,
+            codeLanguage: detected.language
+        )
+        staging.isSensitive = SensitiveDetector.isSensitive(
+            content: text,
+            sourceAppBundleID: sourceAppBundleID,
+            contentType: detected.type
+        )
+        if let existing = findExistingDuplicate(for: staging, in: context) {
+            reuseExistingDuplicate(existing, with: staging, in: context)
+            ClipItemStore.saveAndNotify(context)
+            return existing
+        }
+        context.insert(staging)
+        ClipItemStore.saveAndNotify(context)
+        return staging
     }
 
     func requestAccessibilityPermission() {

@@ -876,12 +876,9 @@
 
 /* Translation (⌘I) */
 "cmd.translate" = "Translate";
-"cmd.pasteTranslation" = "Paste Translation";
-"quick.translation" = "Translation";
 "quick.translation.translating" = "Translating…";
 "quick.translation.failed" = "Translation failed";
 "quick.translation.retry" = "Retry";
-"quick.translation.pasteHint" = "Press ⌘I again to paste the translation";
 "settings.translation" = "Translation";
 "settings.translation.enable" = "Enable Translation";
 "settings.translation.targetLanguage" = "Target Language";
@@ -890,3 +887,18 @@
 "settings.translation.needsDownload" = "The language model will be downloaded the first time you translate.";
 "settings.translation.installed" = "Language model installed.";
 "settings.translation.unsupported" = "This language pair is not supported.";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "Selection Toolbar";
+"selectionToolbar.enable" = "Enable Selection Toolbar";
+"selectionToolbar.shortcut" = "Trigger Shortcut";
+"selectionToolbar.description" = "Select text in any app, then press the shortcut to bring up a toolbar near the cursor — translate, copy, save to PasteMemo, and more. Requires Accessibility permission.";
+"selectionToolbar.action.save" = "Save to PasteMemo";
+"selectionToolbar.action.automation" = "Run Automation Rule";
+"selectionToolbar.toast.noSelection" = "No selected text detected";
+"selectionToolbar.toast.needAccessibility" = "Accessibility permission is required to read the selected text";
+"selectionToolbar.toast.saved" = "Saved to PasteMemo";
+"selectionToolbar.toast.translationCopied" = "Translation copied to clipboard";
+"selectionToolbar.toast.ruleApplied" = "Applied \"%@\" to the selection";
+"selectionToolbar.toast.shortcutTriggered" = "Shortcut is running";
+"selectionToolbar.automation.empty" = "No matching rules";

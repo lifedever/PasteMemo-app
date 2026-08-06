@@ -902,12 +902,9 @@
 
 /* Translation (⌘I) */
 "cmd.translate" = "Перевести";
-"cmd.pasteTranslation" = "Вставить перевод";
-"quick.translation" = "Перевод";
 "quick.translation.translating" = "Перевод…";
 "quick.translation.failed" = "Не удалось перевести";
 "quick.translation.retry" = "Повторить";
-"quick.translation.pasteHint" = "Нажмите ⌘I ещё раз, чтобы вставить перевод";
 "settings.translation" = "Перевод";
 "settings.translation.enable" = "Включить перевод";
 "settings.translation.targetLanguage" = "Целевой язык";
@@ -916,3 +913,18 @@
 "settings.translation.needsDownload" = "Языковая модель будет загружена при первом переводе.";
 "settings.translation.installed" = "Языковая модель установлена.";
 "settings.translation.unsupported" = "Эта языковая пара не поддерживается.";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "Плавающая панель";
+"selectionToolbar.enable" = "Включить панель для выделенного текста";
+"selectionToolbar.shortcut" = "Сочетание клавиш вызова";
+"selectionToolbar.description" = "Выделите текст в любом приложении и нажмите сочетание клавиш — рядом с курсором появится панель: перевод, копирование, сохранение в PasteMemo и другое. Требуется разрешение «Универсальный доступ».";
+"selectionToolbar.action.save" = "Сохранить в PasteMemo";
+"selectionToolbar.action.automation" = "Выполнить правило автоматизации";
+"selectionToolbar.toast.noSelection" = "Выделенный текст не обнаружен";
+"selectionToolbar.toast.needAccessibility" = "Для чтения выделенного текста требуется разрешение «Универсальный доступ»";
+"selectionToolbar.toast.saved" = "Сохранено в PasteMemo";
+"selectionToolbar.toast.translationCopied" = "Перевод скопирован в буфер обмена";
+"selectionToolbar.toast.ruleApplied" = "Правило «%@» применено к выделению";
+"selectionToolbar.toast.shortcutTriggered" = "Быстрая команда запущена";
+"selectionToolbar.automation.empty" = "Нет подходящих правил";

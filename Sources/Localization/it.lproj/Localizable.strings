@@ -892,12 +892,9 @@ Usa %@ per incollare uno per uno.";
 
 /* Translation (⌘I) */
 "cmd.translate" = "Traduci";
-"cmd.pasteTranslation" = "Incolla traduzione";
-"quick.translation" = "Traduzione";
 "quick.translation.translating" = "Traduzione in corso…";
 "quick.translation.failed" = "Traduzione non riuscita";
 "quick.translation.retry" = "Riprova";
-"quick.translation.pasteHint" = "Premi di nuovo ⌘I per incollare la traduzione";
 "settings.translation" = "Traduzione";
 "settings.translation.enable" = "Abilita traduzione";
 "settings.translation.targetLanguage" = "Lingua di destinazione";
@@ -906,3 +903,18 @@ Usa %@ per incollare uno per uno.";
 "settings.translation.needsDownload" = "Il modello linguistico verrà scaricato alla prima traduzione.";
 "settings.translation.installed" = "Modello linguistico installato.";
 "settings.translation.unsupported" = "Questa combinazione di lingue non è supportata.";
+
+/* Selection Toolbar */
+"settings.selectionToolbar" = "Barra degli strumenti flottante";
+"selectionToolbar.enable" = "Attiva la barra degli strumenti di selezione";
+"selectionToolbar.shortcut" = "Scorciatoia di richiamo";
+"selectionToolbar.description" = "Seleziona del testo in qualsiasi app e premi la scorciatoia per mostrare una barra degli strumenti vicino al cursore: traduci, copia, salva in PasteMemo e altro. Richiede il permesso di accessibilità.";
+"selectionToolbar.action.save" = "Salva in PasteMemo";
+"selectionToolbar.action.automation" = "Esegui regola di automazione";
+"selectionToolbar.toast.noSelection" = "Nessun testo selezionato rilevato";
+"selectionToolbar.toast.needAccessibility" = "Per leggere il testo selezionato è necessario il permesso di accessibilità";
+"selectionToolbar.toast.saved" = "Salvato in PasteMemo";
+"selectionToolbar.toast.translationCopied" = "Traduzione copiata negli appunti";
+"selectionToolbar.toast.ruleApplied" = "«%@» applicata alla selezione";
+"selectionToolbar.toast.shortcutTriggered" = "Comando rapido in esecuzione";
+"selectionToolbar.automation.empty" = "Nessuna regola corrispondente";

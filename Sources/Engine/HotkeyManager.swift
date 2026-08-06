@@ -7,6 +7,7 @@ private let DEFAULT_MODIFIERS = cmdKey | shiftKey
 private let HOTKEY_ID_QUICK_PANEL: UInt32 = 1
 private let HOTKEY_ID_MANAGER: UInt32 = 2
 private let HOTKEY_ID_RELAY: UInt32 = 3
+private let HOTKEY_ID_SELECTION_TOOLBAR: UInt32 = 4
 /// 置顶连续快粘：⌘1–9 的 hotkey ID 从此基址连续分配（10…18）
 private let HOTKEY_ID_QUICK_PASTE_DIGIT_BASE: UInt32 = 10
 private let MANAGER_HOTKEY_GLOBAL_ENABLED_KEY = "managerHotkeyGlobalEnabled"
@@ -25,6 +26,7 @@ final class HotkeyManager: ObservableObject {
     private var hotKeyRef: EventHotKeyRef?
     private var managerHotKeyRef: EventHotKeyRef?
     private var relayHotKeyRef: EventHotKeyRef?
+    private var selectionToolbarHotKeyRef: EventHotKeyRef?
     /// 置顶期间临时注册的 ⌘1–9 全局热键；取消置顶/关闭面板时注销
     private var quickPasteDigitRefs: [EventHotKeyRef?] = []
     private var eventHandler: EventHandlerRef?
@@ -145,6 +147,50 @@ final class HotkeyManager: ObservableObject {
         objectWillChange.send()
     }
 
+    // MARK: - Selection Toolbar Shortcut
+
+    var isSelectionToolbarCleared: Bool {
+        UserDefaults.standard.object(forKey: "selectionToolbarHotkeyKeyCode") == nil
+            || UserDefaults.standard.integer(forKey: "selectionToolbarHotkeyKeyCode") == -1
+    }
+
+    var selectionToolbarKeyCode: Int {
+        let stored = UserDefaults.standard.integer(forKey: "selectionToolbarHotkeyKeyCode")
+        if stored == -1 { return -1 }
+        guard UserDefaults.standard.object(forKey: "selectionToolbarHotkeyKeyCode") != nil else { return -1 }
+        return stored
+    }
+
+    var selectionToolbarModifiers: Int {
+        let stored = UserDefaults.standard.integer(forKey: "selectionToolbarHotkeyModifiers")
+        if stored == -1 { return 0 }
+        guard UserDefaults.standard.object(forKey: "selectionToolbarHotkeyModifiers") != nil else { return 0 }
+        return stored
+    }
+
+    func updateSelectionToolbarShortcut(keyCode: Int, modifiers: Int) {
+        UserDefaults.standard.set(keyCode, forKey: "selectionToolbarHotkeyKeyCode")
+        UserDefaults.standard.set(modifiers, forKey: "selectionToolbarHotkeyModifiers")
+        unregisterSelectionToolbarHotKey()
+        registerSelectionToolbarHotKey()
+        objectWillChange.send()
+    }
+
+    func clearSelectionToolbarShortcut() {
+        UserDefaults.standard.set(-1, forKey: "selectionToolbarHotkeyKeyCode")
+        UserDefaults.standard.set(-1, forKey: "selectionToolbarHotkeyModifiers")
+        unregisterSelectionToolbarHotKey()
+        objectWillChange.send()
+    }
+
+    /// Called when the settings toggle flips: (un)register without touching
+    /// the stored shortcut.
+    func updateSelectionToolbarEnabled() {
+        unregisterSelectionToolbarHotKey()
+        registerSelectionToolbarHotKey()
+        objectWillChange.send()
+    }
+
     // MARK: - Registration
 
     private init() {}
@@ -156,6 +202,7 @@ final class HotkeyManager: ObservableObject {
         unregisterHotKey()
         unregisterManagerHotKey()
         unregisterRelayHotKey()
+        unregisterSelectionToolbarHotKey()
         if let handler = eventHandler { RemoveEventHandler(handler); eventHandler = nil }
 
         var eventType = EventTypeSpec()
@@ -175,6 +222,8 @@ final class HotkeyManager: ObservableObject {
                         AppAction.shared.openMainWindow?()
                     case HOTKEY_ID_RELAY:
                         RelayManager.shared.activate()
+                    case HOTKEY_ID_SELECTION_TOOLBAR:
+                        SelectionToolbarController.shared.trigger()
                     case HOTKEY_ID_QUICK_PASTE_DIGIT_BASE...(HOTKEY_ID_QUICK_PASTE_DIGIT_BASE + 8):
                         // 置顶连续快粘：把 1–9 交给 QuickPanelView 粘贴对应项（不关面板）
                         let index = Int(hotKeyID.id - HOTKEY_ID_QUICK_PASTE_DIGIT_BASE) + 1
@@ -196,6 +245,7 @@ final class HotkeyManager: ObservableObject {
         registerHotKey()
         registerManagerHotKey()
         registerRelayHotKey()
+        registerSelectionToolbarHotKey()
         startDoubleTapDetector()
     }
 
@@ -211,6 +261,7 @@ final class HotkeyManager: ObservableObject {
         unregisterHotKey()
         unregisterManagerHotKey()
         unregisterRelayHotKey()
+        unregisterSelectionToolbarHotKey()
         unregisterQuickPasteDigitHotkeys()
         if let handler = eventHandler {
             RemoveEventHandler(handler)
@@ -277,6 +328,28 @@ final class HotkeyManager: ObservableObject {
         guard let ref = relayHotKeyRef else { return }
         UnregisterEventHotKey(ref)
         relayHotKeyRef = nil
+    }
+
+    private func registerSelectionToolbarHotKey() {
+        guard SelectionToolbarController.isEnabled, !isSelectionToolbarCleared else { return }
+        var hotKeyID = EventHotKeyID()
+        hotKeyID.signature = HOTKEY_SIGNATURE
+        hotKeyID.id = HOTKEY_ID_SELECTION_TOOLBAR
+
+        RegisterEventHotKey(
+            UInt32(selectionToolbarKeyCode),
+            UInt32(selectionToolbarModifiers),
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &selectionToolbarHotKeyRef
+        )
+    }
+
+    private func unregisterSelectionToolbarHotKey() {
+        guard let ref = selectionToolbarHotKeyRef else { return }
+        UnregisterEventHotKey(ref)
+        selectionToolbarHotKeyRef = nil
     }
 
     /// 面板置顶时调用：全局注册 ⌘1–9，使用户点进目标 App 后仍能连续快捷粘贴。

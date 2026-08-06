@@ -49,6 +49,7 @@ struct SettingsView: View {
         case .preview: PreviewPane()
         case .shortcuts: ShortcutsTab()
         case .relay: RelayTab()
+        case .selectionToolbar: SelectionToolbarPane()
         case .privacy: PrivacyTab()
         case .aiAgents: AIAgentIntegrationView()
         case .automation: AutomationTab()
@@ -63,7 +64,7 @@ struct SettingsView: View {
 
 enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case general, appearance, quickPanel, preview
-    case shortcuts, relay, privacy, aiAgents, automation, data
+    case shortcuts, relay, selectionToolbar, privacy, aiAgents, automation, data
     case sponsor, about
 
     var id: String { rawValue }
@@ -71,7 +72,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     /// 功能设置：基础(通用/外观) → 快捷面板(快捷键/面板/预览与识别) → 进阶(接力/AI/自动化)。
     static let functionGroup: [SettingsCategory] =
         [.general, .appearance, .shortcuts, .quickPanel, .preview,
-         .relay, .aiAgents, .automation]
+         .relay, .selectionToolbar, .aiAgents, .automation]
 
     /// 数据与隐私。
     static let dataPrivacyGroup: [SettingsCategory] = [.privacy, .data]
@@ -87,6 +88,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .preview: return "settings.previewRecognition"
         case .shortcuts: return "settings.shortcuts"
         case .relay: return "relay.tab"
+        case .selectionToolbar: return "settings.selectionToolbar"
         case .privacy: return "settings.privacy"
         case .aiAgents: return "settings.tab.aiAgents"
         case .automation: return "settings.automation"
@@ -104,6 +106,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .preview: return "text.viewfinder"
         case .shortcuts: return "keyboard"
         case .relay: return "arrow.forward"
+        case .selectionToolbar: return "cursorarrow.rays"
         case .privacy: return "lock.shield"
         case .aiAgents: return "sparkles.rectangle.stack"
         case .automation: return "gearshape.2"
@@ -661,13 +664,6 @@ struct PreviewPane: View {
             .disabled(offlineModeEnabled)
 
             OCRSettingsSection()
-
-            // Translation requires the macOS 15 Translation framework; on
-            // macOS 14 the whole section (like every other entry point) is
-            // hidden.
-            if #available(macOS 15.0, *) {
-                TranslationSettingsSection()
-            }
         }
         .formStyle(.grouped)
     }
