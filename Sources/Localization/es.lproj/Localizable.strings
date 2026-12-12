@@ -310,6 +310,10 @@
 "settings.ignoredApps.selectApp" = "Seleccionar app a ignorar";
 "settings.ignoredApps.running" = "Apps en ejecución";
 "settings.ignoredApps.browse" = "Explorar aplicaciones…";
+"settings.terminalApps" = "Terminales";
+"settings.terminalApps.hint" = "Los archivos e imágenes se pegan como ruta completa.";
+"settings.terminalApps.empty" = "Sin terminales";
+"settings.terminalApps.selectApp" = "Seleccionar app de terminal";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

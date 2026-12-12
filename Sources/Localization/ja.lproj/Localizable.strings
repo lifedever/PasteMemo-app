@@ -327,6 +327,10 @@
 "settings.ignoredApps.selectApp" = "無視するアプリを選択";
 "settings.ignoredApps.running" = "実行中のアプリ";
 "settings.ignoredApps.browse" = "アプリケーションを参照…";
+"settings.terminalApps" = "ターミナル";
+"settings.terminalApps.hint" = "ファイルや画像はフルパスでペーストします。";
+"settings.terminalApps.empty" = "ターミナルはありません";
+"settings.terminalApps.selectApp" = "ターミナルアプリを選択";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

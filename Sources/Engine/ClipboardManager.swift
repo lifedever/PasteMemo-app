@@ -1844,26 +1844,10 @@ final class ClipboardManager: ObservableObject {
         writeFileURLsToPasteboard(pasteboard, paths: paths)
     }
 
-    /// Terminal apps — paste full file path (not just filename) since terminal users need paths to operate on files.
-    private static let TERMINAL_APPS: Set<String> = [
-        "com.apple.Terminal",
-        "com.googlecode.iterm2",          // iTerm2
-        "dev.warp.Warp-Stable",           // Warp
-        "org.alacritty",                  // Alacritty
-        "net.kovidgoyal.kitty",           // Kitty
-        "co.zeit.hyper",                  // Hyper
-        "com.github.wez.wezterm",        // WezTerm
-        "com.raphael.rio",               // Rio
-        "org.tabby",                     // Tabby
-        "dev.commandline.wave",          // Wave Terminal
-        "com.mitchellh.ghostty",         // Ghostty
-    ]
-
-    /// Apps that are pure text environments — cannot accept file URLs or image data.
-    /// Terminal apps get full path, editors get filename.
-    /// This is a subset of PLAIN_TEXT_ONLY_APPS (excludes IM apps which can accept files).
-    private static let TEXT_ONLY_APPS: Set<String> = TERMINAL_APPS.union([
-        // Code editors / IDEs
+    /// Code editors / IDEs — pure text environments that get filenames for files. Together with
+    /// the terminals (`TerminalApps`, which get full paths) they're the text-only targets: no file
+    /// URLs or image data replayed from a snapshot. Editors can't accept those either.
+    private static let EDITOR_APPS: Set<String> = [
         "com.apple.dt.Xcode",            // Xcode
         "com.google.android.studio",     // Android Studio
         "com.sublimetext.4",             // Sublime Text
@@ -1892,7 +1876,7 @@ final class ClipboardManager: ObservableObject {
         "com.qvacua.VimR",              // VimR
         "com.codeium.windsurf",          // Windsurf
         "com.trae.Trae",                 // Trae
-    ])
+    ]
 
     /// Paste multiple items in display order via sequential Cmd+V operations.
     /// Consecutive file items are merged into one paste; each text/image gets its own paste to preserve formatting.
@@ -1914,12 +1898,11 @@ final class ClipboardManager: ObservableObject {
         "us.zoom.xos",                    // Zoom
     ]
 
-    /// Apps that don't handle rich text paste well — downgrade to plain text for merging.
-    private static let PLAIN_TEXT_ONLY_APPS: Set<String> = TEXT_ONLY_APPS.union(IM_APPS)
-
+    /// Apps that don't handle rich text paste well (text-only apps and IM apps) — downgrade to
+    /// plain text for merging.
     private func shouldDowngradeRichText(targetApp: NSRunningApplication?) -> Bool {
         guard let bundleID = targetApp?.bundleIdentifier else { return false }
-        return Self.PLAIN_TEXT_ONLY_APPS.contains(bundleID)
+        return isTextOnlyApp(targetApp) || Self.IM_APPS.contains(bundleID)
     }
 
     private func isIMApp(_ targetApp: NSRunningApplication?) -> Bool {
@@ -1927,16 +1910,18 @@ final class ClipboardManager: ObservableObject {
         return Self.IM_APPS.contains(bundleID)
     }
 
-    /// Whether the target app is a text-only environment that cannot accept file URLs or image data.
+    /// Whether the target app is a text-only environment (a terminal or an editor) that cannot
+    /// accept file URLs or image data.
     private func isTextOnlyApp(_ targetApp: NSRunningApplication?) -> Bool {
         guard let bundleID = targetApp?.bundleIdentifier else { return false }
-        return Self.TEXT_ONLY_APPS.contains(bundleID)
+        return TerminalApps.shared.contains(bundleID) || Self.EDITOR_APPS.contains(bundleID)
     }
 
     /// Whether the target app is a terminal — terminals get full file path, editors get filename.
+    /// The list is editable in Settings, see `TerminalApps`.
     private func isTerminalApp(_ targetApp: NSRunningApplication?) -> Bool {
         guard let bundleID = targetApp?.bundleIdentifier else { return false }
-        return Self.TERMINAL_APPS.contains(bundleID)
+        return TerminalApps.shared.contains(bundleID)
     }
 
     func pasteMultiple(_ items: [ClipItem], forceNewLine: Bool = false, targetApp: NSRunningApplication? = nil) {

@@ -21,7 +21,7 @@ struct IgnoredAppsSection: View {
                 .font(.callout)
         } else {
             ForEach(ignoredAppsManager.ignoredApps, id: \.bundleID) { app in
-                IgnoredAppRow(bundleID: app.bundleID, name: app.name) {
+                AppListRow(bundleID: app.bundleID, name: app.name) {
                     ignoredAppsManager.removeApp(bundleID: app.bundleID)
                 }
             }
@@ -32,14 +32,23 @@ struct IgnoredAppsSection: View {
         }
         .pointerCursor()
         .sheet(isPresented: $isShowingAppPicker) {
-            AppPickerSheet(ignoredAppsManager: ignoredAppsManager, isPresented: $isShowingAppPicker)
+            AppPickerSheet(
+                title: L10n.tr("settings.ignoredApps.selectApp"),
+                isExcluded: { ignoredAppsManager.isIgnored($0) },
+                isPresented: $isShowingAppPicker
+            ) { apps in
+                for app in apps {
+                    ignoredAppsManager.addApp(bundleID: app.bundleID, name: app.name)
+                }
+            }
         }
     }
 }
 
-// MARK: - Ignored App Row
+// MARK: - App List Row
 
-private struct IgnoredAppRow: View {
+/// One app in a settings app list (ignored apps, terminals): icon, name, remove button.
+struct AppListRow: View {
     let bundleID: String
     let name: String
     let onRemove: () -> Void
@@ -76,9 +85,13 @@ private struct IgnoredAppRow: View {
 
 // MARK: - App Picker Sheet
 
-private struct AppPickerSheet: View {
-    var ignoredAppsManager: IgnoredAppsManager
+/// Pick apps to add to a settings app list: running apps, or browse for one.
+/// Apps already in the list (`isExcluded`) aren't offered.
+struct AppPickerSheet: View {
+    let title: String
+    let isExcluded: (String) -> Bool
     @Binding var isPresented: Bool
+    let onAdd: ([(bundleID: String, name: String)]) -> Void
     @State private var runningApps: [(bundleID: String, name: String, icon: NSImage)] = []
     @State private var selectedBundleIDs: Set<String> = []
 
@@ -95,7 +108,7 @@ private struct AppPickerSheet: View {
     }
 
     private var sheetHeader: some View {
-        Text(L10n.tr("settings.ignoredApps.selectApp"))
+        Text(title)
             .font(.headline)
             .padding()
     }
@@ -156,10 +169,10 @@ private struct AppPickerSheet: View {
     }
 
     private func addSelectedApps() {
-        for bundleID in selectedBundleIDs {
-            guard let app = runningApps.first(where: { $0.bundleID == bundleID }) else { continue }
-            ignoredAppsManager.addApp(bundleID: app.bundleID, name: app.name)
-        }
+        let apps = runningApps
+            .filter { selectedBundleIDs.contains($0.bundleID) }
+            .map { (bundleID: $0.bundleID, name: $0.name) }
+        onAdd(apps)
         isPresented = false
     }
 
@@ -170,7 +183,7 @@ private struct AppPickerSheet: View {
                 guard let bundleID = app.bundleIdentifier,
                       let name = app.localizedName,
                       !bundleID.contains("pastememo"),
-                      !ignoredAppsManager.isIgnored(bundleID) else { return nil }
+                      !isExcluded(bundleID) else { return nil }
                 return (bundleID: bundleID, name: name, icon: app.icon ?? NSImage())
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -184,14 +197,14 @@ private struct AppPickerSheet: View {
         panel.allowsMultipleSelection = true
 
         guard panel.runModal() == .OK else { return }
-        for url in panel.urls {
+        let apps = panel.urls.compactMap { url -> (bundleID: String, name: String)? in
             guard let bundle = Bundle(url: url),
-                  let bundleID = bundle.bundleIdentifier else { continue }
+                  let bundleID = bundle.bundleIdentifier else { return nil }
             let name = bundle.infoDictionary?["CFBundleName"] as? String
                 ?? url.deletingPathExtension().lastPathComponent
-            ignoredAppsManager.addApp(bundleID: bundleID, name: name)
+            return (bundleID: bundleID, name: name)
         }
+        onAdd(apps)
         isPresented = false
     }
 }
-

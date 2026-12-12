@@ -455,6 +455,10 @@
 "settings.ignoredApps.selectApp" = "Select App to Ignore";
 "settings.ignoredApps.running" = "Running Apps";
 "settings.ignoredApps.browse" = "Browse Applications…";
+"settings.terminalApps" = "Terminals";
+"settings.terminalApps.hint" = "Files and images paste as full paths.";
+"settings.terminalApps.empty" = "No terminals";
+"settings.terminalApps.selectApp" = "Select Terminal App";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

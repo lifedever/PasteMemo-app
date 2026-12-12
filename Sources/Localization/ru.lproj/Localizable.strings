@@ -406,6 +406,10 @@
 "settings.ignoredApps.selectApp" = "Выберите приложение для игнорирования";
 "settings.ignoredApps.running" = "Запущенные приложения";
 "settings.ignoredApps.browse" = "Обзор приложений…";
+"settings.terminalApps" = "Терминалы";
+"settings.terminalApps.hint" = "Файлы и изображения вставляются как полный путь.";
+"settings.terminalApps.empty" = "Нет терминалов";
+"settings.terminalApps.selectApp" = "Выберите приложение терминала";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

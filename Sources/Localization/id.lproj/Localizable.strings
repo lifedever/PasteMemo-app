@@ -406,6 +406,10 @@
 "settings.ignoredApps.selectApp" = "Pilih Aplikasi untuk Diabaikan";
 "settings.ignoredApps.running" = "Aplikasi yang Berjalan";
 "settings.ignoredApps.browse" = "Telusuri Aplikasi…";
+"settings.terminalApps" = "Terminal";
+"settings.terminalApps.hint" = "File dan gambar ditempel sebagai jalur lengkap.";
+"settings.terminalApps.empty" = "Tidak ada terminal";
+"settings.terminalApps.selectApp" = "Pilih Aplikasi Terminal";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

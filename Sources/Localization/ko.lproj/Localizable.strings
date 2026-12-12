@@ -310,6 +310,10 @@
 "settings.ignoredApps.selectApp" = "무시할 앱 선택";
 "settings.ignoredApps.running" = "실행 중인 앱";
 "settings.ignoredApps.browse" = "응용 프로그램 찾아보기…";
+"settings.terminalApps" = "터미널";
+"settings.terminalApps.hint" = "파일과 이미지는 전체 경로로 붙여넣습니다.";
+"settings.terminalApps.empty" = "터미널 없음";
+"settings.terminalApps.selectApp" = "터미널 앱 선택";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

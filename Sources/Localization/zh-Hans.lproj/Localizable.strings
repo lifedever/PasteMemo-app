@@ -456,6 +456,10 @@
 "settings.ignoredApps.selectApp" = "选择要忽略的应用";
 "settings.ignoredApps.running" = "运行中的应用";
 "settings.ignoredApps.browse" = "浏览应用程序…";
+"settings.terminalApps" = "终端";
+"settings.terminalApps.hint" = "粘贴文件和图片时用完整路径。";
+"settings.terminalApps.empty" = "暂无终端";
+"settings.terminalApps.selectApp" = "选择终端应用";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

@@ -310,6 +310,10 @@
 "settings.ignoredApps.selectApp" = "Sélectionner l'app à ignorer";
 "settings.ignoredApps.running" = "Apps en cours d'exécution";
 "settings.ignoredApps.browse" = "Parcourir les applications…";
+"settings.terminalApps" = "Terminaux";
+"settings.terminalApps.hint" = "Les fichiers et images sont collés sous forme de chemin complet.";
+"settings.terminalApps.empty" = "Aucun terminal";
+"settings.terminalApps.selectApp" = "Sélectionner l'app de terminal";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

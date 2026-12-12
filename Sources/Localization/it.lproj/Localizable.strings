@@ -406,6 +406,10 @@
 "settings.ignoredApps.selectApp" = "Seleziona app da ignorare";
 "settings.ignoredApps.running" = "App in esecuzione";
 "settings.ignoredApps.browse" = "Sfoglia applicazioni…";
+"settings.terminalApps" = "Terminali";
+"settings.terminalApps.hint" = "File e immagini vengono incollati come percorso completo.";
+"settings.terminalApps.empty" = "Nessun terminale";
+"settings.terminalApps.selectApp" = "Seleziona app terminale";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";

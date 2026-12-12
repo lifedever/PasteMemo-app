@@ -406,6 +406,10 @@
 "settings.ignoredApps.selectApp" = "選擇要忽略的應用程式";
 "settings.ignoredApps.running" = "執行中的應用程式";
 "settings.ignoredApps.browse" = "瀏覽應用程式…";
+"settings.terminalApps" = "終端機";
+"settings.terminalApps.hint" = "貼上檔案和圖片時使用完整路徑。";
+"settings.terminalApps.empty" = "暫無終端機";
+"settings.terminalApps.selectApp" = "選擇終端機應用程式";
 
 /* Sensitive Content */
 "sensitive.masked" = "••••••••";
