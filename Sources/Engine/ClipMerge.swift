@@ -100,7 +100,8 @@ enum ClipMerge {
         return merged
     }
 
-    /// Where merged clips keep the files they own, one folder per merge.
+    /// Where clips keep the files they own, one folder per clip: merges, and several images
+    /// copied out of an app's own storage (`ClipboardManager.appPrivateImagesClip`).
     nonisolated static func mergedFilesDirectory() -> URL? {
         let bundleID = Bundle.main.bundleIdentifier ?? "com.lifedever.pastememo"
         let dir = URL.applicationSupportDirectory

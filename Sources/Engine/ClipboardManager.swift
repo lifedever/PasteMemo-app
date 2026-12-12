@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CryptoKit
 import ImageIO
 import SwiftUI
 import SwiftData
@@ -363,6 +364,9 @@ final class ClipboardManager: ObservableObject {
            let original = Self.completeImageFileData(at: paths[0]) ?? rawImageData {
             return makeImageClip(original: original, sourceApp: sourceApp)
         }
+        if let clip = Self.appPrivateImagesClip(fileCount: paths.count, from: pasteboard, sourceApp: sourceApp) {
+            return clip
+        }
 
         // File URLs only (copied files/folders from Finder)
         if hasFiles {
@@ -539,14 +543,19 @@ final class ClipboardManager: ObservableObject {
     /// `declaresImage` must mean the image type is declared on the pasteboard item, not merely
     /// convertible: a Finder file copy declares only the file's icon (`com.apple.icns`), which
     /// NSPasteboard turns into TIFF on request. Single file only — the raw image read covers
-    /// just the first pasteboard item, so a multi-image copy would silently keep one. Image
-    /// files only, so a video's poster frame never stands in for the video; GIF excluded
-    /// because image clips paste back as a still frame.
+    /// just the first pasteboard item; several images go through `appPrivateImagesClip`.
     static func isAppPrivateImageCopy(
         filePaths: [String], declaresImage: Bool, homeDirectory: String = NSHomeDirectory()
     ) -> Bool {
         guard declaresImage, filePaths.count == 1 else { return false }
-        let url = URL(fileURLWithPath: filePaths[0])
+        return isAppPrivateImagePath(filePaths[0], homeDirectory: homeDirectory)
+    }
+
+    /// An image file inside an app's own storage (see `isAppPrivateImageCopy`). Image files
+    /// only, so a video's poster frame never stands in for the video; GIF excluded because
+    /// the kept copy pastes back as a still frame.
+    static func isAppPrivateImagePath(_ path: String, homeDirectory: String = NSHomeDirectory()) -> Bool {
+        let url = URL(fileURLWithPath: path)
         let ext = url.pathExtension.lowercased()
         guard ext != "gif", IMAGE_EXTENSIONS.contains(ext) else { return false }
         // `dropLast()`: copying the library package itself in Finder is an ordinary file copy.
@@ -560,6 +569,87 @@ final class ClipboardManager: ObservableObject {
             "/private/var/folders/", "/var/folders/", "/private/tmp/", "/tmp/",
         ]
         return privatePrefixes.contains(where: url.path.hasPrefix)
+    }
+
+    /// Several images copied out of an app's own storage at once (multi-select in Photos) —
+    /// the multi-image counterpart of `isAppPrivateImageCopy`. Each pasteboard item carries
+    /// its own file URL and image bytes; the bytes go into a folder the clip owns and the clip
+    /// lists those files, like images copied in Finder. Keeping the source paths instead
+    /// pasted bare names: the Photos library is unreadable to us and to most targets.
+    /// Nil — the caller keeps the paths — unless every file is such an image and every item
+    /// declares its bytes (a Finder copy declares only the icon, see `isAppPrivateImageCopy`).
+    static func appPrivateImagesClip(
+        fileCount: Int, from pasteboard: NSPasteboard, sourceApp: String?,
+        directory: URL? = nil, homeDirectory: String = NSHomeDirectory()
+    ) -> ClipItem? {
+        guard (2...MAX_APP_PRIVATE_IMAGES).contains(fileCount),
+              let items = pasteboard.pasteboardItems else { return nil }
+        // Every item is checked before any bytes are read: a copy that keeps its paths costs nothing.
+        var sources: [(path: String, item: NSPasteboardItem, type: NSPasteboard.PasteboardType)] = []
+        for item in items {
+            guard let string = item.string(forType: .fileURL),
+                  let url = URL(string: string), url.isFileURL else { continue }
+            guard isAppPrivateImagePath(url.path, homeDirectory: homeDirectory),
+                  let type = PASTEBOARD_IMAGE_TYPES.first(where: item.types.contains) else { return nil }
+            sources.append((url.path, item, type))
+        }
+        guard sources.count == fileCount,
+              let directory = directory ?? ClipMerge.mergedFilesDirectory(),
+              let copies = writeOwnedImageCopies(sourcePaths: sources.map(\.path), into: directory, data: { index in
+                  let source = sources[index]
+                  guard let data = completeImageFileData(at: source.path) ?? source.item.data(forType: source.type),
+                        data.count <= MAX_IMAGE_BYTES else { return nil }
+                  return data
+              }) else { return nil }
+        let thumbnail = generateImageFileThumbnail(at: URL(fileURLWithPath: copies[0]))
+        return ClipItem(content: copies.joined(separator: "\n"), contentType: .image,
+                        imageData: thumbnail, sourceApp: sourceApp)
+    }
+
+    /// Past this many the copy keeps its paths: the bytes are read on the main thread and
+    /// Photos renders each one on request, so select-all-and-copy would freeze the app.
+    static let MAX_APP_PRIVATE_IMAGES = 20
+
+    /// Writes the images into a folder under `directory` named after their source paths, so
+    /// copying the same pictures again lands on the same files and the clip dedups against the
+    /// one already holding them — a fresh folder per copy would add a clip on every re-copy.
+    /// Files keep the source's name with the extension of the bytes stored: Photos may hand
+    /// over JPEG bytes for a `.heic` path. One image in memory at a time (`data(index)` reads
+    /// it). Returns the paths in order, nil when any image can't be read or written.
+    nonisolated static func writeOwnedImageCopies(
+        sourcePaths: [String], into directory: URL, data: (Int) -> Data?
+    ) -> [String]? {
+        let key = SHA256.hash(data: Data(sourcePaths.joined(separator: "\n").utf8))
+            .prefix(16).map { String(format: "%02x", $0) }.joined()
+        let folder = directory.appendingPathComponent(key, isDirectory: true)
+        let fileManager = FileManager.default
+        let existed = fileManager.fileExists(atPath: folder.path)
+        var usedNames: Set<String> = []
+        var paths: [String] = []
+        do {
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (index, sourcePath) in sourcePaths.enumerated() {
+                try autoreleasepool {
+                    guard let bytes = data(index) else { throw CocoaError(.fileReadUnknown) }
+                    let base = URL(fileURLWithPath: sourcePath).deletingPathExtension().lastPathComponent
+                    let ext = sniffImageExtension(from: bytes)
+                    var name = "\(base).\(ext)"
+                    var number = 1
+                    while !usedNames.insert(name.lowercased()).inserted {
+                        number += 1
+                        name = "\(base) \(number).\(ext)"
+                    }
+                    let destination = folder.appendingPathComponent(name)
+                    try bytes.write(to: destination, options: .atomic)
+                    paths.append(destination.path)
+                }
+            }
+        } catch {
+            // A folder that was already there belongs to an earlier copy of these pictures.
+            if !existed { try? fileManager.removeItem(at: folder) }
+            return nil
+        }
+        return paths
     }
 
     /// The source file's bytes when they form a complete image, else nil and the caller keeps
