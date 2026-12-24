@@ -1093,6 +1093,8 @@
 "storage.part.originals" = "Originals";
 "storage.part.previews" = "Thumbnails";
 "storage.part.richText" = "Rich text";
+"storage.part.body" = "Text";
+"storage.part.snapshot" = "Clipboard snapshot";
 "storage.byType" = "By Type";
 "storage.itemCount" = "%@ items";
 "storage.autoClean" = "Auto Cleanup";

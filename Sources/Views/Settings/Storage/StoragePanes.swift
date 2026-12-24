@@ -120,7 +120,8 @@ struct DataPane: View {
             (L10n.tr("storage.part.originals"), .blue, records.map(\.originalBytes).reduce(0, +)),
             (L10n.tr("storage.part.previews"), .teal, records.map(\.previewBytes).reduce(0, +)),
             (L10n.tr("storage.part.richText"), .purple, records.map(\.richTextBytes).reduce(0, +)),
-            (L10n.tr("type.text"), .gray, records.map(\.textBytes).reduce(0, +)),
+            (L10n.tr("storage.part.snapshot"), .orange, records.map(\.snapshotBytes).reduce(0, +)),
+            (L10n.tr("storage.part.body"), .gray, records.map(\.textBytes).reduce(0, +)),
         ]
     }
 
@@ -548,10 +549,10 @@ struct StorageGroupPane: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(StorageFormat.bytes(record.bytes))
+            StorageSizeButton(record: record)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 84, alignment: .trailing)
+                .fixedSize()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 2)
@@ -615,6 +616,46 @@ struct StorageGroupPane: View {
     }
 }
 
+private struct StorageSizeButton: View {
+    let record: StorageRecord
+    @State private var showDetails = false
+
+    var body: some View {
+        Button { showDetails.toggle() } label: {
+            HStack(spacing: 4) {
+                Text(StorageFormat.bytes(record.bytes))
+                Image(systemName: "info.circle")
+            }
+        }
+        .buttonStyle(.plain)
+        .pointerCursor()
+        .popover(isPresented: $showDetails) {
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 8) {
+                row("storage.column.size", record.bytes).fontWeight(.semibold)
+                Divider().gridCellUnsizedAxes(.horizontal)
+                row("storage.part.body", record.textBytes)
+                row("storage.part.richText", record.richTextBytes)
+                row("storage.part.snapshot", record.snapshotBytes)
+                row("quick.preview", record.previewBytes)
+                row("storage.part.originals", record.originalBytes)
+            }
+            .font(.body)
+            .foregroundStyle(.primary)
+            .fixedSize()
+            .padding()
+        }
+    }
+
+    private func row(_ key: String, _ bytes: Int64) -> some View {
+        GridRow {
+            Text(L10n.tr(key))
+            Text(bytes.formatted(.byteCount(style: .file, allowedUnits: .bytes, spellsOutZero: false)))
+                .monospacedDigit()
+                .gridColumnAlignment(.trailing)
+        }
+    }
+}
+
 struct StorageThumbnailCell: View {
     let record: StorageRecord
     let isSelected: Bool
@@ -643,7 +684,7 @@ struct StorageThumbnailCell: View {
                     .padding(5)
             }
             .overlay(alignment: .bottomLeading) {
-                Text(StorageFormat.bytes(record.bytes))
+                StorageSizeButton(record: record)
                     .font(.system(size: 10, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(.white)

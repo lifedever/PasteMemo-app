@@ -1149,6 +1149,8 @@ Usa %@ para pegar uno por uno.";
 "storage.part.originals" = "Originales";
 "storage.part.previews" = "Miniaturas";
 "storage.part.richText" = "Texto enriquecido";
+"storage.part.body" = "Texto";
+"storage.part.snapshot" = "Instantánea del portapapeles";
 "storage.byType" = "Por tipo";
 "storage.itemCount" = "%@ elementos";
 "storage.autoClean" = "Limpieza automática";

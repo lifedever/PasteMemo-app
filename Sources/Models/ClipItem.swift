@@ -169,10 +169,8 @@ final class ClipItem {
     /// Newline-joined file paths when the clip contains file URLs alongside other representations
     /// (used primarily by `.mixed` items). Nil for legacy items and non-file-carrying clips.
     var filePaths: String?
-    /// Full NSPasteboard snapshot (binary plist of `[String: Data]`) captured when the source
-    /// exposed rich formatting. On paste, writing this back verbatim reproduces system-native
-    /// paste behaviour — the target app (Word, Mail, browsers, etc.) picks whichever UTI it
-    /// prefers. Nil for simple text/image/file clips where full-fidelity isn't needed.
+    /// Additional pasteboard formats (binary plist of [String: Data]).
+    /// Older records contain the full pasteboard, including text and rich text.
     @Attribute(.externalStorage) var pasteboardSnapshot: Data?
     var groupName: String?
     var ocrText: String?

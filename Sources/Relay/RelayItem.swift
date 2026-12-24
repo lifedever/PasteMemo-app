@@ -6,9 +6,9 @@ struct RelayItem: Identifiable {
     var imageData: Data?
     var contentKind: ContentKind
     var state: ItemState
-    /// Full pasteboard snapshot captured at copy time. Replayed verbatim on paste so
-    /// targets like Word / Notes / Pages pick their preferred UTI — matches native
-    /// Cmd+C → Cmd+V behaviour for rich-text (RTFD/HTML) content.
+    var richTextData: Data?
+    var richTextType: String?
+    /// Supplemental formats, or a full snapshot from an older queue.
     var pasteboardSnapshot: Data?
     /// Bundle identifier of the app the clip was copied from (e.g. `com.microsoft.Word`).
     /// Carried from `ClipItem.sourceAppBundleID` so relay-paste rule evaluation can honor
@@ -56,6 +56,8 @@ struct RelayItem: Identifiable {
         content: String,
         imageData: Data? = nil,
         contentKind: ContentKind = .text,
+        richTextData: Data? = nil,
+        richTextType: String? = nil,
         pasteboardSnapshot: Data? = nil,
         sourceAppBundleID: String? = nil
     ) {
@@ -64,6 +66,8 @@ struct RelayItem: Identifiable {
         self.imageData = imageData
         self.contentKind = contentKind
         self.state = .pending
+        self.richTextData = richTextData
+        self.richTextType = richTextType
         self.pasteboardSnapshot = pasteboardSnapshot
         self.sourceAppBundleID = sourceAppBundleID
     }
@@ -126,7 +130,10 @@ struct RelayItem: Identifiable {
             content: safeContent,
             imageData: clip.imageData,
             contentKind: .text,
-            pasteboardSnapshot: clip.pasteboardSnapshot,
+            richTextData: clip.richTextData,
+            richTextType: clip.richTextType,
+            pasteboardSnapshot: safeContent == clip.content
+                ? clip.pasteboardSnapshot : ClipboardManager.snapshotPreservingText(of: clip),
             sourceAppBundleID: clip.sourceAppBundleID
         )
     }

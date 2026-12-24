@@ -96,6 +96,8 @@ struct RelayQueuePersistenceTests {
             content: "hello",
             imageData: image,
             contentKind: "image",
+            richTextData: Data([1, 2]),
+            richTextType: "rtf",
             pasteboardSnapshot: snapshot,
             state: "pending"
         )
@@ -106,6 +108,7 @@ struct RelayQueuePersistenceTests {
         #expect(decoded.imageData == image)
         #expect(decoded.contentKind == "image")
         #expect(decoded.pasteboardSnapshot == snapshot)
+        #expect(decoded.richTextData == Data([1, 2]) && decoded.richTextType == "rtf")
     }
 
     @Test("decodes legacy file missing new fields as nil")
@@ -118,5 +121,6 @@ struct RelayQueuePersistenceTests {
         #expect(decoded.imageData == nil)
         #expect(decoded.contentKind == nil)
         #expect(decoded.pasteboardSnapshot == nil)
+        #expect(decoded.richTextData == nil && decoded.richTextType == nil)
     }
 }

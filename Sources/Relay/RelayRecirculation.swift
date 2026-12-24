@@ -36,6 +36,8 @@ enum RelayRecirculation {
             contentType: clipContentType(for: item),
             imageData: item.imageData,
             sourceAppBundleID: item.sourceAppBundleID,
+            richTextData: item.richTextData,
+            richTextType: item.richTextType,
             pasteboardSnapshot: item.pasteboardSnapshot
         )
 

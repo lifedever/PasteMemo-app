@@ -162,8 +162,8 @@ struct PasteMemoTests {
         #expect(existing.sourceApp == "New App")
     }
 
-    @Test("Rich text matches adjacent plain text duplicate without losing formatting")
-    @MainActor func plainTextDuplicateKeepsExistingRichItem() throws {
+    @Test("A plain re-copy clears the previous formatting and snapshot")
+    @MainActor func plainTextDuplicateClearsExistingFormatting() throws {
         let container = try ModelContainer(
             for: ClipItem.self, SmartGroup.self, AutomationRule.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
@@ -178,7 +178,8 @@ struct PasteMemoTests {
             createdAt: Date(timeIntervalSince1970: 100),
             lastUsedAt: Date(timeIntervalSince1970: 100),
             richTextData: richData,
-            richTextType: "html"
+            richTextType: "html",
+            pasteboardSnapshot: Data(count: 600_000)
         )
         context.insert(existing)
         try context.save()
@@ -197,8 +198,9 @@ struct PasteMemoTests {
         ClipboardManager.shared.reuseExistingDuplicate(existing, with: incoming, in: context)
         try context.save()
 
-        #expect(existing.richTextData == richData)
-        #expect(existing.richTextType == "html")
+        #expect(existing.richTextData == nil)
+        #expect(existing.richTextType == nil)
+        #expect(existing.pasteboardSnapshot == nil)
         #expect(existing.sourceApp == "New App")
     }
 

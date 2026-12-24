@@ -1145,6 +1145,8 @@
 "storage.part.originals" = "オリジナル";
 "storage.part.previews" = "サムネイル";
 "storage.part.richText" = "リッチテキスト";
+"storage.part.body" = "本文";
+"storage.part.snapshot" = "クリップボードのスナップショット";
 "storage.byType" = "種類別";
 "storage.itemCount" = "%@ 件";
 "storage.autoClean" = "自動クリーンアップ";

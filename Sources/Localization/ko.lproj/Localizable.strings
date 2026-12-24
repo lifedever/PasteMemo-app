@@ -1147,6 +1147,8 @@
 "storage.part.originals" = "원본";
 "storage.part.previews" = "미리보기 이미지";
 "storage.part.richText" = "서식 있는 텍스트";
+"storage.part.body" = "본문";
+"storage.part.snapshot" = "클립보드 스냅샷";
 "storage.byType" = "유형별";
 "storage.itemCount" = "%@개";
 "storage.autoClean" = "자동 정리";

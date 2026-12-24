@@ -21,7 +21,7 @@ struct StorageQueryTests {
     ) -> StorageRecord {
         StorageRecord(
             id: id, sourceName: source, category: category, createdAt: date, isProtected: protected,
-            originalBytes: 0, previewBytes: bytes, richTextBytes: 0, textBytes: 0, originalPath: nil
+            originalBytes: 0, previewBytes: bytes, richTextBytes: 0, snapshotBytes: 0, textBytes: 0, originalPath: nil
         )
     }
 

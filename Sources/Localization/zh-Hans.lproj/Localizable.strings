@@ -1093,6 +1093,8 @@
 "storage.part.originals" = "原图";
 "storage.part.previews" = "缩略图";
 "storage.part.richText" = "富文本";
+"storage.part.body" = "正文";
+"storage.part.snapshot" = "剪贴板快照";
 "storage.byType" = "按类型";
 "storage.itemCount" = "%@ 条";
 "storage.autoClean" = "自动清理";

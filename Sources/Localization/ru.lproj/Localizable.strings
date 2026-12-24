@@ -1119,6 +1119,8 @@
 "storage.part.originals" = "Оригиналы";
 "storage.part.previews" = "Миниатюры";
 "storage.part.richText" = "Форматированный текст";
+"storage.part.body" = "Текст";
+"storage.part.snapshot" = "Снимок буфера обмена";
 "storage.byType" = "По типу";
 "storage.itemCount" = "%@ шт.";
 "storage.autoClean" = "Автоочистка";

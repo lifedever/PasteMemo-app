@@ -12,7 +12,8 @@ struct PersistedRelayItem: Codable {
     let imageData: Data?
     /// Raw value of RelayItem.ContentKind: "text" / "image" / "file"
     let contentKind: String?
-    /// Full pasteboard snapshot (binary plist of [String: Data]).
+    var richTextData: Data? = nil
+    var richTextType: String? = nil
     let pasteboardSnapshot: Data?
     /// Raw value of RelayItem.ItemState: "pending" / "current" / "done" / "skipped".
     let state: String

@@ -276,17 +276,7 @@ final class ClipboardManager: ObservableObject {
 
         // An app that writes the same thing twice in a row isn't a second copy:
         // no second file / POST / sound for it.
-        if let latest = latestDuplicate(of: newItem, in: context) {
-            // macOS's verification-code AutoFill can write the code before the SMS
-            // watcher gets to it (the watcher polls chat.db every 2 s); that earlier
-            // write landed as a plain clip of the frontmost app. Ours is the duplicate
-            // now — hand the clip its Messages attribution and SMS text.
-            if isSMSCodeWrite, latest.smsMessageText == nil {
-                Self.adoptSMSAttribution(latest, from: newItem)
-                ClipItemStore.saveAndNotify(context)
-            }
-            return
-        }
+        if reuseLatestDuplicate(of: newItem, isSMSCodeWrite: isSMSCodeWrite, in: context) { return }
 
         ruleSounds.last.map(SoundManager.play(storageKey:))
         if !captureOutputs.isEmpty {
@@ -319,9 +309,7 @@ final class ClipboardManager: ObservableObject {
         enqueueVideoThumbnailIfNeeded(for: newItem, in: context)
     }
 
-    func captureCurrentClipboard(sourceApp: String? = nil) -> ClipItem? {
-        let pasteboard = NSPasteboard.general
-
+    func captureCurrentClipboard(sourceApp: String? = nil, from pasteboard: NSPasteboard = .general) -> ClipItem? {
         // Parallel capture of every independent representation on the pasteboard.
         // `richText` is attached to text (not counted as an independent representation for .mixed judgement).
         let fileURLs = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
@@ -336,22 +324,16 @@ final class ClipboardManager: ObservableObject {
         let rawHasImage = rawImageData != nil
         let hasRawText = rawText != nil && !(rawText!.isEmpty)
 
-        // Take a full pasteboard snapshot whenever the source exposed rich content OR any
-        // third-party custom UTI (e.g. Telegram's `com.trolltech.anymime.*` which carries
-        // custom-emoji metadata that is invisible to the plain-text path). Replaying these
-        // bytes via `restorePasteboardSnapshot` is the only way the origin app can decode
-        // its own custom payload after PasteMemo hands the clip back. Plain-text /
-        // plain-image / plain-file clips skip this to keep the database lean.
-        //
+        // Keep alternate formats and custom payloads (e.g. Telegram emoji IDs).
         // Taken only on the text paths that store it. Every image copy also lists AppKit's
         // legacy aliases ("Apple PNG pasteboard type", "NeXT TIFF v4.0 pasteboard type"),
         // which count as custom types here; snapshotting then reads every type, and reading
         // public.tiff makes AppKit decode the PNG and re-encode it as uncompressed TIFF —
         // 100–250MB of transient memory per full-screen screenshot, for a snapshot the image
         // clip never kept.
-        func takeSnapshot() -> Data? {
+        func takeSnapshot(_ content: String) -> Data? {
             richText.data != nil || pasteboardHasThirdPartyTypes(pasteboard)
-                ? capturePasteboardSnapshot(from: pasteboard)
+                ? capturePasteboardSnapshot(from: pasteboard, content: content, richTextType: richText.type)
                 : nil
         }
 
@@ -402,7 +384,7 @@ final class ClipboardManager: ObservableObject {
                 content: content, contentType: detected.type,
                 sourceApp: sourceApp, codeLanguage: detected.language,
                 richTextData: richText.data, richTextType: richText.type,
-                pasteboardSnapshot: takeSnapshot()
+                pasteboardSnapshot: takeSnapshot(content)
             )
         }
 
@@ -428,7 +410,7 @@ final class ClipboardManager: ObservableObject {
             content: content, contentType: detected.type,
             imageData: dataURIImageData,
             sourceApp: sourceApp, codeLanguage: detected.language,
-            pasteboardSnapshot: takeSnapshot()
+            pasteboardSnapshot: takeSnapshot(content)
         )
     }
 
@@ -470,7 +452,6 @@ final class ClipboardManager: ObservableObject {
         }
     }
 
-    private static let FLAT_RTFD_TYPE = NSPasteboard.PasteboardType("com.apple.flat-rtfd")
     /// Upper bound on the total bytes we'll persist in a single pasteboard snapshot.
     /// Protects the database from pathological clipboards (huge embedded PDFs, etc.).
     private static let MAX_SNAPSHOT_BYTES = 50 * 1024 * 1024
@@ -510,12 +491,6 @@ final class ClipboardManager: ObservableObject {
         OFFICE_PRIVATE_TYPE_PREFIXES.contains { rawType.hasPrefix($0) }
     }
 
-    /// Captures every type on the pasteboard as a binary-plist dictionary. Returns nil if
-    /// nothing readable is available, or if the total size exceeds MAX_SNAPSHOT_BYTES.
-    /// Replaying this via `restorePasteboardSnapshot` reproduces the original pasteboard
-    /// verbatim — that's how we achieve system-native paste in rich-content apps (Word,
-    /// Mail, browsers, Notes) that pick UTIs outside the small set we decode ourselves.
-    ///
     /// Loads the full-resolution bytes of an image file at paste time so targets
     /// that don't follow file URLs still get the original quality. Returns nil
     /// when the file is missing or larger than `MAX_PASTE_FILE_BYTES` — callers
@@ -892,9 +867,25 @@ final class ClipboardManager: ObservableObject {
         return nil
     }
 
-    /// Office-private types are dropped at capture time so they never land in the
-    /// database; see `OFFICE_PRIVATE_TYPE_PREFIXES` for rationale.
-    private func capturePasteboardSnapshot(from pasteboard: NSPasteboard) -> Data? {
+    // Order is the capture priority. The same mapping restores the selected format.
+    private static let richFormats: [(name: String, type: NSPasteboard.PasteboardType)] = [
+        ("rtfd", .rtfd), ("html", .html), ("rtf", .rtf)
+    ]
+
+    // NSPasteboard.types includes legacy names for the same data. AppKit recreates
+    // these aliases when we write the UTI. Keep unknown third-party formats intact.
+    private static let legacyAliases: [NSPasteboard.PasteboardType: NSPasteboard.PasteboardType] = {
+        var aliases: [NSPasteboard.PasteboardType: NSPasteboard.PasteboardType] = [:]
+        let tag = UTTagClass(rawValue: "com.apple.nspboard-type")
+        for type in [NSPasteboard.PasteboardType.string, .html, .rtf, .rtfd, .png, .tiff, .pdf, .init("com.apple.webarchive")] {
+            for name in UTType(type.rawValue)?.tags[tag] ?? [] {
+                aliases[.init(name)] = type
+            }
+        }
+        return aliases
+    }()
+
+    private func capturePasteboardSnapshot(from pasteboard: NSPasteboard, content: String, richTextType: String?) -> Data? {
         guard let types = pasteboard.types, !types.isEmpty else { return nil }
         // Detect Word cross-reference/bookmark copy BEFORE the blanket com.microsoft.*
         // strip below removes the link markers. When Word places a bookmark link on
@@ -905,9 +896,18 @@ final class ClipboardManager: ObservableObject {
         let msLinkSource = NSPasteboard.PasteboardType("com.microsoft.LinkSource")
         let msObjectLink = NSPasteboard.PasteboardType("com.microsoft.ObjectLink")
         let isWordBookmarkCopy = types.contains(msLinkSource) && types.contains(msObjectLink)
+        let storedType = Self.richFormats.first { $0.name == richTextType }?.type
+        // PNG alone makes AppKit offer an on-demand TIFF. Preserve an explicitly
+        // supplied TIFF, but don't materialize the conversion just to store it.
+        let generatedTIFF = types.contains(.png) && pasteboard.pasteboardItems?.contains {
+            $0.types.contains(.tiff)
+        } == false
         var dict: [String: Data] = [:]
         var totalBytes = 0
         for type in types {
+            if type == storedType { continue }
+            if let canonical = Self.legacyAliases[type], types.contains(canonical) { continue }
+            if type == .tiff && generatedTIFF { continue }
             // Skip `dyn.*` aliases — macOS auto-generates them for legacy pasteboard
             // type names (e.g. `TelegramTextPboardType` also surfaces as `dyn.ah62d4rv4gu8...`).
             // Both point to identical bytes, so keeping them doubles the stored size
@@ -925,6 +925,8 @@ final class ClipboardManager: ObservableObject {
             // In a Word bookmark copy, also drop the bogus bookmark-link PDF.
             if isWordBookmarkCopy, type == .pdf { continue }
             guard let data = pasteboard.data(forType: type) else { continue }
+            // content is trimmed. Keep the source string if it contains extra whitespace.
+            if type == .string && data.elementsEqual(content.utf8) { continue }
             totalBytes += data.count
             if totalBytes > Self.MAX_SNAPSHOT_BYTES { return nil }
             dict[type.rawValue] = data
@@ -933,46 +935,57 @@ final class ClipboardManager: ObservableObject {
         return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
     }
 
-    /// Restores a pasteboard snapshot produced by `capturePasteboardSnapshot`. Returns true
-    /// on success (caller should skip any legacy per-type writes); false on malformed/empty
-    /// snapshots so the caller can fall through to the fallback path.
-    ///
-    /// Office-private types are stripped on restore as well — defensively, in case the
-    /// snapshot was captured by an older build before capture-time filtering existed.
+    private static func snapshotFormats(_ data: Data) -> [String: Data]? {
+        (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Data]
+    }
+
+    /// Archive-only rules and long relay entries can change the displayed text
+    /// while keeping the source formatting. In that case the original is an extra.
+    static func snapshotPreservingText(of clip: ClipItem) -> Data? {
+        let snapshot = clip.pasteboardSnapshot
+        guard snapshot != nil || clip.hasRichText else { return nil }
+        let key = NSPasteboard.PasteboardType.string.rawValue
+        var formats: [String: Data] = [:]
+        if let snapshot {
+            guard let original = snapshotFormats(snapshot), original[key] == nil else { return snapshot }
+            formats = original
+        }
+        let bytes = formats.values.reduce(clip.content.utf8.count) { $0 + $1.count }
+        guard bytes <= MAX_SNAPSHOT_BYTES else { return snapshot }
+        formats[key] = Data(clip.content.utf8)
+        return try? PropertyListSerialization.data(fromPropertyList: formats, format: .binary, options: 0)
+    }
+
+    /// Old full snapshots and supplements use the same plist. Original bytes win,
+    /// including an untrimmed string and any alternate rich formats.
     @discardableResult
-    func restorePasteboardSnapshot(_ data: Data, to pasteboard: NSPasteboard) -> Bool {
-        guard
-            let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-            let dict = plist as? [String: Data],
-            !dict.isEmpty
-        else { return false }
-        let filteredDict = dict.filter { !Self.isOfficePrivateType($0.key) }
-        guard !filteredDict.isEmpty else { return false }
+    func restorePasteboardSnapshot(_ data: Data?, to pasteboard: NSPasteboard,
+                                   content: String? = nil, richTextData: Data? = nil, richTextType: String? = nil) -> Bool {
+        var formats: [String: Data] = [:]
+        if let data {
+            guard let dict = Self.snapshotFormats(data) else { return false }
+            formats = dict.filter { !Self.isOfficePrivateType($0.key) }
+        }
+        if let richTextData, let type = Self.richFormats.first(where: { $0.name == richTextType })?.type,
+           formats[type.rawValue] == nil {
+            formats[type.rawValue] = richTextData
+        }
+        guard !formats.isEmpty else { return false }
         pasteboard.clearContents()
-        for (typeRaw, bytes) in filteredDict {
-            pasteboard.setData(bytes, forType: NSPasteboard.PasteboardType(typeRaw))
+        if let content, formats[NSPasteboard.PasteboardType.string.rawValue] == nil {
+            pasteboard.setString(content, forType: .string)
+        }
+        for (type, bytes) in formats {
+            pasteboard.setData(bytes, forType: .init(type))
         }
         return true
     }
 
     private func captureRichTextData(from pasteboard: NSPasteboard) -> (data: Data?, type: String?) {
-        // Priority: RTFD (carries inline images — Notes, Pages, Word, TextEdit) >
-        //           HTML (browsers, most modern apps) > RTF (legacy, no images).
-        // Capturing the richest container and writing it back verbatim gives native pasting
-        // behaviour: the destination app decodes whatever it prefers.
-        // Each candidate is rejected if it exceeds MAX_RICHTEXT_BYTES so a single hot
-        // RTFD with hundreds of inline images can't bloat the store / backup.
-        if let rtfdData = pasteboard.data(forType: Self.FLAT_RTFD_TYPE),
-           rtfdData.count <= Self.MAX_RICHTEXT_BYTES {
-            return (rtfdData, "rtfd")
-        }
-        if let htmlData = pasteboard.data(forType: .html),
-           htmlData.count <= Self.MAX_RICHTEXT_BYTES {
-            return (htmlData, "html")
-        }
-        if let rtfData = pasteboard.data(forType: .rtf),
-           rtfData.count <= Self.MAX_RICHTEXT_BYTES {
-            return (rtfData, "rtf")
+        for format in Self.richFormats {
+            if let data = pasteboard.data(forType: format.type), data.count <= Self.MAX_RICHTEXT_BYTES {
+                return (data, format.name)
+            }
         }
         return (nil, nil)
     }
@@ -983,7 +996,7 @@ final class ClipboardManager: ObservableObject {
     private func writeRichTextData(_ data: Data, type: String?, to pasteboard: NSPasteboard) {
         switch type {
         case "rtfd":
-            pasteboard.setData(data, forType: Self.FLAT_RTFD_TYPE)
+            pasteboard.setData(data, forType: .rtfd)
             // Derive HTML (with inline base64 images) and RTF fallbacks. Apps that can't read
             // RTFD will pick HTML — Word, Mail, browsers, etc.
             if let attr = try? NSAttributedString(
@@ -1171,16 +1184,7 @@ final class ClipboardManager: ObservableObject {
             existingItem.imageData = fresh
             ImageCache.shared.invalidate(key: existingItem.itemID)
         }
-        if let richText = newItem.richTextData {
-            // Same words, possibly new formatting: the copy just made wins, so pasting gives
-            // what was copied last. Its snapshot goes with it — an older one would replay
-            // the old formatting. A plain re-copy keeps the formatting already there.
-            existingItem.richTextData = richText
-            existingItem.richTextType = newItem.richTextType
-            existingItem.pasteboardSnapshot = newItem.pasteboardSnapshot
-        } else if existingItem.pasteboardSnapshot == nil {
-            existingItem.pasteboardSnapshot = newItem.pasteboardSnapshot
-        }
+        refreshFormatting(of: existingItem, from: newItem)
         if existingItem.codeLanguage == nil {
             existingItem.codeLanguage = newItem.codeLanguage
         }
@@ -1196,14 +1200,34 @@ final class ClipboardManager: ObservableObject {
         }
     }
 
-    /// The newest clip, when `newItem` duplicates it.
-    private func latestDuplicate(of newItem: ClipItem, in context: ModelContext) -> ClipItem? {
+    // A new copy replaces all three fields together, including a plain-text copy.
+    @discardableResult
+    private func refreshFormatting(of item: ClipItem, from copy: ClipItem) -> Bool {
+        guard copy.contentType.isMergeable,
+              item.richTextType != copy.richTextType || item.richTextData != copy.richTextData ||
+              item.pasteboardSnapshot != copy.pasteboardSnapshot else { return false }
+        item.richTextData = copy.richTextData
+        item.richTextType = copy.richTextType
+        item.pasteboardSnapshot = copy.pasteboardSnapshot
+        return true
+    }
+
+    /// Consecutive duplicates skip rule outputs and sounds but can change formatting.
+    func reuseLatestDuplicate(of newItem: ClipItem, isSMSCodeWrite: Bool, in context: ModelContext) -> Bool {
         // fetchLimit 必须有：这里只看最新一条，没有 limit 会把全表（万条级）物化到
         // 内存，每次复制都在主线程卡数百毫秒（11k 条实测 ~220ms vs 4ms）。
         var descriptor = FetchDescriptor<ClipItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 1
-        guard let latest = try? context.fetch(descriptor).first else { return nil }
-        return matchesDuplicateCandidate(latest, with: newItem) ? latest : nil
+        guard let latest = try? context.fetch(descriptor).first,
+              matchesDuplicateCandidate(latest, with: newItem) else { return false }
+        var changed = refreshFormatting(of: latest, from: newItem)
+        // AutoFill may have written the same code just before the SMS watcher.
+        if isSMSCodeWrite, latest.smsMessageText == nil {
+            Self.adoptSMSAttribution(latest, from: newItem)
+            changed = true
+        }
+        if changed { ClipItemStore.saveAndNotify(context) }
+        return true
     }
 
     // MARK: - SMS code attribution
@@ -1661,23 +1685,14 @@ final class ClipboardManager: ObservableObject {
 
     /// 把条目的各种表示写进给定的剪贴板。粘贴（系统剪贴板）和贴边条拖拽（临时剪贴板）共用；
     /// 标记「PasteMemo 自己写的」、记 changeCount 这些只属于系统剪贴板的事由调用方做。
-    private func fill(_ pasteboard: NSPasteboard, with item: ClipItem, targetApp: NSRunningApplication?) {
+    func fill(_ pasteboard: NSPasteboard, with item: ClipItem, targetApp: NSRunningApplication?) {
         let textOnly = isTextOnlyApp(targetApp)
         let terminal = isTerminalApp(targetApp)
 
-        // Full-fidelity path: if we captured a pasteboard snapshot at copy time, replay it
-        // verbatim. That's exactly what the system does between Cmd+C and Cmd+V, so the target
-        // app (Word / Mail / Notes / browsers) receives the original bytes for every UTI it
-        // may prefer.
-        //
-        // Exception: if the target is a plain-text-only app (terminals, editors), skip the
-        // snapshot — it might carry file URLs / images the target can't use, and the text-only
-        // fallback below picks the best textual representation.
-        //
-        // `restorePasteboardSnapshot` itself drops Office-private types (issue #28) so Word
-        // paste doesn't get hijacked by its private internal clipboard.
+        // Text-only targets bypass the snapshot as before.
         if !textOnly, let snapshot = item.pasteboardSnapshot,
-           restorePasteboardSnapshot(snapshot, to: pasteboard) {
+           restorePasteboardSnapshot(snapshot, to: pasteboard, content: item.content,
+                                     richTextData: item.richTextData, richTextType: item.richTextType) {
             return
         }
 
@@ -2084,7 +2099,7 @@ final class ClipboardManager: ObservableObject {
     private func buildPasteGroups(_ items: [ClipItem], downgradeRichText: Bool = false, imagesAsFiles: Bool = false) -> [PasteGroup] {
         var groups: [PasteGroup] = []
         for item in items {
-            // Items carrying a full pasteboard snapshot or multi-representation (.mixed) content
+            // Items carrying a pasteboard snapshot or multi-representation (.mixed) content
             // must go through the single-paste pipeline — their bytes can't be meaningfully
             // inlined into a PasteGroup.text without garbling binary data (e.g. RTFD bytes
             // getting treated as a utf8 string).
@@ -2485,15 +2500,13 @@ extension ClipboardManager: ClipboardControllable {
         }
     }
 
-    private func applyAutomationActions(_ actions: [RuleAction], processed: String, to item: ClipItem, writeBack: Bool, context: ModelContext) {
+    func applyAutomationActions(_ actions: [RuleAction], processed: String, to item: ClipItem, writeBack: Bool, context: ModelContext) {
         // Text mutations only make sense on text-like content. For images/files,
         // `content` is a placeholder ("[Image]") or a file path — rewriting it (or
         // re-deriving the title from it) would corrupt the clip — so non-mergeable
         // types receive metadata actions only. (issue #71)
         if item.contentType.isMergeable {
             let textChanged = processed != item.content
-            item.content = processed
-            item.displayTitle = ClipItem.buildTitle(content: processed, contentType: item.contentType)
             // For a write-back rule that changed the text, also drop the captured rich
             // text: we can't transform RTF, so the stored RTF would still carry the
             // original (e.g. the newlines the rule just stripped), and a panel paste of
@@ -2503,9 +2516,12 @@ extension ClipboardManager: ClipboardControllable {
             if actions.contains(.stripRichText) || (writeBack && textChanged) {
                 item.richTextData = nil
                 item.richTextType = nil
-                // Same for the raw pasteboard snapshot: a panel paste replays it verbatim.
                 item.pasteboardSnapshot = nil
+            } else if textChanged {
+                item.pasteboardSnapshot = Self.snapshotPreservingText(of: item)
             }
+            item.content = processed
+            item.displayTitle = ClipItem.buildTitle(content: processed, contentType: item.contentType)
         }
         applyMetadataActions(actions, to: item, context: context)
     }

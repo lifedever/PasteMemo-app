@@ -68,14 +68,15 @@ struct StorageRecord: Sendable, Identifiable, Equatable {
     /// Pinned, or in a "永久保存" group: shown in totals, never deleted from the storage pages.
     let isProtected: Bool
     let originalBytes: Int64
-    let previewBytes: Int64
-    let richTextBytes: Int64
+    var previewBytes: Int64
+    var richTextBytes: Int64
+    var snapshotBytes: Int64
     let textBytes: Int64
     let originalPath: String?
     /// Masked in the main list; the storage grid doesn't show its picture either.
     var isSensitive = false
 
-    var bytes: Int64 { originalBytes + previewBytes + richTextBytes + textBytes }
+    var bytes: Int64 { originalBytes + previewBytes + richTextBytes + snapshotBytes + textBytes }
 }
 
 /// Where the bytes on disk go, for the overview bar.
@@ -179,7 +180,10 @@ enum StorageScanner {
         struct Pending {
             var record: StorageRecord
             var externalPreviews: [String] = []
-            var externalRichText: [String] = []
+            let externalRichText: String?
+            let externalSnapshot: String?
+
+            var formatFiles: [String] { [externalRichText, externalSnapshot].compactMap { $0 } }
         }
         var pending: [Pending] = []
         var references: [String: Int] = [:]
@@ -215,11 +219,10 @@ enum StorageScanner {
                 }
             }
             let previewParts = [blob(9), blob(12)]
-            let richParts = [blob(15), blob(18)]
+            let rich = blob(15), snapshot = blob(18)
             let previews = previewParts.map(\.inline).reduce(0, +)
-            let rich = richParts.map(\.inline).reduce(0, +)
             inlinePreviews += previews
-            inlineRichText += rich
+            inlineRichText += rich.inline + snapshot.inline
             let entry = Pending(
                 record: StorageRecord(
                     id: itemID,
@@ -229,15 +232,17 @@ enum StorageScanner {
                     isProtected: row.int(5) != 0 || groupName.map(preserved.contains) == true,
                     originalBytes: originalBytes,
                     previewBytes: previews,
-                    richTextBytes: rich,
+                    richTextBytes: rich.inline,
+                    snapshotBytes: snapshot.inline,
                     textBytes: row.int(8),
                     originalPath: originalPath,
                     isSensitive: row.int(21) != 0
                 ),
                 externalPreviews: previewParts.compactMap(\.external),
-                externalRichText: richParts.compactMap(\.external)
+                externalRichText: rich.external,
+                externalSnapshot: snapshot.external
             )
-            for file in entry.externalPreviews + entry.externalRichText { references[file, default: 0] += 1 }
+            for file in entry.externalPreviews + entry.formatFiles { references[file, default: 0] += 1 }
             pending.append(entry)
         }
         guard ok else { return nil }
@@ -250,16 +255,11 @@ enum StorageScanner {
         var richTextFiles = Set<String>()
         for entry in pending {
             var record = entry.record
-            record = StorageRecord(
-                id: record.id, sourceName: record.sourceName, category: record.category,
-                createdAt: record.createdAt, isProtected: record.isProtected,
-                originalBytes: record.originalBytes,
-                previewBytes: record.previewBytes + entry.externalPreviews.map(share).reduce(0, +),
-                richTextBytes: record.richTextBytes + entry.externalRichText.map(share).reduce(0, +),
-                textBytes: record.textBytes, originalPath: record.originalPath, isSensitive: record.isSensitive
-            )
+            record.previewBytes += entry.externalPreviews.map(share).reduce(0, +)
+            if let file = entry.externalRichText { record.richTextBytes += share(file) }
+            if let file = entry.externalSnapshot { record.snapshotBytes += share(file) }
             previewFiles.formUnion(entry.externalPreviews)
-            richTextFiles.formUnion(entry.externalRichText)
+            richTextFiles.formUnion(entry.formatFiles)
             records.append(record)
         }
         breakdown.previews = inlinePreviews + previewFiles.compactMap { externalSizes[$0] }.reduce(0, +)

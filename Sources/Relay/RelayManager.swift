@@ -279,6 +279,8 @@ final class RelayManager {
                     content: pItem.content,
                     imageData: pItem.imageData,
                     contentKind: parseContentKind(pItem.contentKind),
+                    richTextData: pItem.richTextData,
+                    richTextType: pItem.richTextType,
                     pasteboardSnapshot: pItem.pasteboardSnapshot,
                     sourceAppBundleID: pItem.sourceAppBundleID
                 )
@@ -344,6 +346,8 @@ final class RelayManager {
                     content: item.content,
                     imageData: item.imageData,
                     contentKind: contentKindRawValue(item.contentKind),
+                    richTextData: item.richTextData,
+                    richTextType: item.richTextType,
                     pasteboardSnapshot: item.pasteboardSnapshot,
                     state: stateRawValue(item.state),
                     sourceAppBundleID: item.sourceAppBundleID
@@ -494,9 +498,8 @@ final class RelayManager {
         // Plain-text override takes precedence — user explicitly chose string-only paste.
         if pasteAsPlainText || !matchedActions.isEmpty {
             await RelayPaster.paste(item.content, actions: matchedActions, monitor: mon, burst: burst)
-        } else if let snapshot = item.pasteboardSnapshot {
-            // Rich-text / native-fidelity path: replay the source's original pasteboard bytes.
-            await RelayPaster.pasteSnapshot(snapshot, monitor: mon, burst: burst)
+        } else if item.pasteboardSnapshot != nil || item.richTextData != nil {
+            await RelayPaster.pasteSnapshot(item, monitor: mon, burst: burst)
         } else {
             switch item.contentKind {
             case .image:

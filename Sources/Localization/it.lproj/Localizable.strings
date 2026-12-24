@@ -1109,6 +1109,8 @@ Usa %@ per incollare uno per uno.";
 "storage.part.originals" = "Originali";
 "storage.part.previews" = "Miniature";
 "storage.part.richText" = "Testo formattato";
+"storage.part.body" = "Testo";
+"storage.part.snapshot" = "Istantanea degli appunti";
 "storage.byType" = "Per tipo";
 "storage.itemCount" = "%@ elementi";
 "storage.autoClean" = "Pulizia automatica";

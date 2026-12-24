@@ -74,13 +74,15 @@ enum RelayPaster {
         await simulatePostPasteKey()
     }
 
-    /// Replay a captured pasteboard snapshot verbatim, then simulate ⌘V.
-    /// Used for rich-text clips (备忘录/Word/Excel/网页图文) to achieve native-fidelity paste.
-    /// `restorePasteboardSnapshot` internally drops Office-private UTIs so Word paste
-    /// doesn't get hijacked by its private internal clipboard (issue #28).
-    static func pasteSnapshot(_ snapshot: Data, monitor: RelayClipboardMonitor, burst: Bool = false) async {
+    static func pasteSnapshot(_ item: RelayItem, monitor: RelayClipboardMonitor, burst: Bool = false) async {
         let pasteboard = NSPasteboard.general
-        _ = ClipboardManager.shared.restorePasteboardSnapshot(snapshot, to: pasteboard)
+        guard ClipboardManager.shared.restorePasteboardSnapshot(
+            item.pasteboardSnapshot, to: pasteboard, content: item.content,
+            richTextData: item.richTextData, richTextType: item.richTextType
+        ) else {
+            await paste(item.content, monitor: monitor, burst: burst)
+            return
+        }
         pasteboard.markAsPasteMemoWrite()
         monitor.skipNextChange()
         try? await Task.sleep(for: burst ? BURST_PASTE_DELAY : PASTE_DELAY)

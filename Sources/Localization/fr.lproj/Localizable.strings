@@ -1149,6 +1149,8 @@ Utilisez %@ pour coller un par un.";
 "storage.part.originals" = "Originaux";
 "storage.part.previews" = "Vignettes";
 "storage.part.richText" = "Texte enrichi";
+"storage.part.body" = "Texte";
+"storage.part.snapshot" = "Instantané du presse-papiers";
 "storage.byType" = "Par type";
 "storage.itemCount" = "%@ éléments";
 "storage.autoClean" = "Nettoyage automatique";

@@ -1131,6 +1131,8 @@ Verwenden Sie %@ zum Einfügen.";
 "storage.part.originals" = "Originale";
 "storage.part.previews" = "Vorschaubilder";
 "storage.part.richText" = "Formatierter Text";
+"storage.part.body" = "Text";
+"storage.part.snapshot" = "Zwischenablage-Schnappschuss";
 "storage.byType" = "Nach Typ";
 "storage.itemCount" = "%@ Einträge";
 "storage.autoClean" = "Automatische Bereinigung";

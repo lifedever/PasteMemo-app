@@ -1119,6 +1119,8 @@ Gunakan %@ untuk menempel satu per satu.";
 "storage.part.originals" = "Asli";
 "storage.part.previews" = "Thumbnail";
 "storage.part.richText" = "Teks kaya";
+"storage.part.body" = "Teks";
+"storage.part.snapshot" = "Snapshot papan klip";
 "storage.byType" = "Menurut Jenis";
 "storage.itemCount" = "%@ item";
 "storage.autoClean" = "Pembersihan Otomatis";

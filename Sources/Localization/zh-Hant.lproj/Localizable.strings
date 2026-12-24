@@ -1105,6 +1105,8 @@
 "storage.part.originals" = "原圖";
 "storage.part.previews" = "縮圖";
 "storage.part.richText" = "富文本";
+"storage.part.body" = "內文";
+"storage.part.snapshot" = "剪貼板快照";
 "storage.byType" = "依類型";
 "storage.itemCount" = "%@ 筆";
 "storage.autoClean" = "自動清理";
