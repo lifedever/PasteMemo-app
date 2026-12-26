@@ -1246,3 +1246,11 @@ Utilisez %@ pour coller un par un.";
 "settings.sample.text" = "À demain";
 "settings.sample.search" = "Rechercher dans l’historique…";
 "settings.tabs" = "Barre d’onglets";
+
+"appearanceIntro.title" = "Un nouveau look pour PasteMemo";
+"appearanceIntro.detail" = "Les réglages, la fenêtre principale, Collage rapide, la barre de bord et le panneau relais adoptent un style commun avec Liquid Glass et de nouvelles animations.";
+"appearanceIntro.recommended" = "Recommandé";
+"appearanceIntro.confirm" = "Utiliser cette couleur";
+"appearanceIntro.later" = "Plus tard";
+"appearanceIntro.hint" = "La couleur d’accentuation reste modifiable dans Réglages, sous Apparence.";
+"settings.search.sync" = "Synchronisation";

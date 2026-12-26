@@ -111,13 +111,13 @@ struct SettingsLayoutTests {
         }
     }
 
-    @Test("Packaged artwork decodes, including all five registered layers")
+    @Test("Packaged artwork decodes, including the three remaining banner layers")
     func artwork() throws {
         for layer in SettingsArtwork.allCases {
             let url = try #require(layer.url)
             let image = try #require(NSImage(contentsOf: url))
             #expect(image.isValid)
-            if [.note, .memo, .photo, .clip, .swatch].contains(layer) {
+            if [.memo, .photo, .clip].contains(layer) {
                 let rep = try #require(image.representations.first)
                 #expect(rep.pixelsWide == 972 && rep.pixelsHigh == 594)
             }

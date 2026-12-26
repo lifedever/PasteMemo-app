@@ -1179,7 +1179,7 @@
 "settings.terminalApps.path" = "粘贴时使用完整路径";
 "settings.terminalApps.count" = "%d 个应用";
 "settings.accent" = "强调色";
-"settings.accent.orange" = "柑橘";
+"settings.accent.orange" = "柑橘橙";
 "settings.accent.blue" = "海蓝";
 "settings.accent.purple" = "鸢尾";
 "settings.accent.pink" = "莓果";
@@ -1190,3 +1190,11 @@
 "settings.sample.text" = "明天下午见";
 "settings.sample.search" = "搜索剪贴板记录…";
 "settings.tabs" = "标签栏";
+
+"appearanceIntro.title" = "PasteMemo 的新外观";
+"appearanceIntro.detail" = "主窗口、设置、快捷面板、贴边条和接力面板\n采用统一的配色、液态玻璃和交互动效。";
+"appearanceIntro.recommended" = "推荐";
+"appearanceIntro.confirm" = "就用这个";
+"appearanceIntro.later" = "以后再说";
+"appearanceIntro.hint" = "可随时在「设置」的「外观」中更改强调色。";
+"settings.search.sync" = "同步";

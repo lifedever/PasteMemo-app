@@ -127,6 +127,7 @@ struct BackupSection: View {
         Group {
             LabeledContent(L10n.tr("backup.webdav.url")) {
                 TextField("", text: $webdavURL)
+                    .accessibilityLabel(L10n.tr("backup.webdav.url"))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -138,10 +139,12 @@ struct BackupSection: View {
             }
             LabeledContent(L10n.tr("backup.webdav.username")) {
                 TextField("", text: $webdavUsername)
+                    .accessibilityLabel(L10n.tr("backup.webdav.username"))
                     .multilineTextAlignment(.trailing)
             }
             LabeledContent(L10n.tr("backup.webdav.password")) {
                 SecureField("", text: $webdavPassword)
+                    .accessibilityLabel(L10n.tr("backup.webdav.password"))
             }
             HStack {
                 Spacer()

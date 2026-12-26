@@ -9,6 +9,7 @@ struct QuickPanelPreview: View {
     let shelf: Bool
     let top: Bool
     let animate: Bool
+    var includeSettings = false
 
     private enum Sample: CaseIterable {
         case photo, text, link, color
@@ -39,7 +40,12 @@ struct QuickPanelPreview: View {
                     let art: SettingsArtwork = palette.dark ? .desktopDark : .desktop
                     art.image.overlay {
                         ZStack {
-                            if shelf {
+                            if includeSettings {
+                                SettingsMiniature(mode: palette.dark ? "dark" : "light")
+                                    .frame(width: 322, height: 197)
+                                    .offset(x: -135, y: -13)
+                                window.scaleEffect(0.88).offset(x: 126, y: 14)
+                            } else if shelf {
                                 strip
                                     .id(top)
                                     .transition(.move(edge: top ? .top : .bottom))
@@ -74,21 +80,12 @@ struct QuickPanelPreview: View {
             HStack(spacing: 0) {
                 VStack(spacing: 3.7) {
                     ForEach(Sample.allCases, id: \.self) { item in
-                        Button { selection = item } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: item.symbol).frame(width: 14)
-                                Text(item.title)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 7)
-                            .frame(height: 34.7)
-                            .fontWeight(selection == item ? .semibold : .regular)
-                            .foregroundStyle(palette.ink)
-                            .background(selection == item ? palette.accent.opacity(0.18) : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 6))
-                            .contentShape(Rectangle())
+                        if includeSettings {
+                            sampleRow(item)
+                        } else {
+                            Button { selection = item } label: { sampleRow(item) }
+                                .accessibilityAddTraits(selection == item ? .isSelected : [])
                         }
-                        .accessibilityAddTraits(selection == item ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 6.7)
@@ -100,6 +97,21 @@ struct QuickPanelPreview: View {
         .padding(1)
         .frame(width: 391, height: 211.3)
         .background(panel(radius: 13.5))
+    }
+
+    private func sampleRow(_ item: Sample) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: item.symbol).frame(width: 14)
+            Text(item.title)
+            Spacer()
+        }
+        .padding(.horizontal, 7)
+        .frame(height: 34.7)
+        .fontWeight(selection == item ? .semibold : .regular)
+        .foregroundStyle(palette.ink)
+        .background(selection == item ? palette.accent.opacity(0.18) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
     }
 
     private var strip: some View {

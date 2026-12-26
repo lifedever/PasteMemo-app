@@ -1206,3 +1206,11 @@ Usa %@ per incollare uno per uno.";
 "settings.sample.text" = "A domani";
 "settings.sample.search" = "Cerca nella cronologia…";
 "settings.tabs" = "Barra dei pannelli";
+
+"appearanceIntro.title" = "Un nuovo look per PasteMemo";
+"appearanceIntro.detail" = "Le impostazioni, la finestra principale, Incolla Rapido, la barra sul bordo e la modalità Staffetta ora condividono un design con Liquid Glass e nuove animazioni.";
+"appearanceIntro.recommended" = "Consigliato";
+"appearanceIntro.confirm" = "Usa questo colore";
+"appearanceIntro.later" = "Più tardi";
+"appearanceIntro.hint" = "Puoi cambiare il colore di risalto in Impostazioni, nella sezione Aspetto.";
+"settings.search.sync" = "Sincronizzazione";

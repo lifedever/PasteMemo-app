@@ -1190,3 +1190,11 @@
 "settings.sample.text" = "See you tomorrow";
 "settings.sample.search" = "Search clipboard history…";
 "settings.tabs" = "Tab Bar";
+
+"appearanceIntro.title" = "A new look for PasteMemo";
+"appearanceIntro.detail" = "Settings, the main window, Quick Paste, the Edge Bar and the Relay Mode panel now share one design with Liquid Glass and new animations.";
+"appearanceIntro.recommended" = "Recommended";
+"appearanceIntro.confirm" = "Use This Color";
+"appearanceIntro.later" = "Not Now";
+"appearanceIntro.hint" = "You can change the accent color in Settings under Appearance.";
+"settings.search.sync" = "Sync";

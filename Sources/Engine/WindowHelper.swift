@@ -8,6 +8,7 @@ import SwiftUI
 /// 跟 onboarding / 更新窗口同一套路径,启动方式不影响可用性。
 @MainActor
 func showMainManagerWindow() {
+    defer { AppearanceIntro.shared.windowOpened() }
     WindowManager.shared.show(
         id: "main",
         title: L10n.tr("app.name"),
@@ -39,6 +40,7 @@ func openSettings(category: SettingsCategory) {
 
 @MainActor
 func showSettingsWindowAppKit() {
+    defer { AppearanceIntro.shared.windowOpened() }
     // 窗口已经开着：只拿到前面。不能往下走——下面会新建一个导航模型顶掉
     // currentSettingsNavigation，而 showController 发现窗口已在就直接返回，新模型随即
     // 被释放，openSettings(category:) 就跳不到指定页了。
@@ -104,7 +106,10 @@ func showOnboardingWindow() {
         size: NSSize(width: 480, height: 380),
         floating: false,
         content: { OnboardingView() },
-        onClose: { HotkeyManager.shared.register() }
+        onClose: {
+            HotkeyManager.shared.register()
+            AppearanceIntro.shared.schedule()
+        }
     )
 }
 

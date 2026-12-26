@@ -206,6 +206,7 @@ struct StorageUsageBar: View {
 // MARK: - Manage（数据 → 管理）
 
 struct StorageManagePane: View {
+    @Environment(\.studioAccent) private var accent
     @EnvironmentObject private var nav: SettingsNavigationModel
     @EnvironmentObject private var storage: StorageModel
     @Environment(\.modelContext) private var modelContext
@@ -221,6 +222,7 @@ struct StorageManagePane: View {
                     Text(L10n.tr("storage.byType")).tag(StorageGrouping.type)
                 }
                 .pickerStyle(.segmented)
+                .accessibilityLabel(L10n.tr("storage.manage.title"))
                 .labelsHidden()
                 .fixedSize()
                 Text(L10n.tr(bySource ? "storage.sourceCount" : "storage.typeCount", storage.rows.count.formatted()))
@@ -228,6 +230,7 @@ struct StorageManagePane: View {
                 Spacer()
                 if bySource {
                     TextField(L10n.tr("storage.searchSources"), text: $storage.sourceSearch)
+                        .accessibilityLabel(L10n.tr("storage.searchSources"))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 140)
                 }
@@ -329,7 +332,7 @@ struct StorageManagePane: View {
         .monospacedDigit()
         .padding(.horizontal, 16)
         .padding(.vertical, 7)
-        .background(storage.selectedGroups.contains(row.key) ? Color.accentColor.opacity(0.08) : Color.clear)
+        .background(storage.selectedGroups.contains(row.key) ? accent.color.opacity(0.08) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture {
             // With ⌘ / ⇧ the row click selects, like the checkbox; a plain click opens it.
@@ -381,6 +384,7 @@ struct StorageManagePane: View {
 // MARK: - Group（管理 → 某个来源 / 某种类型）
 
 struct StorageGroupPane: View {
+    @Environment(\.studioAccent) private var accent
     let key: StorageGroupKey
 
     @EnvironmentObject private var storage: StorageModel
@@ -450,6 +454,7 @@ struct StorageGroupPane: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityLabel(L10n.tr("filter.types"))
                     .labelsHidden()
                     .fixedSize()
                 } else {
@@ -554,7 +559,7 @@ struct StorageGroupPane: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 2)
-        .background(selection.contains(record.id) ? Color.accentColor.opacity(0.08) : Color.clear)
+        .background(selection.contains(record.id) ? accent.color.opacity(0.08) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture { toggle(record.id) }
         .task(id: record.id) { loadItem(record.id) }
@@ -655,6 +660,7 @@ private struct StorageSizeButton: View {
 }
 
 struct StorageThumbnailCell: View {
+    @Environment(\.studioAccent) private var accent
     let record: StorageRecord
     let isSelected: Bool
     let toggle: () -> Void
@@ -693,7 +699,7 @@ struct StorageThumbnailCell: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(Color.accentColor, lineWidth: isSelected ? 2 : 0)
+                    .strokeBorder(accent.color, lineWidth: isSelected ? 2 : 0)
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: toggle)
@@ -745,6 +751,7 @@ struct StorageImageListRow: View {
 /// The type page's source filter: a popover list with app icons. NSMenu item images don't
 /// render on this macOS, and 70-odd sources want a search field anyway.
 struct StorageSourcePicker: View {
+    @Environment(\.studioAccent) private var accent
     let sources: [(key: String, count: Int)]
     @Binding var selection: String?
 
@@ -782,6 +789,7 @@ struct StorageSourcePicker: View {
     private var list: some View {
         VStack(spacing: 0) {
             TextField(L10n.tr("storage.searchSources"), text: $query)
+                .accessibilityLabel(L10n.tr("storage.searchSources"))
                 .textFieldStyle(.roundedBorder)
                 .padding(8)
             Divider()
@@ -821,7 +829,7 @@ struct StorageSourcePicker: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 26)
-        .background(RoundedRectangle(cornerRadius: 5).fill(hovered == .some(key) ? Color.accentColor.opacity(0.15) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 5).fill(hovered == .some(key) ? accent.color.opacity(0.15) : Color.clear))
         .padding(.horizontal, 4)
         .contentShape(Rectangle())
         .onHover { inside in hovered = inside ? .some(key) : (hovered == .some(key) ? nil : hovered) }
@@ -835,6 +843,7 @@ struct StorageSourcePicker: View {
 // MARK: - Shared pieces
 
 struct StorageCheckmark: View {
+    @Environment(\.studioAccent) private var accent
     let isOn: Bool
     let action: () -> Void
 
@@ -842,7 +851,7 @@ struct StorageCheckmark: View {
         Button(action: action) {
             Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 15))
-                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                .foregroundStyle(isOn ? accent.color : Color.secondary)
         }
         .buttonStyle(.plain)
         .pointerCursor()

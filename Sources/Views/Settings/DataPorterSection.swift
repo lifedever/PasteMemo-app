@@ -33,8 +33,14 @@ struct DataPorterSection: View {
         Toggle(L10n.tr("dataPorter.encrypt"), isOn: $isEncryptExport)
 
         if isEncryptExport {
-            LabeledContent(L10n.tr("dataPorter.password")) { SecureField("", text: $exportPassword) }
-            LabeledContent(L10n.tr("dataPorter.confirmPassword")) { SecureField("", text: $confirmPassword) }
+            LabeledContent(L10n.tr("dataPorter.password")) {
+                SecureField("", text: $exportPassword)
+                    .accessibilityLabel(L10n.tr("dataPorter.password"))
+            }
+            LabeledContent(L10n.tr("dataPorter.confirmPassword")) {
+                SecureField("", text: $confirmPassword)
+                    .accessibilityLabel(L10n.tr("dataPorter.confirmPassword"))
+            }
         }
 
         HStack {
@@ -80,6 +86,7 @@ struct DataPorterSection: View {
             Text(L10n.tr("dataPorter.enterPassword"))
                 .font(.headline)
             SecureField(L10n.tr("dataPorter.password"), text: $importPassword)
+                .accessibilityLabel(L10n.tr("dataPorter.password"))
                 .frame(width: 260)
             HStack {
                 Button(L10n.tr("settings.general")) { // Cancel

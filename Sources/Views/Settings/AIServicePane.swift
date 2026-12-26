@@ -114,6 +114,7 @@ struct AIServicePane: View {
                     Text("Base URL")
                     Spacer()
                     TextField("", text: $baseURL, prompt: Text("https://api.openai.com/v1"))
+                        .accessibilityLabel("Base URL")
                         .textContentType(nil)
                         .autocorrectionDisabled()
                         .onChange(of: baseURL) { _, _ in testState = .idle }
@@ -144,6 +145,7 @@ struct AIServicePane: View {
                     Text(L10n.tr("settings.aiService.model"))
                     Spacer()
                     TextField("", text: $model, prompt: Text("gpt-4o-mini"))
+                        .accessibilityLabel(L10n.tr("settings.aiService.model"))
                         .autocorrectionDisabled()
                         .onChange(of: model) { _, _ in testState = .idle }
                         .frame(maxWidth: 330)
@@ -169,6 +171,7 @@ struct AIServicePane: View {
                     Spacer()
                     HStack {
                         Slider(value: $temperature, in: 0...1, step: 0.1)
+                            .accessibilityLabel(L10n.tr("settings.aiService.temperature"))
                             .frame(width: 160)
                         Text(String(format: "%.1f", temperature))
                             .monospacedDigit()
@@ -198,6 +201,7 @@ struct AIServicePane: View {
                         Spacer()
                         TextField("", text: $cliModel,
                                   prompt: Text(L10n.tr("settings.aiService.cli.model.placeholder")))
+                            .accessibilityLabel(L10n.tr("settings.aiService.model"))
                             .autocorrectionDisabled()
                             .onChange(of: cliModel) { _, _ in testState = .idle }
                             .frame(maxWidth: 330)
@@ -207,6 +211,7 @@ struct AIServicePane: View {
                         Spacer()
                         TextField("", text: $cliExtraArgs,
                                   prompt: Text(cliPreset.extraArgumentsExample))
+                            .accessibilityLabel(L10n.tr("settings.aiService.cli.extraArgs"))
                             .autocorrectionDisabled()
                             .font(.system(.body, design: .monospaced))
                             .onChange(of: cliExtraArgs) { _, _ in testState = .idle }
@@ -221,6 +226,7 @@ struct AIServicePane: View {
                             Spacer()
                             TextField("", text: $cliExecutableOverride,
                                       prompt: Text("/usr/local/bin/\(cliPreset.executable)"))
+                                .accessibilityLabel(L10n.tr("settings.aiService.cli.executable"))
                                 .autocorrectionDisabled()
                                 .font(.system(.body, design: .monospaced))
                                 .frame(maxWidth: 330)
@@ -265,6 +271,7 @@ struct AIServicePane: View {
             Spacer()
             TextField("", text: $cliExecutable,
                       prompt: Text("claude"))
+                .accessibilityLabel(L10n.tr("settings.aiService.cli.executable"))
                 .autocorrectionDisabled()
                 .font(.system(.body, design: .monospaced))
                 .frame(maxWidth: 330)
@@ -275,6 +282,7 @@ struct AIServicePane: View {
             Spacer()
             TextField("", text: $cliArguments,
                       prompt: Text("-p \(AICLIConfig.promptToken)"))
+                .accessibilityLabel(L10n.tr("settings.aiService.cli.arguments"))
                 .autocorrectionDisabled()
                 .font(.system(.body, design: .monospaced))
                 .onChange(of: cliArguments) { _, _ in testState = .idle }
@@ -285,6 +293,7 @@ struct AIServicePane: View {
             Spacer()
             TextField("", text: $cliOutputKey,
                       prompt: Text(L10n.tr("settings.aiService.cli.outputKey.placeholder")))
+                .accessibilityLabel(L10n.tr("settings.aiService.cli.outputKey"))
                 .autocorrectionDisabled()
                 .font(.system(.body, design: .monospaced))
                 .onChange(of: cliOutputKey) { _, _ in testState = .idle }

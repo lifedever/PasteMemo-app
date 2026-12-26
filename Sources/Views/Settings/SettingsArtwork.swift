@@ -4,21 +4,31 @@ import SwiftUI
 /// Transparent artwork layers share the same 324 × 198 canvas. All controls,
 /// labels and sample records are native views, independent of these images.
 enum SettingsArtwork: String, CaseIterable {
-    case note, memo, photo, clip, swatch, vista, desktop
+    case memo, photo, clip, vista, desktop
     case desktopDark = "desktop-dark"
 
     var url: URL? {
         Bundle.pasteMemoResources.url(forResource: rawValue, withExtension: "png", subdirectory: "Resources/Settings")
     }
 
-    @MainActor private static let images = Dictionary(uniqueKeysWithValues: allCases.compactMap { layer in
-        layer.url.flatMap(NSImage.init(contentsOf:)).map { (layer, $0) }
-    })
+    @MainActor static let cache = SettingsArtworkCache()
 
     @MainActor @ViewBuilder var image: some View {
-        if let image = Self.images[self] {
+        if let image = Self.cache.image(for: self) {
             Image(nsImage: image).resizable().interpolation(.high)
         }
+    }
+}
+
+@MainActor
+final class SettingsArtworkCache {
+    private(set) var loaded: [SettingsArtwork: NSImage] = [:]
+
+    func image(for layer: SettingsArtwork) -> NSImage? {
+        if let image = loaded[layer] { return image }
+        guard let url = layer.url, let image = NSImage(contentsOf: url) else { return nil }
+        loaded[layer] = image
+        return image
     }
 }
 
@@ -132,7 +142,7 @@ struct ThemeThumbnail: View {
                             }
                         }
                         .overlay {
-                            miniature.frame(width: size.width * 0.74, height: size.height * 0.73)
+                            SettingsMiniature(mode: mode).frame(width: size.width * 0.74, height: size.height * 0.73)
                         }
                 }
             }
@@ -143,8 +153,13 @@ struct ThemeThumbnail: View {
                 }
             }
     }
+}
 
-    private var miniature: some View {
+struct SettingsMiniature: View {
+    @Environment(\.settingsPalette) private var palette
+    let mode: String
+
+    var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
             HStack(spacing: 0) {

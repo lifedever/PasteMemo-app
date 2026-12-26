@@ -28,7 +28,7 @@ enum ShelfIntro {
         return .present
     }
 
-    static func handleLaunch(hasCompletedOnboarding: Bool, needsAccessibility: Bool) {
+    static func handleLaunch(hasCompletedOnboarding: Bool, needsAccessibility: Bool, onFinish: @escaping () -> Void) {
         let defaults = UserDefaults.standard
         let action = launchAction(
             seen: defaults.bool(forKey: seenKey),
@@ -37,15 +37,17 @@ enum ShelfIntro {
         )
         switch action {
         case .present:
-            DispatchQueue.main.asyncAfter(deadline: .now() + launchDelay) { present() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + launchDelay) { present(onClose: onFinish) }
+            return
         case .markSeen:
             defaults.set(true, forKey: seenKey)
         case .nothing:
             break
         }
+        onFinish()
     }
 
-    static func present() {
+    static func present(onClose: @escaping () -> Void) {
         // 弹出即算看过：用户点红色关闭按钮关掉也不再弹
         UserDefaults.standard.set(true, forKey: seenKey)
         WindowManager.shared.show(
@@ -70,7 +72,8 @@ enum ShelfIntro {
                 window.titlebarAppearsTransparent = true
                 window.titleVisibility = .hidden
                 window.isMovableByWindowBackground = true
-            }
+            },
+            onClose: onClose
         )
     }
 

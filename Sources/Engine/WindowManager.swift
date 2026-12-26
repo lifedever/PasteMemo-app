@@ -225,6 +225,18 @@ private struct WindowContentHeightSizer: ViewModifier {
 final class CallbackWindow: NSWindow, NSWindowDelegate {
     var onCloseCallback: (() -> Void)?
     private var userFrameName: String?
+    private var movingByUser = false
+    var editorShortcuts: Set<String> = []
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // Let the normal text editing responder chain handle these commands.
+        if !editorShortcuts.isEmpty, let editor = firstResponder as? NSTextView, editor.isEditable,
+           event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command,
+           let key = event.charactersIgnoringModifiers?.lowercased(), editorShortcuts.contains(key) {
+            return false
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 
     override init(contentRect: NSRect, styleMask: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
@@ -235,14 +247,31 @@ final class CallbackWindow: NSWindow, NSWindowDelegate {
         onCloseCallback?()
     }
 
-    // AppKit autosave also records programmatic moves and resizes. Only a
-    // completed live resize should replace the user's preferred frame.
+    // Restore before tracking user gestures. Centering and programmatic
+    // layout must not overwrite a previously saved position or size.
     func restoreUserFrame(named name: String) {
-        userFrameName = name
-        guard !setFrameUsingName(name) else { return }
+        defer { userFrameName = name }
+        if setFrameUsingName(name) {
+            let size = NSSize(width: max(minSize.width, frame.width), height: max(minSize.height, frame.height))
+            if frame.size != size {
+                let origin = NSPoint(x: frame.minX, y: frame.maxY - size.height)
+                setFrame(constrainFrameRect(NSRect(origin: origin, size: size), to: screen), display: false)
+            }
+            return
+        }
         guard let area = (NSScreen.main ?? screen)?.visibleFrame else { return }
         setFrameOrigin(NSPoint(x: (area.midX - frame.width / 2).rounded(),
                                y: (area.midY - frame.height / 2).rounded()))
+    }
+
+    func windowWillMove(_ notification: Notification) {
+        movingByUser = userFrameName != nil
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard movingByUser, !inLiveResize, let userFrameName else { return }
+        saveFrame(usingName: userFrameName)
+        movingByUser = NSEvent.pressedMouseButtons & 1 != 0
     }
 
     func windowDidEndLiveResize(_ notification: Notification) {

@@ -3,9 +3,10 @@ import SwiftUI
 /// A single host keeps both columns at the same origin, even before the first layout.
 struct SettingsRoot: View {
     static let defaultSize = NSSize(width: 974, height: 660)
+    static let minimumSize = NSSize(width: 480, height: 420)
     static func initialSize(in visibleSize: NSSize) -> NSSize {
-        NSSize(width: min(defaultSize.width, (visibleSize.width * 0.85).rounded()),
-               height: min(defaultSize.height, (visibleSize.height * 0.75).rounded()))
+        NSSize(width: max(minimumSize.width, min(defaultSize.width, (visibleSize.width * 0.85).rounded())),
+               height: max(minimumSize.height, min(defaultSize.height, (visibleSize.height * 0.75).rounded())))
     }
 
     static let windowStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -28,11 +29,14 @@ struct SettingsRoot: View {
     static func configure(_ window: NSWindow) {
         // Reserve the system title bar insets for the real traffic lights. The host
         // draws underneath it so changing toolbar metrics cannot move the content.
+        (window as? CallbackWindow)?.editorShortcuts = ["f", "[", "]"]
         window.toolbarStyle = .unified
         window.toolbar = NSToolbar(identifier: "SettingsTrafficLights")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
+        // Installing a unified toolbar changes AppKit’s frame-to-content insets.
+        window.contentMinSize = minimumSize
     }
 
     @EnvironmentObject private var nav: SettingsNavigationModel
@@ -200,15 +204,20 @@ extension SettingsCategory {
     private var keywords: [String] {
         switch self {
         case .general: ["launchAtLogin", "clipboardMonitoring", "hideDockIcon", "language", "terminalApps", "sound", "diagnostics", "showGuide"]
-        case .appearance: ["theme", "theme.light", "theme.dark", "accent", "menuBar", "menuBarIconStyle"]
+        case .appearance: ["theme", "theme.light", "theme.dark", "accent", "menuBar", "menuBarIconStyle", "menuBar.leftClickAction"]
         case .shortcuts: ["doubleTap", "managerShortcut", "relayShortcut", "quickPanelShortcut"]
-        case .quickPanel: ["quickPanelPresentation", "quickPanelShelfEdge", "quickPanelSecondaryRow", "imageLayout", "previewFontSize", "autoPaste", "singleClickPaste", "quickPanelTabTypes", "quickPanelPosition", "behavior"]
-        case .preview: ["ocr", "ocr.enable", "ocr.markdown", "smsCode", "webPreview", "showLinkURL", "imageLinkPreview", "richTextPreview"]
-        case .privacy: ["privacy.offlineMode", "privacy.sensitive", "privacy.analytics", "ignoredApps", "privacy.sensitiveHint"]
+        case .quickPanel: ["quickPanelPresentation", "quickPanelShelfEdge", "quickPanelSecondaryRow", "imageLayout", "previewFontSize", "autoPaste", "singleClickPaste",
+                           "addNewLine", "quickPanelLaunchAnimation", "quickPanelRememberFilter",
+                           "imageGridDensity", "quickPanelTabTypes", "quickPanelPosition", "behavior"]
+        case .preview: ["ocr", "ocr.enable", "ocr.markdown", "smsCode", "webPreview", "showLinkURL", "imageLinkPreview", "richTextPreview", "previewExecutesJavaScript", "ocr.auto"]
+        case .privacy: ["privacy.offlineMode", "privacy.sensitive", "privacy.analytics", "ignoredApps", "privacy.sensitiveHint", "privacy.sensitiveRetention"]
         case .aiAgents: ["aiAgents.master.detail", "aiAgents.sourceBlocklist"]
-        case .aiService: ["aiService.model", "aiService.provider", "aiService.mode.local", "aiService.thinking", "aiService.timeout"]
+        case .aiService: ["aiService.model", "aiService.provider", "aiService.mode.local", "aiService.thinking", "aiService.timeout",
+                          "aiService.temperature", "aiService.mode.remote", "aiService.cli.preset",
+                          "aiService.cli.executable", "aiService.cli.extraArgs", "aiService.cli.arguments",
+                          "aiService.cli.outputKey", "aiService.test"]
         case .automation: ["automation.manage", "automation.enabled"]
-        case .data: ["storage", "retentionDays"]
+        case .data: ["storage", "retentionDays", "search.sync"]
         case .update: ["includeBetaChannel", "autoInstallUpdates", "autoCheckUpdates"]
         case .sponsor: []
         case .about: ["currentVersion"]
@@ -220,7 +229,12 @@ extension SettingsCategory {
         if query.isEmpty || L10n.tr(titleKey).localizedCaseInsensitiveContains(query) { return true }
         var keys = keywords.map { "settings." + $0 }
         switch self {
-        case .data: keys += ["backup.section", "dataPorter.importExport", "storage.autoClean", "storage.optimize"]
+        case .data:
+            if "WebDAV".localizedCaseInsensitiveContains(query) { return true }
+            keys += ["backup.section", "backup.destination", "backup.frequency", "backup.restore",
+                     "backup.webdav.url", "dataPorter.importExport", "dataPorter.encrypt", "storage.autoClean", "storage.optimize"]
+        case .appearance: keys += SettingsAccent.allCases.map { "settings.accent." + $0.rawValue }
+        case .shortcuts: keys.append("relay.settings.pasteKey")
         case .about: keys += ["settings.aboutApp", "about.help", "about.license", "about.website", "menu.reportIssue"]
         case .sponsor: keys += ["sponsor.donate", "sponsor.feedback", "sponsor.star"]
         case .aiService: if "Base URL API Key".localizedCaseInsensitiveContains(query) { return true }
@@ -304,6 +318,7 @@ private struct SettingsSidebar: View {
             .accessibilityLabel(label)
             if nav.editingSearch {
                 TextField(label, text: $nav.search, prompt: Text(label).foregroundColor(palette.muted))
+                    .accessibilityLabel(label)
                     .textFieldStyle(.plain)
                     .foregroundStyle(palette.ink)
                     .focused($searching)

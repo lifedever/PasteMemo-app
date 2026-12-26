@@ -8,7 +8,16 @@ struct PasteMemoApp: App {
     @AppStorage("appearanceMode") private var appearanceMode: String = "system"
     @AppStorage("alwaysOnTop") private var alwaysOnTop = false
 
+    private static let bundleID = Bundle.main.bundleIdentifier ?? "com.lifedever.pastememo"
+    private static let storeDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+        .first!.appendingPathComponent(bundleID)
+    private static let storeURL = storeDir.appendingPathComponent("PasteMemo.store")
+
     init() {
+        let prior = UserDefaults.standard.persistentDomain(forName: Self.bundleID) ?? [:]
+        AppearanceIntro.shared.prepare(preferenceKeys: Set(prior.keys),
+                                       hasStore: FileManager.default.fileExists(atPath: Self.storeURL.path))
+
         // 必须在 sharedModelContainer 首次访问前跑 —— container init 会创建 App
         // Support 目录,目录一旦存在,迁移判定就会把全新安装错判成"老用户"。
         Self.migrateMCPEnabledIfNeeded()
@@ -23,9 +32,6 @@ struct PasteMemoApp: App {
         let ud = UserDefaults.standard
         guard !ud.bool(forKey: migrationKey) else { return }
 
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.lifedever.pastememo"
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let storeDir = appSupport.appendingPathComponent(bundleID)
         let isExistingUser = FileManager.default.fileExists(atPath: storeDir.path)
 
         ud.set(isExistingUser, forKey: "mcpEnabled")
@@ -349,11 +355,7 @@ struct PasteMemoApp: App {
 
     static let sharedModelContainer: ModelContainer = {
         let schema = Schema([ClipItem.self, AutomationRule.self, SmartGroup.self])
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.lifedever.pastememo"
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let storeDir = appSupport.appendingPathComponent(bundleID)
         try? FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
-        let storeURL = storeDir.appendingPathComponent("PasteMemo.store")
         let config = ModelConfiguration(url: storeURL)
         do {
             let container = try ModelContainer(for: schema, configurations: [config])

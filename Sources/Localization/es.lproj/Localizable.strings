@@ -1246,3 +1246,11 @@ Usa %@ para pegar uno por uno.";
 "settings.sample.text" = "Hasta mañana";
 "settings.sample.search" = "Buscar en el historial…";
 "settings.tabs" = "Barra de pestañas";
+
+"appearanceIntro.title" = "Así luce ahora PasteMemo";
+"appearanceIntro.detail" = "Los ajustes, la ventana principal, Pegado rápido, la barra de borde y el panel de relevo comparten un diseño con Liquid Glass y nuevas animaciones.";
+"appearanceIntro.recommended" = "Recomendado";
+"appearanceIntro.confirm" = "Usar este color";
+"appearanceIntro.later" = "Ahora no";
+"appearanceIntro.hint" = "Puedes cambiar el color de acento en Ajustes, en la sección Apariencia.";
+"settings.search.sync" = "Sincronización";

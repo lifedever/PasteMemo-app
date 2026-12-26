@@ -1216,3 +1216,11 @@
 "settings.sample.text" = "До завтра";
 "settings.sample.search" = "Поиск в истории буфера обмена…";
 "settings.tabs" = "Панель вкладок";
+
+"appearanceIntro.title" = "Новый облик PasteMemo";
+"appearanceIntro.detail" = "Настройки, главное окно, быстрая вставка, полоса у края и панель эстафеты получили единое оформление с Liquid Glass и новой анимацией.";
+"appearanceIntro.recommended" = "Рекомендуем";
+"appearanceIntro.confirm" = "Выбрать этот цвет";
+"appearanceIntro.later" = "Позже";
+"appearanceIntro.hint" = "Цвет акцента можно изменить в разделе «Внешний вид» в настройках.";
+"settings.search.sync" = "Синхронизация";

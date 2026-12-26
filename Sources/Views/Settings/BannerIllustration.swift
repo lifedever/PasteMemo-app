@@ -16,8 +16,7 @@ enum BannerPhoto {
                        y: 107 + x * sin(angle) + y * cos(angle))
     }
 
-    @MainActor private static let bitmap = SettingsArtwork.photo.url
-        .flatMap { NSImage(contentsOf: $0) }?.representations.first as? NSBitmapImageRep
+    @MainActor private static let bitmap = SettingsArtwork.cache.image(for: .photo)?.representations.first as? NSBitmapImageRep
 
     @MainActor static func sample(_ point: CGPoint) -> Int? {
         let p = sourcePoint(point)

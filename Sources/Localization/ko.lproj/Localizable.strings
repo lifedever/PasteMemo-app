@@ -1244,3 +1244,11 @@
 "settings.sample.text" = "내일 오후에 봐요";
 "settings.sample.search" = "클립보드 기록 검색…";
 "settings.tabs" = "탭 막대";
+
+"appearanceIntro.title" = "새로워진 PasteMemo";
+"appearanceIntro.detail" = "설정, 메인 윈도우, 빠른 붙여넣기, 가장자리 바, 릴레이 패널에 Liquid Glass와 새로운 애니메이션을 적용해 디자인을 통일했습니다.";
+"appearanceIntro.recommended" = "추천";
+"appearanceIntro.confirm" = "이 색상 사용";
+"appearanceIntro.later" = "나중에";
+"appearanceIntro.hint" = "강조 색상은 설정의 모양에서 언제든지 변경할 수 있습니다.";
+"settings.search.sync" = "동기화";

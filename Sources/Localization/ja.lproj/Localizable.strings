@@ -1242,3 +1242,11 @@
 "settings.sample.text" = "また明日の午後に";
 "settings.sample.search" = "クリップボードの履歴を検索…";
 "settings.tabs" = "タブバー";
+
+"appearanceIntro.title" = "新しくなった PasteMemo";
+"appearanceIntro.detail" = "設定、メインウインドウ、クイック貼り付け、エッジバー、リレーパネルが、Liquid Glass と新しいアニメーションを取り入れた統一デザインになりました。";
+"appearanceIntro.recommended" = "おすすめ";
+"appearanceIntro.confirm" = "この色を使う";
+"appearanceIntro.later" = "あとで";
+"appearanceIntro.hint" = "アクセントカラーは「設定」の「外観」でいつでも変更できます。";
+"settings.search.sync" = "同期";

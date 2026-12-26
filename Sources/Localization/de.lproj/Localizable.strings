@@ -1228,3 +1228,11 @@ Verwenden Sie %@ zum Einfügen.";
 "settings.sample.text" = "Bis morgen";
 "settings.sample.search" = "Zwischenablage durchsuchen…";
 "settings.tabs" = "Tableiste";
+
+"appearanceIntro.title" = "PasteMemo im neuen Design";
+"appearanceIntro.detail" = "Einstellungen, Hauptfenster, Schnellpanel, Randleiste und Relay-Modus haben jetzt ein einheitliches Design mit Liquid Glass und neuen Animationen.";
+"appearanceIntro.recommended" = "Empfohlen";
+"appearanceIntro.confirm" = "Diese Farbe verwenden";
+"appearanceIntro.later" = "Später";
+"appearanceIntro.hint" = "Die Akzentfarbe lässt sich jederzeit in den Einstellungen unter „Erscheinungsbild“ ändern.";
+"settings.search.sync" = "Synchronisierung";
