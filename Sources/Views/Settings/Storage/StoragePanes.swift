@@ -915,10 +915,10 @@ enum StorageDeleteConfirmation {
 /// What a delete here touches, under both lists: PasteMemo's records, never the user's files.
 struct StorageDeleteNote: View {
     var body: some View {
+        // 测量最小尺寸时宽度可能为零。固定纵向尺寸会把逐字换行的高度变成窗口最小高度。
         Text(L10n.tr("storage.protectedNote"))
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
