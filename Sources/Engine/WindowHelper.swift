@@ -108,7 +108,7 @@ func showOnboardingWindow() {
         content: { OnboardingView() },
         onClose: {
             HotkeyManager.shared.register()
-            AppearanceIntro.shared.schedule()
+            AppearanceIntro.shared.schedule(needsAccessibility: !AXIsProcessTrusted())
         }
     )
 }

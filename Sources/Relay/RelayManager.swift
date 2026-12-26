@@ -33,6 +33,8 @@ final class RelayManager {
 
     // MARK: - Computed
 
+    var isPanelVisible: Bool { windowController?.isVisible == true }
+
     var isQueueExhausted: Bool {
         guard !items.isEmpty else { return true }
         return currentIndex >= items.count

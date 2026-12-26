@@ -9,12 +9,17 @@ private let MAX_HEIGHT: CGFloat = 500
 private let HANDLE_WIDTH: CGFloat = 8
 private let WIDTH_PREF_KEY = "relayPanelWidth"
 
+extension Notification.Name {
+    static let relayPanelDidShow = Notification.Name("relayPanelDidShow")
+}
+
 @MainActor
 final class RelayFloatingWindowController {
 
     static let MAX_VISIBLE_ROWS = 12
 
     private var window: NSPanel?
+    var isVisible: Bool { window?.isVisible == true }
     private var closeDelegate: WindowCloseDelegate?
     private var hostingController: NSHostingController<AnyView>?
     private let relayManager: RelayManager
@@ -120,6 +125,7 @@ final class RelayFloatingWindowController {
         positionTopRight(panel, height: 200)
         panel.orderFrontRegardless()
         self.window = panel
+        NotificationCenter.default.post(name: .relayPanelDidShow, object: nil)
 
         resizeObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification,

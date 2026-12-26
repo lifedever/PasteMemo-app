@@ -4,6 +4,10 @@ import Combine
 import Foundation
 import PermissionFlow
 
+extension Notification.Name {
+    static let accessibilitySettingsWillOpen = Notification.Name("accessibilitySettingsWillOpen")
+}
+
 @MainActor
 final class AccessibilityMonitor: ObservableObject {
     static let shared = AccessibilityMonitor()
@@ -47,6 +51,7 @@ final class AccessibilityMonitor: ObservableObject {
             return
         }
         let frame = sourceFrameInScreen ?? defaultSourceFrame()
+        NotificationCenter.default.post(name: .accessibilitySettingsWillOpen, object: nil)
         permissionController.authorize(
             pane: .accessibility,
             suggestedAppURLs: [Bundle.main.bundleURL],

@@ -18,7 +18,7 @@ struct AppearanceIntroTests {
             try isolated { defaults in
                 let intro = AppearanceIntro(defaults: defaults)
                 intro.prepare(preferenceKeys: key.map { [$0] } ?? [], hasStore: key == nil)
-                #expect(intro.takePresentation(panelVisible: false))
+                #expect(intro.takePresentation())
                 #expect(intro.selection == .orange)
             }
         }
@@ -28,11 +28,11 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let first = AppearanceIntro(defaults: defaults)
             first.prepare(preferenceKeys: ["NSLanguages", "AppleLanguages"], hasStore: false)
-            #expect(!first.takePresentation(panelVisible: false))
+            #expect(!first.takePresentation())
             #expect(defaults.integer(forKey: "appearanceIntroVersion") == 1)
             let next = AppearanceIntro(defaults: defaults)
             next.prepare(preferenceKeys: ["hasCompletedOnboarding"], hasStore: true)
-            #expect(!next.takePresentation(panelVisible: false, openingWindow: true))
+            #expect(!next.takePresentation(openingWindow: true))
             #expect(defaults.object(forKey: "settingsAccent") == nil)
         }
     }
@@ -43,7 +43,7 @@ struct AppearanceIntroTests {
                 defaults.set(choice.rawValue, forKey: "settingsAccent")
                 let intro = AppearanceIntro(defaults: defaults)
                 intro.prepare(preferenceKeys: ["settingsAccent"], hasStore: true)
-                #expect(!intro.takePresentation(panelVisible: false))
+                #expect(!intro.takePresentation())
                 #expect(defaults.integer(forKey: "appearanceIntroVersion") == 1)
                 #expect(defaults.string(forKey: "settingsAccent") == choice.rawValue)
             }
@@ -54,12 +54,12 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let intro = AppearanceIntro(defaults: defaults)
             intro.prepare(preferenceKeys: [], hasStore: true)
-            #expect(intro.takePresentation(panelVisible: false))
+            #expect(intro.takePresentation())
             #expect(defaults.integer(forKey: "appearanceIntroVersion") == 1)
-            #expect(!intro.takePresentation(panelVisible: false, openingWindow: true))
+            #expect(!intro.takePresentation(openingWindow: true))
             let reopened = AppearanceIntro(defaults: defaults)
             reopened.prepare(preferenceKeys: [], hasStore: true)
-            #expect(!reopened.takePresentation(panelVisible: false))
+            #expect(!reopened.takePresentation())
             #expect(defaults.object(forKey: "settingsAccent") == nil)
         }
     }
@@ -68,13 +68,13 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let intro = AppearanceIntro(defaults: defaults)
             intro.prepare(preferenceKeys: [], hasStore: true)
-            #expect(intro.takePresentation(panelVisible: false))
+            #expect(intro.takePresentation())
             intro.selection = .blue
             #expect(defaults.object(forKey: "settingsAccent") == nil)
             intro.finish(confirm: false)
             let choice = AppStorage(wrappedValue: SettingsAccent.orange, "settingsAccent", store: defaults)
             #expect(choice.wrappedValue == .orange)
-            #expect(!intro.takePresentation(panelVisible: false))
+            #expect(!intro.takePresentation())
         }
     }
 
@@ -83,10 +83,126 @@ struct AppearanceIntroTests {
             try isolated { defaults in
                 let intro = AppearanceIntro(defaults: defaults)
                 intro.prepare(preferenceKeys: [], hasStore: true)
-                #expect(intro.takePresentation(panelVisible: false))
+                #expect(intro.takePresentation())
                 intro.selection = color
                 intro.finish(confirm: true)
                 #expect(defaults.string(forKey: "settingsAccent") == color.rawValue)
+            }
+        }
+    }
+
+    @Test func missingPermissionDoesNotPresentOrConsumeVersion() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: ["hasCompletedOnboarding"], hasStore: true)
+            #expect(!intro.takePresentation(.init(needsAccessibility: true)))
+            #expect(!intro.takePresentation(.init(needsAccessibility: true), openingWindow: true))
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+        }
+    }
+
+    @Test func lostPermissionDoesNotMarkAnExistingColorAsSeen() throws {
+        try isolated { defaults in
+            defaults.set("blue", forKey: "settingsAccent")
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: ["settingsAccent"], hasStore: true)
+            intro.schedule(needsAccessibility: true)
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+            #expect(!intro.takePresentation(.init(needsAccessibility: true)))
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+            #expect(!intro.takePresentation(openingWindow: true))
+            #expect(defaults.string(forKey: "settingsAccent") == "blue")
+            #expect(defaults.integer(forKey: "appearanceIntroVersion") == 1)
+        }
+    }
+
+    @Test func grantingPermissionAllowsNextLaunch() throws {
+        try isolated { defaults in
+            let first = AppearanceIntro(defaults: defaults)
+            first.prepare(preferenceKeys: [], hasStore: true)
+            first.schedule(needsAccessibility: true)
+            // Even if permission is already back when a delayed callback runs,
+            // System Settings must keep focus until the user returns.
+            #expect(!first.takePresentation())
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+            let next = AppearanceIntro(defaults: defaults)
+            next.prepare(preferenceKeys: [], hasStore: true)
+            #expect(next.takePresentation())
+            #expect(defaults.integer(forKey: "appearanceIntroVersion") == 1)
+        }
+    }
+
+    @Test func permissionRestoredWaitsForExplicitWindow() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: [], hasStore: true)
+            #expect(!intro.takePresentation(.init(needsAccessibility: true)))
+            #expect(!intro.takePresentation())
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+            #expect(intro.takePresentation(.init(settingsVisible: true), openingWindow: true))
+            #expect(!intro.takePresentation(openingWindow: true))
+        }
+    }
+
+    @Test func existingSettingsOrMainWindowDefersAutomaticPresentation() throws {
+        for visible in [AppearanceIntro.Context(settingsVisible: true), .init(mainVisible: true)] {
+            try isolated { defaults in
+                let intro = AppearanceIntro(defaults: defaults)
+                intro.prepare(preferenceKeys: [], hasStore: true)
+                #expect(!intro.takePresentation(visible))
+                #expect(!intro.takePresentation())
+                #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+                #expect(intro.takePresentation(visible, openingWindow: true))
+            }
+        }
+    }
+
+    @Test func firstWindowDuringLaunchDoesNotTriggerIntroOrLeaveTimerArmed() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: [], hasStore: true)
+            #expect(!intro.takePresentation(.init(mainVisible: true), openingWindow: true))
+            // The user closes the window before the launch deadline.
+            #expect(!intro.takePresentation())
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+            #expect(intro.takePresentation(.init(settingsVisible: true), openingWindow: true))
+        }
+    }
+
+    @Test func visibleRelayBlocksLaunchAndExplicitWindow() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: [], hasStore: true)
+            #expect(!intro.takePresentation(.init(relayVisible: true)))
+            #expect(!intro.takePresentation(.init(relayVisible: true), openingWindow: true))
+            #expect(!intro.takePresentation())
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+            #expect(intro.takePresentation(openingWindow: true))
+            #expect(!intro.takePresentation(openingWindow: true))
+        }
+    }
+
+    @Test func windowOpenedBeforeLaunchSetupFinishesStillDefers() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: [], hasStore: true)
+            intro.windowOpened()
+            #expect(!intro.takePresentation())
+            #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+            #expect(intro.takePresentation(openingWindow: true))
+        }
+    }
+
+    @Test func briefRelayOrPermissionHandoffSurvivesUntilNextWindow() throws {
+        for name in [Notification.Name.relayPanelDidShow, .accessibilitySettingsWillOpen] {
+            try isolated { defaults in
+                let intro = AppearanceIntro(defaults: defaults)
+                intro.prepare(preferenceKeys: [], hasStore: true)
+                intro.observeInterruptions()
+                NotificationCenter.default.post(name: name, object: nil)
+                #expect(!intro.takePresentation())
+                #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
+                #expect(intro.takePresentation(openingWindow: true))
             }
         }
     }
@@ -95,11 +211,12 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let intro = AppearanceIntro(defaults: defaults)
             intro.prepare(preferenceKeys: [], hasStore: true)
-            intro.panelWasShown()
-            #expect(!intro.takePresentation(panelVisible: false))
-            #expect(!intro.takePresentation(panelVisible: true, openingWindow: true))
+            intro.observeInterruptions()
+            NotificationCenter.default.post(name: .quickPanelDidShow, object: nil)
+            #expect(!intro.takePresentation())
+            #expect(!intro.takePresentation(.init(quickPanelVisible: true), openingWindow: true))
             #expect(defaults.object(forKey: "appearanceIntroVersion") == nil)
-            #expect(intro.takePresentation(panelVisible: false, openingWindow: true))
+            #expect(intro.takePresentation(openingWindow: true))
         }
     }
 
@@ -107,9 +224,9 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let intro = AppearanceIntro(defaults: defaults)
             intro.prepare(preferenceKeys: [], hasStore: true)
-            #expect(!intro.takePresentation(panelVisible: true))
+            #expect(!intro.takePresentation(.init(quickPanelVisible: true)))
             defaults.set("teal", forKey: "settingsAccent")
-            #expect(!intro.takePresentation(panelVisible: false, openingWindow: true))
+            #expect(!intro.takePresentation(openingWindow: true))
             #expect(defaults.integer(forKey: "appearanceIntroVersion") == 1)
         }
     }
@@ -118,12 +235,12 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let first = AppearanceIntro(defaults: defaults)
             first.prepare(preferenceKeys: [], hasStore: true)
-            #expect(!first.takePresentation(panelVisible: true))
-            #expect(!first.takePresentation(panelVisible: false))
+            #expect(!first.takePresentation(.init(quickPanelVisible: true)))
+            #expect(!first.takePresentation())
             let next = AppearanceIntro(defaults: defaults)
             next.prepare(preferenceKeys: [], hasStore: true)
-            #expect(next.takePresentation(panelVisible: false))
-            #expect(!next.takePresentation(panelVisible: false))
+            #expect(next.takePresentation())
+            #expect(!next.takePresentation())
         }
     }
 
@@ -131,10 +248,10 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let intro = AppearanceIntro(defaults: defaults)
             intro.prepare(preferenceKeys: ["hotkeyKeyCode"], hasStore: false)
-            intro.observePanel()
+            intro.observeInterruptions()
             NotificationCenter.default.post(name: .quickPanelDidShow, object: nil)
-            #expect(!intro.takePresentation(panelVisible: false))
-            #expect(intro.takePresentation(panelVisible: false, openingWindow: true))
+            #expect(!intro.takePresentation())
+            #expect(intro.takePresentation(openingWindow: true))
         }
     }
 
@@ -143,7 +260,7 @@ struct AppearanceIntroTests {
         try isolated { defaults in
             let intro = AppearanceIntro(defaults: defaults)
             intro.prepare(preferenceKeys: [], hasStore: true)
-            #expect(intro.takePresentation(panelVisible: false))
+            #expect(intro.takePresentation())
             for scheme in [ColorScheme.light, .dark] {
                 var images = Set<Data>()
                 for accent in SettingsAccent.allCases {
