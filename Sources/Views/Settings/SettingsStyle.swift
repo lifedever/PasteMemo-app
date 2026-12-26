@@ -37,10 +37,9 @@ struct SettingsPalette {
     var dark = false
     var accent = SettingsAccent.orange.color
     var surface: Color { .pm(dark ? 0x232326 : 0xfcfcfd) }
-    var card: Color { .pm(dark ? 0x303033 : 0xf5f5f7) }
+    var card: Color { .pm(dark ? 0x303033 : 0xf4f4f6) }
     var ink: Color { .pm(dark ? 0xf3f3f7 : 0x222229) }
-    var muted: Color { .pm(dark ? 0xb5b5bd : 0x6d6d76) }
-    var chip: Color { dark ? .pm(0x48484c) : .white }
+    var muted: Color { .pm(dark ? 0xb5b5bd : 0x65656e) }
     var hairline: Color { dark ? .white.opacity(0.11) : .pm(0x24242f).opacity(0.077) }
     var ghost: Color { dark ? .white.opacity(0.08) : .black.opacity(0.047) }
 }
@@ -48,6 +47,11 @@ struct SettingsPalette {
 extension EnvironmentValues {
     @Entry var settingsLayout = SettingsLayout()
     @Entry var settingsPalette = SettingsPalette()
+}
+
+struct SettingsScrolled: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 struct SettingsPage<Content: View>: View {
@@ -62,6 +66,12 @@ struct SettingsPage<Content: View>: View {
                 .padding(.horizontal, layout.inset)
                 .padding(.top, top)
                 .padding(.bottom, 30)
+                .background {
+                    GeometryReader { geo in
+                        Color.clear.preference(key: SettingsScrolled.self,
+                                               value: geo.frame(in: .scrollView).minY < -0.5)
+                    }
+                }
         }
         .font(.system(size: layout.content <= 418 ? 13 : 14))
         .tracking(0.14)
@@ -122,15 +132,12 @@ struct SettingsGroup<Content: View, Header: View, Footer: View>: View {
 private struct SettingsSurface: ViewModifier {
     @Environment(\.settingsPalette) private var palette
     let radius: CGFloat
-    let isChip: Bool
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content.background {
-            shape.fill(isChip ? palette.chip : palette.card)
+            shape.fill(palette.card)
                 .overlay(shape.strokeBorder(palette.hairline, lineWidth: 1))
-                .compositingGroup()
-                .shadow(color: .black.opacity(isChip ? 0.08 : 0), radius: 1, y: 1)
         }
     }
 }
@@ -143,9 +150,9 @@ extension View {
             .frame(minHeight: 27.25)
     }
 
-    func settingsCard() -> some View { modifier(SettingsSurface(radius: 15, isChip: false)) }
+    func settingsCard() -> some View { modifier(SettingsSurface(radius: 15)) }
     func settingsChip(_ radius: CGFloat = 17) -> some View {
-        modifier(SettingsSurface(radius: radius, isChip: true))
+        modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: radius, style: .continuous)))
     }
 }
 
@@ -170,9 +177,6 @@ struct SettingsLabel: View {
 }
 
 struct SettingsSwitch: ToggleStyle {
-    @Environment(\.settingsPalette) private var palette
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var compact = false
     @Environment(\.settingsLayout) private var layout
 
@@ -183,22 +187,36 @@ struct SettingsSwitch: ToggleStyle {
             HStack(spacing: layout.small ? 9 : 15) {
                 configuration.label
                 if !compact { Spacer(minLength: 0) }
-                Capsule().fill(configuration.isOn ? palette.accent : .pm(palette.dark ? 0x68686d : 0xc5c6cb))
-                    .frame(width: 36, height: 21)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                        Circle().fill(.white).frame(width: 17, height: 17)
-                            .shadow(color: .black.opacity(0.19), radius: 1, y: 1)
-                            .padding(2)
-                    }
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isOn)
+                SettingsThumb(on: configuration.isOn)
             }
             .contentShape(Rectangle())
-            .opacity(enabled ? 1 : 0.5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StudioPress(scale: 1))
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }
+    }
+}
+
+private struct SettingsThumb: View {
+    let on: Bool
+    @Environment(\.settingsPalette) private var palette
+    @Environment(\.studioPressed) private var pressed
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        Capsule().fill(on ? palette.accent : .pm(palette.dark ? 0x68686d : 0xc5c6cb))
+            .frame(width: 40, height: 22)
+            .overlay(Capsule().strokeBorder(.black.opacity(0.07), lineWidth: 0.7))
+            .overlay(alignment: .leading) {
+                Capsule().fill(.white.gradient).frame(width: 22, height: 18)
+                    .shadow(color: .black.opacity(0.19), radius: 1, y: 1)
+                    .scaleEffect(x: pressed && !reduce ? 1.25 : 1, y: pressed && !reduce ? 1.15 : 1)
+                    .animation(reduce ? nil : .snappy(duration: 0.26), value: pressed)
+                    .padding(.leading, 2)
+                    .offset(x: on ? 14 : 0)
+            }
+            .animation(reduce ? nil : .timingCurve(0.2, 0.75, 0.3, 1, duration: 0.23), value: on)
     }
 }
 

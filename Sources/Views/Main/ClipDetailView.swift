@@ -6,6 +6,8 @@ struct ClipDetailView: View {
     let item: ClipItem
     let clipboardManager: ClipboardManager
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
 
     @State private var isEditing = false
     @State private var editingContent = ""
@@ -20,19 +22,19 @@ struct ClipDetailView: View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
             actionBar
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-            Divider()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+            Divider().opacity(0.36)
 
             if item.isSensitive, !isEditing {
                 SensitiveMask {
                     contentArea
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.04))
+                .background(Color.primary.opacity(0.016))
             } else {
                 contentArea
-                    .background(Color.primary.opacity(0.04))
+                    .background(Color.primary.opacity(0.016))
             }
 
             Divider().opacity(0.3)
@@ -44,6 +46,7 @@ struct ClipDetailView: View {
 
             propertiesCard
         }
+        .background(Color.pm(scheme == .dark ? 0x232325 : 0xfcfcfd))
         .onChange(of: item.persistentModelID) {
             if isEditing { cancelEdit() }
         }
@@ -115,23 +118,30 @@ struct ClipDetailView: View {
     // MARK: - Action Bar
 
     private var actionBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
             Label(detailTitle, systemImage: item.contentType.icon)
-                .font(.headline)
+                .font(.system(size: 15, weight: .semibold))
                 .lineLimit(2)
 
-            HStack {
-                Spacer()
-                if isEditing {
-                    editButtons
-                } else {
-                    copyButton
-                    if isEditableType { editButtons }
-                    sensitiveButton
-                    pinButton
-                    if !item.content.isEmpty { relayButton }
-                    deleteButton
-                }
+            ViewThatFits(in: .horizontal) {
+                detailActions.fixedSize(horizontal: true, vertical: false)
+                detailActions.labelStyle(.iconOnly)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private var detailActions: some View {
+        HStack(spacing: 7) {
+            if isEditing {
+                editButtons
+            } else {
+                copyButton
+                if isEditableType { editButtons }
+                sensitiveButton
+                pinButton
+                if !item.content.isEmpty { relayButton }
+                deleteButton
             }
         }
     }
@@ -147,7 +157,7 @@ struct ClipDetailView: View {
             Label(L10n.tr("action.copy"), systemImage: "doc.on.doc")
                 .font(.system(size: 12))
         }
-        .buttonStyle(.bordered)
+        .modifier(StudioAction(prominent: true))
         .controlSize(.small)
     }
 
@@ -162,7 +172,7 @@ struct ClipDetailView: View {
             )
             .font(.system(size: 12))
         }
-        .buttonStyle(.bordered)
+        .modifier(StudioAction())
         .controlSize(.small)
     }
 
@@ -178,7 +188,7 @@ struct ClipDetailView: View {
             )
             .font(.system(size: 12))
         }
-        .buttonStyle(.bordered)
+        .modifier(StudioAction())
         .controlSize(.small)
     }
 
@@ -189,7 +199,7 @@ struct ClipDetailView: View {
             Label(L10n.tr("relay.addToQueue"), systemImage: "arrow.right.arrow.left")
                 .font(.system(size: 12))
         }
-        .buttonStyle(.bordered)
+        .modifier(StudioAction())
         .controlSize(.small)
     }
 
@@ -200,7 +210,7 @@ struct ClipDetailView: View {
             Label(L10n.tr("cmd.delete"), systemImage: "trash")
                 .font(.system(size: 12))
         }
-        .buttonStyle(.bordered)
+        .modifier(StudioAction())
         .controlSize(.small)
     }
 
@@ -211,7 +221,7 @@ struct ClipDetailView: View {
                 Label(L10n.tr("action.save"), systemImage: "square.and.arrow.down")
                     .font(.system(size: 12))
             }
-            .buttonStyle(.bordered)
+            .modifier(StudioAction(prominent: true))
             .controlSize(.small)
             .disabled(editingContent.isEmpty)
 
@@ -219,14 +229,14 @@ struct ClipDetailView: View {
                 Label(L10n.tr("action.cancel"), systemImage: "arrow.uturn.backward")
                     .font(.system(size: 12))
             }
-            .buttonStyle(.bordered)
+            .modifier(StudioAction())
             .controlSize(.small)
         } else {
             Button { enterEditMode() } label: {
                 Label(L10n.tr("action.edit"), systemImage: "pencil")
                     .font(.system(size: 12))
             }
-            .buttonStyle(.bordered)
+            .modifier(StudioAction())
             .controlSize(.small)
         }
     }
@@ -395,7 +405,7 @@ struct ClipDetailView: View {
                                 .padding(.vertical, 4)
                                 .background(
                                     displayFmt == fmt
-                                        ? Color.accentColor.opacity(0.15)
+                                        ? accent.color.opacity(0.15)
                                         : Color.primary.opacity(0.05),
                                     in: Capsule()
                                 )

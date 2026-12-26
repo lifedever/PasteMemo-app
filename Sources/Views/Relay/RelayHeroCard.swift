@@ -5,6 +5,9 @@ import SwiftUI
 /// 紧凑态永久可见的 Hero 分区：计数 + 规则 pill + 齿轮 / 当前内容 + 预览 diff /
 /// 进度色块 / 上一条·跳过 / 循环·结束后自动退出 / 暂停·退出·清空退出 + 抽屉把手。
 struct RelayHeroCard: View {
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
+    private var activeInk: Color { accent.ink(dark: scheme == .dark) }
     @Bindable var manager: RelayManager
     let drawerOpen: Bool
     let onToggleDrawer: () -> Void
@@ -18,13 +21,16 @@ struct RelayHeroCard: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            Divider().opacity(0.3)
-            currentContent
-            progressBar
-            mainActions
+            VStack(spacing: 0) {
+                progressBar
+                currentContent
+            }
+            .padding(.top, 11)
+            .background { RelayPaper() }
+            .padding(.horizontal, 11)
+            mainActions.padding(.top, 11)
             Divider().opacity(0.3)
             modeRow
-            Divider().opacity(0.3)
             bottomBar
         }
     }
@@ -33,9 +39,16 @@ struct RelayHeroCard: View {
 
     private var topBar: some View {
         HStack(spacing: 6) {
+            Image(systemName: "arrow.right.arrow.left")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(activeInk)
+            Text(L10n.tr("relay.title"))
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
             Text(manager.progressText)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundStyle(activeInk)
+                .fixedSize()
             Spacer()
             if let rule = activeRule {
                 rulePill(rule)
@@ -47,10 +60,13 @@ struct RelayHeroCard: View {
                 Image(systemName: "gearshape")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
+                    .frame(width: 29, height: 29)
+                    .modifier(GlassSurface(shape: Circle()))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .popover(isPresented: $showSettingsPopover, arrowEdge: .top) {
                 RelaySettingsPopover()
+                    .modifier(StudioTint())
                     .modelContainer(PasteMemoApp.sharedModelContainer)
             }
         }
@@ -90,10 +106,10 @@ struct RelayHeroCard: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(accent.color)
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .menuIndicator(.hidden)
             .fixedSize()
 
@@ -104,11 +120,11 @@ struct RelayHeroCard: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Color.accentColor.opacity(0.15), in: Capsule())
+        .background(accent.color.opacity(0.15), in: Capsule())
         .help(L10n.tr("relay.banner.clickToClear"))
         .contextMenu {
             ForEach(enabledRules) { r in
@@ -132,7 +148,7 @@ struct RelayHeroCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 sourceBadge(for: item)
                 Text(item.isFile ? item.displayName : heroDisplayText(item.content))
-                    .font(.system(size: 14))
+                    .font(.system(size: 14, weight: .medium))
                     .lineLimit(3)
                     .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
@@ -196,23 +212,25 @@ struct RelayHeroCard: View {
 
     @ViewBuilder private var progressBar: some View {
         if !manager.items.isEmpty {
-            HStack(spacing: 3) {
-                ForEach(Array(manager.items.enumerated()), id: \.element.id) { _, item in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(color(for: item))
-                        .frame(height: 3)
-                        .help(item.isFile ? item.displayName : String(item.content.prefix(60)))
+            GeometryReader { geometry in
+                // Keep the indicators within the card even for a nearly full queue.
+                let gap = min(3, geometry.size.width / CGFloat(manager.items.count * 2))
+                HStack(spacing: gap) {
+                    ForEach(manager.items) { item in
+                        Capsule().fill(color(for: item))
+                            .help(item.isFile ? item.displayName : String(item.content.prefix(60)))
+                    }
                 }
             }
+            .frame(height: 4)
             .padding(.horizontal, 14)
-            .padding(.bottom, 8)
         }
     }
 
     private func color(for item: RelayItem) -> Color {
         switch item.state {
         case .done: return .green.opacity(0.5)
-        case .current: return Color.accentColor
+        case .current: return accent.color
         case .skipped: return .secondary.opacity(0.5)
         case .pending: return .secondary.opacity(0.15)
         }
@@ -226,12 +244,12 @@ struct RelayHeroCard: View {
                 Label(L10n.tr("relay.previous"), systemImage: "chevron.left")
                     .font(.system(size: 11))
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.primary.opacity(0.06), in: Capsule())
+                    .padding(.vertical, 7)
+                    .modifier(GlassSurface(shape: Capsule()))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .disabled(manager.currentIndex == 0)
-            .opacity(manager.currentIndex == 0 ? 0.4 : 0.8)
+            .foregroundStyle(.secondary)
 
             Spacer()
 
@@ -242,12 +260,11 @@ struct RelayHeroCard: View {
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 14)
-                .padding(.vertical, 5)
-                .foregroundStyle(Color.accentColor)
-                .background(Color.accentColor.opacity(0.2), in: Capsule())
-                .overlay(Capsule().stroke(Color.accentColor.opacity(0.3), lineWidth: 1))
+                .padding(.vertical, 7)
+                .foregroundStyle(activeInk)
+                .modifier(GlassSurface(shape: Capsule()))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .disabled(manager.isQueueExhausted)
 
             Button {
@@ -259,12 +276,11 @@ struct RelayHeroCard: View {
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .foregroundStyle(manager.isPastingAll ? Color.red : .green)
-                .background((manager.isPastingAll ? Color.red : .green).opacity(0.18), in: Capsule())
-                .overlay(Capsule().stroke((manager.isPastingAll ? Color.red : .green).opacity(0.35), lineWidth: 1))
+                .padding(.vertical, 7)
+                .foregroundStyle(.white)
+                .background((manager.isPastingAll ? Color.red : accent.color).gradient, in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .disabled(manager.isQueueExhausted && !manager.isPastingAll)
             .help(L10n.tr("relay.pasteAll.help"))
         }
@@ -285,15 +301,15 @@ struct RelayHeroCard: View {
                     Text(L10n.tr("relay.loop"))
                         .font(.system(size: 11))
                 }
-                .foregroundStyle(settingLoopEnabled ? Color.accentColor : .secondary)
+                .foregroundStyle(settingLoopEnabled ? accent.color : .secondary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
-                    (settingLoopEnabled ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.05)),
+                    (settingLoopEnabled ? accent.color.opacity(0.15) : Color.primary.opacity(0.05)),
                     in: Capsule()
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .help(L10n.tr("relay.loop"))
 
             Toggle(isOn: $manager.autoExitOnEmpty) {
@@ -346,7 +362,7 @@ struct RelayHeroCard: View {
                 .padding(.vertical, 3)
                 .background(Color.primary.opacity(0.06), in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .help(drawerOpen ? L10n.tr("relay.collapse") : L10n.tr("relay.expand"))
         }
         .padding(.horizontal, 14)
@@ -364,11 +380,43 @@ struct RelayHeroCard: View {
             .padding(.vertical, 3)
             .background(tint.opacity(0.1), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StudioPress())
     }
 
     private func ruleDisplayName(_ rule: AutomationRule) -> String {
         let translated = L10n.tr(rule.name)
         return translated == rule.name && rule.name.hasPrefix("automation.") ? rule.name : translated
+    }
+}
+
+
+/// Static card decoration. Queue state and drawer size remain owned by the
+/// existing relay manager and floating window.
+private struct RelayPaper: View {
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        let paper = accent.paper
+        let card = RoundedRectangle(cornerRadius: 15)
+        card.fill(LinearGradient(colors: [.pm(dark ? paper.dark : paper.light),
+                                          .pm(dark ? paper.darkEnd : paper.lightEnd)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                Canvas { context, size in
+                    var dots = Path()
+                    for x in stride(from: 5.0, to: size.width, by: 10) {
+                        for y in stride(from: 5.0, to: size.height, by: 10) {
+                            dots.addEllipse(in: CGRect(x: x, y: y, width: 1.3, height: 1.3))
+                        }
+                    }
+                    context.fill(dots, with: .color(Color.pm(dark ? paper.top : paper.speck).opacity(0.22)))
+                }
+                .mask(LinearGradient(colors: [.clear, .white], startPoint: .leading, endPoint: .trailing))
+                .clipShape(card)
+            }
+            .overlay(card.strokeBorder(accent.color.opacity(0.15), lineWidth: 0.7))
+            .allowsHitTesting(false)
     }
 }

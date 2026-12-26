@@ -4,6 +4,9 @@ import SwiftUI
 /// 单条接力队列的 Row：状态点 · 来源 App 图标 · 内容（可选二级 diff 预览）· current 时的
 /// 粘贴后按键 glyph / hover 时的 [✂ 拆分] [🗑 删除] 工具按钮。
 struct RelayRow: View {
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
     let item: RelayItem
     let previewRule: AutomationRule?
     var onDelete: (() -> Void)?
@@ -41,15 +44,16 @@ struct RelayRow: View {
             Spacer(minLength: 0)
             trailingColumn
         }
+        .frame(minHeight: 27)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 6).fill(rowBackground))
+        .background(RoundedRectangle(cornerRadius: 10).fill(rowBackground))
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(item.state == .current ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(item.state == .current ? accent.color.opacity(0.23) : Color.clear, lineWidth: 1)
         )
         .onHover { isHovering = $0 }
-        .animation(.easeOut(duration: 0.1), value: isHovering)
+        .animation(reduce ? nil : .easeOut(duration: 0.13), value: isHovering)
     }
 
     // MARK: - Subviews
@@ -63,7 +67,7 @@ struct RelayRow: View {
         case .current:
             Image(systemName: "play.fill")
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(accent.color)
         case .skipped:
             Image(systemName: "circle.slash")
                 .font(.system(size: 10))
@@ -112,7 +116,7 @@ struct RelayRow: View {
                     Button { onSplit?() } label: {
                         Image(systemName: "scissors").font(.system(size: 11))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(StudioPress())
                     .foregroundStyle(.secondary)
                     .help(L10n.tr("relay.split"))
                     .accessibilityLabel(L10n.tr("relay.split"))
@@ -120,7 +124,7 @@ struct RelayRow: View {
                 Button { onDelete?() } label: {
                     Image(systemName: "trash").font(.system(size: 11))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StudioPress())
                 .foregroundStyle(.red.opacity(0.8))
                 .help(L10n.tr("relay.delete"))
                 .accessibilityLabel(L10n.tr("relay.delete"))
@@ -138,7 +142,7 @@ struct RelayRow: View {
     private var textColor: Color {
         switch item.state {
         case .done: return .secondary
-        case .current: return .primary
+        case .current: return accent.ink(dark: scheme == .dark)
         case .skipped: return .secondary.opacity(0.6)
         case .pending: return .primary.opacity(0.85)
         }
@@ -146,7 +150,7 @@ struct RelayRow: View {
 
     private var rowBackground: Color {
         if item.state == .current {
-            return Color.accentColor.opacity(0.12)
+            return accent.color.opacity(0.12)
         }
         return isHovering ? Color.primary.opacity(0.04) : Color.clear
     }

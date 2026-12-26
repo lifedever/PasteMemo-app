@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct QuickClipRow: View {
+    @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
     let item: ClipItem
     let isSelected: Bool
     var shortcutIndex: Int? = nil
@@ -23,13 +24,9 @@ struct QuickClipRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(
-            isSelected
-                ? Color.primary.opacity(0.12)
-                : Color.clear,
-            in: RoundedRectangle(cornerRadius: 7)
-        )
+        .background(HistorySelection(selected: isSelected))
         .padding(.vertical, 1)
+        .environment(\.studioAccent, accent)
     }
 
     private func pickBadge(_ number: Int) -> some View {
@@ -37,15 +34,15 @@ struct QuickClipRow: View {
             .font(.system(size: 10, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
             .frame(minWidth: 17, minHeight: 17)
-            .background(Color.accentColor, in: Circle())
+            .background(accent.color, in: Circle())
     }
 
     private func shortcutBadge(_ index: Int) -> some View {
         Text("⌘\(index)")
             .font(.system(size: 10, weight: .medium, design: .rounded))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
     }
 }

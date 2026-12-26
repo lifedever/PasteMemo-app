@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 抽屉里的队列列表：标题（"队列 N"）+ 反转 / 清空 按钮 + 滚动列表（含拖放重排）。
 struct RelayQueueList: View {
+    @Environment(\.colorScheme) private var scheme
     @Bindable var manager: RelayManager
     let previewRule: AutomationRule?
     @State private var draggingItem: RelayItem?
@@ -13,6 +14,12 @@ struct RelayQueueList: View {
                 RelayEmptyState()
             } else {
                 list
+                    .background(Color.pm(scheme == .dark ? 0x303035 : 0xfcfcfd).opacity(0.78),
+                                in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.08), lineWidth: 0.7)
+                        .allowsHitTesting(false))
+                    .padding(.horizontal, 11)
+                    .padding(.bottom, 11)
             }
         }
     }
@@ -29,7 +36,7 @@ struct RelayQueueList: View {
     private var header: some View {
         HStack {
             Text(String(format: L10n.tr("relay.queue.heading"), manager.items.count))
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
             Spacer()
@@ -120,6 +127,6 @@ struct RelayQueueList: View {
             .padding(.vertical, 2)
             .background(Color.primary.opacity(0.06), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StudioPress())
     }
 }

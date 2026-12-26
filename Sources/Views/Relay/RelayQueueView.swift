@@ -4,6 +4,9 @@ import SwiftUI
 /// 接力浮窗外壳：组装 HeroCard + 可选展开的 QueueList + 撤销 toast overlay。
 /// 原来在此文件里的 header / list / footer / row 已拆到独立文件。
 struct RelayQueueView: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @Bindable var manager: RelayManager
     /// Sticky "closed" flag. When true, the drawer is always closed regardless of
     /// queue size; user must click "展开" to clear it. When false, the drawer
@@ -36,10 +39,12 @@ struct RelayQueueView: View {
             RelayHeroCard(manager: manager, drawerOpen: drawerOpen, onToggleDrawer: toggleDrawer)
             drawerContent
         }
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.regularMaterial)
-        )
+        .background {
+            let surface = RoundedRectangle(cornerRadius: 21)
+            surface.fill(.regularMaterial)
+            surface.fill(Color.pm(scheme == .dark ? 0x26262b : 0xf7f7fb).opacity(solid ? 1 : 0.78))
+            surface.strokeBorder(Color.primary.opacity(0.13), lineWidth: 0.65)
+        }
         .overlay(alignment: .top) {
             Group {
                 if let handle = manager.lastRecirculation {
@@ -53,8 +58,10 @@ struct RelayQueueView: View {
                     .id(handle.relayItem.id)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: manager.lastRecirculation?.relayItem.id)
+            .animation(reduce ? nil : .easeOut(duration: 0.18), value: manager.lastRecirculation?.relayItem.id)
         }
+        .modifier(StudioTint())
+        .modifier(StudioEntrance())
     }
 
     /// Drawer stays in the view tree always; its height collapses to 0 when closed.

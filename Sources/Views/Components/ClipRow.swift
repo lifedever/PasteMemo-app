@@ -3,6 +3,8 @@ import AVFoundation
 
 /// Shared clip row used by both QuickPanel and MainWindow
 struct ClipRow: View {
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
     let item: ClipItem
     var isSelected: Bool = false
     var showThumbnail: Bool = true
@@ -56,7 +58,7 @@ struct ClipRow: View {
                         if item.isPinned {
                             Image(systemName: "pin.fill")
                                 .font(.system(size: 9))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(accent.ink(dark: scheme == .dark))
                                 .offset(x: -3, y: -3)
                         }
                     }
@@ -78,7 +80,7 @@ struct ClipRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             Text(displayTitle)
-                                .font(.system(size: 13))
+                                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
                                 .lineLimit(1)
 
                             if ocrEnabled, item.matchesOCROnly(searchText: searchText) {
@@ -90,8 +92,8 @@ struct ClipRow: View {
 
                         HStack(spacing: 4) {
                             Text(formatTimeAgo(item.lastUsedAt))
-                                .font(.system(size: 11))
-                                .foregroundStyle(.tertiary)
+                                .font(.system(size: 11).monospacedDigit())
+                                .foregroundStyle(.secondary)
                                 .layoutPriority(1)
                             if let metricsText {
                                 Text("·")
@@ -569,7 +571,7 @@ struct ClipRow: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 3)
             .padding(.vertical, 1)
-            .background(Color.accentColor, in: Capsule())
+            .background(accent.color, in: Capsule())
     }
 
 }

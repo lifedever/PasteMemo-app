@@ -41,6 +41,8 @@ struct SettingsRoot: View {
     @AppStorage("appearanceMode") private var appearance = "system"
 
     @State private var showingSidebar = false
+    @State private var scrolled = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         GeometryReader { geometry in
@@ -56,25 +58,30 @@ struct SettingsRoot: View {
         return HStack(spacing: 0) {
             if !layout.collapsed {
                 SettingsSidebar()
-                    .padding(.leading, 8)
-                    .padding(.trailing, 7)
+                    .padding(.horizontal, layout.width <= 900 ? 3 : 8)
                     .padding(.vertical, 8)
                     .frame(width: layout.sidebar)
+                    .background(SettingsBackdrop())
+                    .overlay(alignment: .trailing) { palette.hairline.frame(width: 1) }
             }
             VStack(spacing: 0) {
                 titleBar(layout)
+                    .background {
+                        if scrolled {
+                            Rectangle().fill(.bar)
+                                .overlay(alignment: .bottom) { palette.hairline.frame(height: 0.5) }
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .animation(reduce ? nil : .easeOut(duration: 0.13), value: scrolled)
                 SettingsDetail()
+                    .onPreferenceChange(SettingsScrolled.self) { scrolled = $0 }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(palette.surface)
             .padding([.top, .trailing, .bottom], 1)
         }
-        .background {
-            LinearGradient(colors: palette.dark
-                           ? [.pm(0x30303c), .pm(0x382c36)]
-                           : [.pm(0xe7ebfb), .pm(0xebe9fb), .pm(0xffede5)],
-                           startPoint: .topLeading, endPoint: .bottomLeading)
-        }
+        .background(palette.surface)
         .overlay(alignment: .leading) {
             if layout.collapsed && showingSidebar {
                 Color.black.opacity(0.25).onTapGesture { showingSidebar = false }
@@ -86,6 +93,7 @@ struct SettingsRoot: View {
         }
         .onChange(of: layout.collapsed) { showingSidebar = false }
         .environment(\.settingsPalette, palette)
+        .environment(\.studioAccent, accent)
         .tint(accent.color)
         .foregroundStyle(palette.ink)
         .onChange(of: appearance) { AppDelegate.applyAppearance(appearance) }
@@ -99,7 +107,7 @@ struct SettingsRoot: View {
                         .frame(width: 34, height: 34).settingsChip()
                 }
                 .accessibilityLabel(L10n.tr("menu.settings"))
-                .buttonStyle(.plain)
+                .buttonStyle(StudioPress(scale: 1.055, duration: 0.26))
                 .padding(.leading, 84)
             }
             if !layout.collapsed || nav.canGoBack || nav.canGoForward {
@@ -123,7 +131,7 @@ struct SettingsRoot: View {
                     Image(systemName: "magnifyingglass")
                         .frame(width: 34, height: 34).settingsChip()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StudioPress(scale: 1.055, duration: 0.26))
                 .keyboardShortcut("f", modifiers: .command)
                 .accessibilityLabel(L10n.tr("settings.search"))
             }
@@ -134,7 +142,7 @@ struct SettingsRoot: View {
                     .frame(width: 34, height: 34)
                     .settingsChip()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress(scale: 1.055, duration: 0.26))
             .help(L10n.tr("settings.theme." + target))
             .accessibilityLabel(L10n.tr("settings.theme." + target))
         }
@@ -154,7 +162,7 @@ struct SettingsRoot: View {
                 .frame(width: 35, height: 34)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StudioPress(scale: 0.89, duration: 0.26))
         .disabled(!enabled)
         .help(title)
         .accessibilityLabel(title)
@@ -230,6 +238,7 @@ private struct SettingsSidebar: View {
     var onSelect: () -> Void = {}
     @FocusState private var searching: Bool
     @State private var hovered: SettingsCategory?
+    @Environment(\.studioAccent) private var accent
 
     private var query: String { nav.search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -270,12 +279,6 @@ private struct SettingsSidebar: View {
             if SettingsCategory.about.matches(query) { row(.about) }
         }
         .padding([.horizontal, .bottom], 10)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-            shape.fill(palette.dark ? Color.pm(0x222128).opacity(0.68) : Color.pm(0xf9f9fb).opacity(0.55))
-                .overlay(shape.strokeBorder(.white.opacity(palette.dark ? 0.09 : 0.41)))
-                .shadow(color: .black.opacity(0.035), radius: 7, y: 3)
-        }
     }
 
     private var searchField: some View {
@@ -322,9 +325,9 @@ private struct SettingsSidebar: View {
         .foregroundStyle(palette.muted)
         .padding(.horizontal, 10)
         .frame(height: 33)
-        .background(palette.ghost, in: RoundedRectangle(cornerRadius: 11))
-        .overlay(RoundedRectangle(cornerRadius: 11)
-            .strokeBorder(searching ? Color.blue : palette.hairline, lineWidth: searching ? 2 : 0.65))
+        .background(palette.ghost, in: Capsule())
+        .overlay(Capsule().strokeBorder(searching ? palette.accent.opacity(0.7) : palette.hairline,
+                                        lineWidth: searching ? 2 : 0.65))
     }
 
     private func select(_ category: SettingsCategory) {
@@ -347,10 +350,13 @@ private struct SettingsSidebar: View {
                         .foregroundStyle(.white)
                         .frame(width: 23, height: 23)
                         .background {
-                            let gradient = LinearGradient(colors: [.pm(tile.top), .pm(tile.bottom)],
-                                                          startPoint: .top, endPoint: .bottom)
-                            RoundedRectangle(cornerRadius: 6.5)
-                                .fill(selected ? AnyShapeStyle(.white.opacity(0.21)) : AnyShapeStyle(gradient))
+                            let shape = RoundedRectangle(cornerRadius: 6.5)
+                            let colors: [Color] = selected
+                                ? [.pm(accent.paper.top), palette.accent, .pm(accent.paper.bottom)]
+                                : [.pm(tile.top), .pm(tile.bottom)]
+                            shape.fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottom))
+                                .saturation(selected ? 1 : 0.71)
+                                .overlay(shape.strokeBorder(.white.opacity(0.24), lineWidth: 0.6))
                         }
                     let title = L10n.tr(category.titleKey)
                     ViewThatFits(in: .horizontal) {
@@ -363,31 +369,26 @@ private struct SettingsSidebar: View {
                 Spacer(minLength: 0)
                 if about {
                     Image(systemName: "chevron.right").font(.system(size: 11))
-                        .foregroundStyle(selected ? .white : palette.muted)
+                        .foregroundStyle(palette.muted)
                 } else if category == .update && updater.updateAvailable {
                     Text("1").font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white).frame(width: 17, height: 17).background(.red, in: Circle())
                 }
             }
             .font(.system(size: 14, weight: selected ? .semibold : .medium))
-            .foregroundStyle(selected ? .white : palette.ink)
+            .foregroundStyle(palette.ink)
             .padding(.horizontal, 9)
             .padding(.vertical, layout.short ? 4 : 6)
             .frame(minHeight: about ? 55 : (layout.short ? 34 : 37))
             .contentShape(Rectangle())
             .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 11)
-                        .fill(palette.accent)
-                        .overlay(RoundedRectangle(cornerRadius: 11).fill(
-                            LinearGradient(colors: [.black.opacity(0.04), .black.opacity(0.145)],
-                                           startPoint: .top, endPoint: .bottom)))
-                } else if hovered == category {
-                    RoundedRectangle(cornerRadius: 11).fill(palette.ghost)
+                SidebarHighlight(category: category, selected: nav.selection, compact: layout.short, accent: accent)
+                if !selected && hovered == category {
+                    RoundedRectangle(cornerRadius: 13).fill(palette.ghost)
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StudioPress(scale: 0.97, duration: 0.16))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .onHover { inside in hovered = inside ? category : nil }
     }
@@ -406,7 +407,54 @@ struct SettingsAboutLabel: View {
             }
             .font(.system(size: 12))
             .lineLimit(1)
-            .foregroundStyle(selected ? .white : palette.muted)
+            .foregroundStyle(palette.muted)
         }
+    }
+}
+
+
+private struct SettingsBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        return view
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+private struct SidebarHighlight: View {
+    let category: SettingsCategory
+    let selected: SettingsCategory
+    let compact: Bool
+    let accent: SettingsAccent
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var travel: CGFloat = 0
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            if selected == category {
+                StudioSelection(accent: accent, radius: 13, glass: true)
+            }
+        }
+        .keyframeAnimator(initialValue: CGFloat(0), trigger: pulse) { [travel] content, t in
+            content.offset(y: travel * t)
+                .scaleEffect(x: 1 - 0.01 * t, y: 1 - 0.07 * t)
+                .opacity(1 - 0.52 * max(0, t))
+        } keyframes: { _ in
+            MoveKeyframe(CGFloat(1))
+            CubicKeyframe(CGFloat(-0.04), duration: 0.17)
+            CubicKeyframe(CGFloat(0), duration: 0.14)
+        }
+        .onChange(of: selected) { old, new in
+            guard new == category, !reduce else { return }
+            let order = SettingsCategory.sidebarGroups.flatMap { $0 } + [.about]
+            if let from = order.firstIndex(of: old), let to = order.firstIndex(of: new) {
+                travel = min(54, max(-54, CGFloat(from - to) * (compact ? 36 : 39)))
+                pulse.toggle()
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

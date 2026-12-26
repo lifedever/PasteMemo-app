@@ -457,6 +457,8 @@ struct CommandPaletteContent: View {
 
     var body: some View {
         paletteBody
+            .modifier(StudioEntrance(kind: .popup))
+            .modifier(StudioTint())
             .modifier(PaletteChrome(embedded: embedded))
             .onAppear {
             installKeyMonitor()
@@ -525,12 +527,7 @@ struct CommandPaletteContent: View {
         // 5 而不是 8：动作项十几条，行高每多 3pt 就多占 40pt，直接决定「一屏能不能
         // 望全」——望不全就得滚动，用户就没法扫一眼直接按快捷键。
         .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                // 中性灰而非 accentColor：面板整体是柔和玻璃，一颗饱和蓝是全场
-                // 唯一的高饱和色，必然跳出来。
-                .fill(isSelected ? Color.primary.opacity(0.09) : .clear)
-        )
+        .background(HistorySelection(selected: isSelected))
         .contentShape(Rectangle())
     }
 

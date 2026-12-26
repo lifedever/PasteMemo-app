@@ -174,6 +174,7 @@ struct QuickImageGridView<Palette: View>: View {
 // MARK: - 单元格（hover 局部化，避免鼠标划过时整张网格重算/重渲染，省 CPU）
 
 private struct ImageGridCell<Palette: View>: View {
+    @Environment(\.studioAccent) private var accent
     let item: ClipItem
     let width: CGFloat
     let isFocused: Bool
@@ -225,7 +226,7 @@ private struct ImageGridCell<Palette: View>: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1.5)
-                    .background(Color.accentColor, in: Capsule())
+                    .background(accent.color, in: Capsule())
                     .padding(5)
                     .allowsHitTesting(false)
             }
@@ -235,7 +236,7 @@ private struct ImageGridCell<Palette: View>: View {
             // 焦点 = 粗高亮边框；多选项 = 细高亮边框（不再叠对勾角标）。
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(
-                    isFocused || isSelected ? Color.accentColor : Color.black.opacity(0.06),
+                    isFocused || isSelected ? accent.color : Color.black.opacity(0.06),
                     lineWidth: isFocused ? 3 : (isSelected ? 2 : 0.5)
                 )
         )

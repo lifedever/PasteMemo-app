@@ -41,17 +41,18 @@ struct QuickPanelPreview: View {
                         ZStack {
                             if shelf {
                                 strip
-                                    .frame(maxHeight: .infinity, alignment: top ? .top : .bottom)
+                                    .id(top)
                                     .transition(.move(edge: top ? .top : .bottom))
+                                    .frame(maxHeight: .infinity, alignment: top ? .top : .bottom)
                             } else {
-                                window.transition(.opacity.combined(with: .scale(scale: 0.98)))
+                                window.transition(.opacity.combined(with: .offset(y: 6)).combined(with: .scale(scale: 0.987)))
                             }
                         }
                         .frame(width: 674, height: 674 / 2.52)
                         .font(.system(size: 11.5))
-                        .buttonStyle(.plain)
-                        .animation(animate && !reduceMotion ? .easeOut(duration: 0.24) : nil, value: shelf)
-                        .animation(animate && !reduceMotion ? .easeOut(duration: 0.24) : nil, value: top)
+                        .buttonStyle(StudioPress())
+                        .animation(animate && !reduceMotion ? .easeOut(duration: shelf ? 0.32 : 0.34) : nil, value: shelf)
+                        .animation(animate && !reduceMotion ? .easeOut(duration: 0.32) : nil, value: top)
                         .scaleEffect(proxy.size.width / 674)
                     }
                 }
@@ -82,8 +83,8 @@ struct QuickPanelPreview: View {
                             .padding(.horizontal, 7)
                             .frame(height: 34.7)
                             .fontWeight(selection == item ? .semibold : .regular)
-                            .foregroundStyle(selection == item ? .white : palette.ink)
-                            .background(selection == item ? palette.accent : Color.clear,
+                            .foregroundStyle(palette.ink)
+                            .background(selection == item ? palette.accent.opacity(0.18) : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 6))
                             .contentShape(Rectangle())
                         }

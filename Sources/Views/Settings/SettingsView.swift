@@ -8,9 +8,23 @@ struct SettingsDetail: View {
     @EnvironmentObject private var nav: SettingsNavigationModel
     /// 数据页和它推进去的两个存储页共用：扫描结果、筛选条件在页面之间来回时保留。
     @StateObject private var storage = StorageModel()
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    private struct Page: Equatable {
+        var category: SettingsCategory
+        var subpage: SettingsSubpage?
+    }
 
     var body: some View {
         content
+            .keyframeAnimator(initialValue: CGFloat(0), trigger: Page(category: nav.selection, subpage: nav.subpage)) { [reduce] view, t in
+                let progress = reduce ? 0 : t
+                view.opacity(1 - Double(progress) * 0.8)
+                    .scaleEffect(1 - progress * 0.01)
+                    .offset(y: progress * 3)
+            } keyframes: { _ in
+                MoveKeyframe(CGFloat(1))
+                CubicKeyframe(CGFloat(0), duration: 0.19)
+            }
             .environmentObject(storage)
             // 删除、转换跑完前不让关；三个存储页共用这一个
             .sheet(isPresented: Binding(get: { storage.job != nil }, set: { _ in })) {
@@ -334,7 +348,8 @@ struct AppearancePane: View {
                                     .font(.system(size: 13)).frame(minHeight: 18)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(StudioPress(scale: 0.97, duration: 0.16))
+                        .modifier(StudioHover(lift: 2))
                         .accessibilityAddTraits(appearanceMode == mode ? .isSelected : [])
                     }
                 }
@@ -345,12 +360,20 @@ struct AppearancePane: View {
                 HStack {
                     Text(L10n.tr("settings.accent"))
                     Spacer()
-                    HStack(spacing: layout.small ? 7 : 11) {
+                    ViewThatFits(in: .horizontal) {
+                        Text(L10n.tr("settings.accent." + accent.rawValue))
+                            .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize()
+                        EmptyView()
+                    }
+                    .accessibilityHidden(true)
+                    HStack(spacing: layout.small ? 10 : 13) {
                         ForEach(SettingsAccent.allCases, id: \.self) { choice in
                             let selected = choice == accent
                             let title = L10n.tr("settings.accent." + choice.rawValue)
                             Button { accent = choice } label: {
-                                Circle().fill(choice.color).frame(width: 22, height: 22)
+                                Circle().fill(choice.color.gradient)
+                                    .frame(width: layout.small ? 22 : 25, height: layout.small ? 22 : 25)
+                                    .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
                                     .overlay {
                                         if selected {
                                             Circle().strokeBorder(choice.color, lineWidth: 2).padding(-4)
@@ -359,7 +382,8 @@ struct AppearancePane: View {
                                         }
                                     }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(StudioPress(scale: 0.94, duration: 0.16))
+                            .modifier(StudioHover(zoom: 1.09))
                             .accessibilityLabel(title)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .help(title)

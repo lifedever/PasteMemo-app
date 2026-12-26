@@ -3,6 +3,7 @@ import AVFoundation
 import AppKit
 
 struct QuickPreviewPane: View {
+    @Environment(\.studioAccent) private var accent
     let item: ClipItem
     var searchText: String = ""
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
@@ -115,9 +116,7 @@ struct QuickPreviewPane: View {
                     quickContentArea
                 }
             }
-            // 不铺底色：面板整体是一块 Liquid Glass，这里再压一层 4% 暗色会让预览区
-            // 比搜索框/标签区暗一档，看着像两块拼起来的背景。
-            Divider().opacity(0.3)
+            Divider().opacity(0.4).padding(.horizontal, 18)
 
             propertiesSection
         }
@@ -227,7 +226,7 @@ struct QuickPreviewPane: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) { previewContent }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
@@ -308,7 +307,7 @@ struct QuickPreviewPane: View {
                                 .padding(.vertical, 3)
                                 .background(
                                     displayFmt == fmt
-                                        ? Color.accentColor.opacity(0.15)
+                                        ? accent.color.opacity(0.15)
                                         : Color.primary.opacity(0.05),
                                     in: Capsule()
                                 )
@@ -481,7 +480,7 @@ struct QuickPreviewPane: View {
                     // WebView 始终驻留，加载完成前透明
                     VStack(alignment: .leading, spacing: 0) {
                         linkSummaryHeader(url: url)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 18)
                             .padding(.top, 12)
                             .padding(.bottom, 10)
 
@@ -573,7 +572,7 @@ struct QuickPreviewPane: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -631,7 +630,7 @@ struct QuickPreviewPane: View {
 
                     Text(url.absoluteString)
                         .font(.system(size: 11))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(accent.color)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
@@ -686,7 +685,7 @@ struct QuickPreviewPane: View {
 
             Text(url.absoluteString)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(accent.color)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)

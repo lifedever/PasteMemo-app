@@ -30,6 +30,12 @@ enum SidebarFilter: Equatable {
 
 struct MainWindowView: View {
     @EnvironmentObject var clipboardManager: ClipboardManager
+    @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
+    @Environment(\.colorScheme) private var scheme
+
+    private var activeInk: Color { accent.ink(dark: scheme == .dark) }
+    private var sidebarInk: Color { .pm(scheme == .dark ? 0xbdbcc3 : 0x65656e) }
+
     @Environment(\.modelContext) private var modelContext
     @State private var store = ClipItemStore()
     @State private var searchText = ""
@@ -88,6 +94,8 @@ struct MainWindowView: View {
         } detail: {
             detailView
         }
+        .environment(\.studioAccent, accent)
+        .tint(accent.color)
         .searchable(text: $searchText, prompt: L10n.tr("search.placeholder"))
         .onChange(of: selectedFilter) {
             selectedItems.removeAll()
@@ -451,7 +459,26 @@ struct MainWindowView: View {
             }
         }
         .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 220)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(spacing: 9) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 35, height: 35)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: "PasteMemo").font(.system(size: 13, weight: .semibold))
+                    HStack(spacing: 6) {
+                        Circle().fill(clipboardManager.isPaused ? Color.secondary : .green)
+                            .frame(width: 6, height: 6)
+                        Text(L10n.tr(clipboardManager.isPaused ? "settings.paused" : "settings.recording"))
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 13)
+            .frame(height: 52)
+            .overlay(alignment: .top) { Divider().padding(.horizontal, 11) }
+        }
+        .navigationSplitViewColumnWidth(min: 160, ideal: 191, max: 220)
     }
 
     private func appSidebarRow(_ appName: String, badge: Int = 0, isActive: Bool, action: @escaping () -> Void) -> some View {
@@ -463,49 +490,52 @@ struct MainWindowView: View {
                     .frame(width: 16, height: 16)
             } else {
                 Image(systemName: "app")
-                    .foregroundStyle(isActive ? .white : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .frame(width: 16)
             }
             Text(appName)
-                .foregroundStyle(isActive ? .white : .primary)
+                .font(.system(size: 13.5, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(.primary)
             Spacer()
             if badge > 0 {
                 Text("\(badge)")
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .foregroundStyle(isActive ? .white : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .background(
                         isActive
-                            ? Color.white.opacity(0.25)
-                            : Color.primary.opacity(0.08),
+                            ? accent.color.opacity(0.1)
+                            : Color.clear,
                         in: Capsule()
                     )
             }
         }
-        .padding(.vertical, 4)
+        .frame(minHeight: 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
         .listRowBackground(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isActive ? Color.accentColor : Color.clear)
-                .padding(.horizontal, 4)
+            Group {
+                if isActive { StudioSelection(accent: accent, radius: 12, glass: true) }
+            }
+            .padding(.horizontal, 4)
         )
     }
 
     private func sidebarRow(_ title: String, icon: String, badge: Int = 0, showsPreservedBadge: Bool = false, isActive: Bool, action: @escaping () -> Void) -> some View {
         HStack {
             Image(systemName: icon)
-                .foregroundStyle(isActive ? .white : .secondary)
+                .foregroundStyle(isActive ? activeInk : sidebarInk)
                 .frame(width: 18)
             Text(title)
-                .foregroundStyle(isActive ? .white : .primary)
+                .font(.system(size: 13.5, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(.primary)
             if showsPreservedBadge {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isActive ? .white.opacity(0.95) : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .help(L10n.tr("group.preserveItems.badge"))
             }
             Spacer()
@@ -514,24 +544,25 @@ struct MainWindowView: View {
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .foregroundStyle(isActive ? .white : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .background(
                         isActive
-                            ? Color.white.opacity(0.25)
-                            : Color.primary.opacity(0.08),
+                            ? accent.color.opacity(0.1)
+                            : Color.clear,
                         in: Capsule()
                     )
             }
         }
-        .padding(.vertical, 4)
+        .frame(minHeight: 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
         .listRowBackground(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isActive ? Color.accentColor : Color.clear)
-                .padding(.horizontal, 4)
+            Group {
+                if isActive { StudioSelection(accent: accent, radius: 12, glass: true) }
+            }
+            .padding(.horizontal, 4)
         )
     }
 
@@ -570,7 +601,7 @@ struct MainWindowView: View {
             showCommandPalette: showCommandPalette,
             allowMultipleSelection: true,
             scrollAlignment: .center,
-            itemRowHeight: 48,
+            itemRowHeight: 57,
             headerRowHeight: 28,
             onItemTap: { id in
                 guard let item = historyItemMap[id] else { return }
@@ -594,8 +625,8 @@ struct MainWindowView: View {
             },
             headerContent: { group in
                 Text(group.label)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
@@ -622,9 +653,11 @@ struct MainWindowView: View {
                 scrollTarget = nil
             }
         }
+        .background(Color.pm(scheme == .dark ? 0x252529 : 0xfcfcfd).opacity(0.82))
+        .modifier(StudioEntrance())
         .navigationTitle(selectedFilter.title)
         .navigationSubtitle("\(store.totalCount) \(L10n.tr("stats.clips"))")
-        .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: 450)
+        .navigationSplitViewColumnWidth(min: 250, ideal: 318, max: 450)
     }
 
     private func mainListRowContent(item: ClipItem, isSelected: Bool) -> some View {
@@ -634,15 +667,12 @@ struct MainWindowView: View {
             groupIcon: store.sidebarCounts.byGroup.first { $0.name == item.groupName }?.icon,
             searchText: searchText
         )
-            .padding(.horizontal, 12)
-            .padding(.vertical, 3)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(isSelected ? Color.primary.opacity(0.12) : Color.clear)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 1)
-            )
-            .padding(.trailing, 4)
+            .padding(.horizontal, 10)
+            .frame(height: 55)
+            .background(HistorySelection(selected: isSelected))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 1)
+            .modifier(StudioTint())
     }
 
     @ViewBuilder

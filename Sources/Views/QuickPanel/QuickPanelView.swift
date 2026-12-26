@@ -105,6 +105,10 @@ private struct TabFramesPreferenceKey: PreferenceKey {
 private let TAB_DRAG_CANCEL_SLOP: CGFloat = 36
 
 struct QuickPanelView: View {
+    @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
+    @AppStorage(QuickPanelSettings.launchAnimationEnabledKey) private var animatePanel = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var activeInk: Color { accent.ink(dark: colorScheme == .dark) }
     @EnvironmentObject var clipboardManager: ClipboardManager
     @EnvironmentObject private var layoutState: QuickPanelLayoutState
     @Environment(\.modelContext) private var modelContext
@@ -448,6 +452,8 @@ struct QuickPanelView: View {
             // 标签条排除背景拖拽：否则点分类标签时窗口跟着微拖「晃动」
             if shouldShowTabBar {
                 NonDraggableArea { tabBar }
+                    // Keep the AppKit host from sharing the list's flexible height.
+                    .frame(height: 44)
             }
             if filteredItems.isEmpty {
                 emptyStateView
@@ -459,8 +465,9 @@ struct QuickPanelView: View {
                     if layoutState.shouldShowPreview {
                         clipList
                             .frame(width: LIST_WIDTH)
-                        Divider().opacity(0.3)
+                        Divider().opacity(0.42)
                         previewPane
+                            .background(Color.pm(colorScheme == .dark ? 0x232325 : 0xfcfcfd).opacity(0.68))
                     } else {
                         clipList
                             .frame(maxWidth: .infinity)
@@ -490,6 +497,7 @@ struct QuickPanelView: View {
                 }
             }
             } // ZStack: list / editor
+            .modifier(StudioEntrance(kind: .quickPanel, enabled: animatePanel && !layoutState.isShelf))
             // 贴边条平时没有底栏；编辑 / 拆分页面的按键还在底栏里，进页面时才显示
             if !layoutState.isShelf || isOnSecondaryPage {
                 footerBar
@@ -504,6 +512,7 @@ struct QuickPanelView: View {
                 Spacer().frame(height: layoutState.isShelf ? 42 : 48)
                 HStack {
                     groupSuggestions
+                        .modifier(StudioEntrance(kind: .popup))
                         .padding(.vertical, 6)
                         .padding(.horizontal, 4)
                         .background(.regularMaterial)
@@ -519,6 +528,8 @@ struct QuickPanelView: View {
             .allowsHitTesting(true)
         }
         } // ZStack
+        .environment(\.studioAccent, accent)
+        .tint(accent.color)
         // 切换选中行不用单独监听：onFocusedRowFrame 每轮都会上报，那里已经会同步。
         .onChange(of: showCommandPalette) {
             syncCommandPalettePanel()
@@ -941,7 +952,7 @@ struct QuickPanelView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(isSelected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+            .background(isSelected ? accent.color : Color.clear, in: RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -987,7 +998,7 @@ struct QuickPanelView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Color.accentColor, in: Capsule())
+        .background(accent.color, in: Capsule())
         .foregroundStyle(.white)
     }
 
@@ -1098,14 +1109,14 @@ struct QuickPanelView: View {
                 .foregroundStyle(.tertiary)
                 .frame(minWidth: 28, minHeight: 24)
                 .padding(.horizontal, 6)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
+                .background(Color.primary.opacity(0.05), in: Capsule())
         }
         // 固定一个比最高 pill 略大的行高，pill 出现/消失时 HStack 不会撑高，
         // 搜索图标、下方 tabBar 都不会上下跳动
         .frame(height: 28)
         .padding(.horizontal, 20)
-        .padding(.top, 22)
-        .padding(.bottom, 14)
+        .padding(.top, 15)
+        .padding(.bottom, 11)
         // 避免 pill 出现/消失时输入框位置被 SwiftUI 默认动画插值造成的"抖动"
         .animation(nil, value: selectedFilter)
         .animation(nil, value: pill)
@@ -1114,7 +1125,7 @@ struct QuickPanelView: View {
 
     // MARK: - Tabs
 
-    /// 分类标签的玻璃胶囊本体。窗口形态外面套横向滚动视图，贴边条直接放在顶栏里。
+    /// 两种形态共用的分类标签胶囊。
     @available(macOS 26.0, *)
     private var tabCapsule: some View {
         GlassEffectContainer(spacing: 6) {
@@ -1155,22 +1166,17 @@ struct QuickPanelView: View {
         // sidebar / sheet）自动升级，而快捷面板是 borderless panel、没有 toolbar，
         // 内容区里的原生分段控件拿到的仍是老的扁平样式。
         if #available(macOS 26.0, *) {
-            if layoutState.isShelf {
-                // 贴边条：顶栏够宽，标签一般放得下，不套横向滚动视图，胶囊在顶栏里直接居中。
-                // （标签曾经被挤到贴着卡片，原因是外面套的 NonDraggableArea，见 shelfHeader）
-                tabCapsule
-            } else {
+            // Both hosts need horizontal overflow. In the shelf the search
+            // field and action keys share this row with the categories.
             // ScrollViewReader + onChange：窄窗口下标签溢出时，无论切换来源
             // （Tab 键、方向键、鼠标点击、`/` 命令）都让选中标签滚入可见区。
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     tabCapsule
-                    .padding(.horizontal, 18)
-                    // 12 让胶囊悬在搜索行和列表正中间；8 时贴列表太近
-                    .padding(.bottom, 12)
-                    // 放得下时撑到可视宽度并居中；放不下时 minWidth 不起作用，
-                    // 内容保持实际宽度、恢复可滚动。少了这句就永远贴左，右边空一片。
-                    .frame(minWidth: layoutState.width, alignment: .center)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, layoutState.isShelf ? 4 : 18)
+                        .padding(.bottom, layoutState.isShelf ? 0 : 12)
+                        .frame(minWidth: layoutState.isShelf ? nil : layoutState.width, alignment: .center)
                 }
                 .onChange(of: selectedFilter) {
                     withAnimation(.easeOut(duration: 0.15)) {
@@ -1181,7 +1187,6 @@ struct QuickPanelView: View {
                     // 面板重开恢复上次筛选时，选中标签可能已在可视区外，进场先对齐一次
                     proxy.scrollTo(selectedFilter, anchor: nil)
                 }
-            }
             }
         } else {
             Picker(L10n.tr("filter.types"), selection: $selectedFilter) {
@@ -1221,15 +1226,17 @@ struct QuickPanelView: View {
             // 横扫时每经过一个标签整排就重排一次，滑块跟着抖得很明显——宽度锁死
             // 在最粗那一档，排版就和选中态解耦了。
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12.5, weight: .semibold))
                 .hidden()
             Text(label)
-                .font(.system(size: 11, weight: isActive ? .medium : .regular))
+                .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
                 // 未选中也走 primary，只降一点透明度：secondaryLabelColor 在玻璃上
                 // 太淡、一排标签读起来发灰。选中态靠字重 + 滑块玻璃区分就够了。
-                .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.75))
+                .foregroundStyle(isActive ? activeInk : Color.primary.opacity(0.72))
         }
-        .padding(.horizontal, 12)
+        .scaleEffect(!reduceMotion && tabDragOrigin == filter && isActive ? 0.955 : 1)
+        .animation(reduceMotion ? nil : .timingCurve(0.18, 0.66, 0.24, 1.3, duration: 0.2), value: tabDragOrigin)
+        .padding(.horizontal, 11)
         .padding(.vertical, 5)
         // Text 的 padding 是透明的，不补这句边上一圈就是死区
         .contentShape(Rectangle())
@@ -1382,7 +1389,7 @@ struct QuickPanelView: View {
     /// 选中滑块相对容器的提亮/压暗量。深色外观往白走、浅色外观往黑走——两边都是
     /// 「离容器更远一档」，所以同一个 .regular 容器上滑块都能显出来。
     private var sliderTint: Color {
-        colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.07)
+        accent.color.opacity(colorScheme == .dark ? 0.39 : 0.23)
     }
 
     /// tabBar 的全部分段项，按显示顺序拍平成一个数组。分隔线要判断相邻关系
@@ -1537,7 +1544,7 @@ struct QuickPanelView: View {
             shelfTrailing
         }
         .frame(height: 44)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)
     }
 
     private var shelfSearchField: some View {
@@ -1577,7 +1584,7 @@ struct QuickPanelView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.06), in: Capsule())
     }
 
     private var shelfTrailing: some View {
@@ -1585,7 +1592,7 @@ struct QuickPanelView: View {
             if selectedItemIDs.count > 1 || isPicking {
                 Text(L10n.tr("quick.multiSelected", selectedItemIDs.count))
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(activeInk)
                 footerKey("↵", quickPanelAutoPaste ? (isTargetFinder ? L10n.tr("quick.saveToFolder") : L10n.tr("quick.batchPaste")) : L10n.tr("action.copy"))
             } else {
                 pasteTargetLabel
@@ -1599,7 +1606,7 @@ struct QuickPanelView: View {
             } label: {
                 footerKey("⌘K", L10n.tr("cmd.title"))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPress())
             .modifier(HoverHighlight())
             .pointerCursor()
             pinButton
@@ -1672,6 +1679,8 @@ struct QuickPanelView: View {
     private func shelfPeekContent(_ item: ClipItem) -> some View {
         VStack(spacing: 0) {
             QuickPreviewPane(item: item, searchText: searchText)
+                .modifier(StudioTint())
+                .modifier(StudioEntrance(kind: .popup))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Rectangle()
                 .fill(Color.primary.opacity(0.08))
@@ -1770,18 +1779,18 @@ struct QuickPanelView: View {
                 // 12pt regular 的线条在同款灰底里显得比数字轻
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(
-                    isPanelPinned ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.tertiary)
+                    isPanelPinned ? AnyShapeStyle(activeInk) : AnyShapeStyle(HierarchicalShapeStyle.tertiary)
                 )
-                .frame(width: 28, height: 24)
+                .frame(width: 30, height: 28)
                 // 未固定时也给和右侧计数胶囊同样的灰底：两者高度一样、只有
                 // 一个有底色时 pin 显得孤零零，读不成一组右侧工具
                 .background(
-                    isPanelPinned ? AnyShapeStyle(Color.accentColor.opacity(0.15)) : AnyShapeStyle(Color.primary.opacity(0.05)),
-                    in: RoundedRectangle(cornerRadius: 5)
+                    isPanelPinned ? AnyShapeStyle(accent.color.opacity(0.15)) : AnyShapeStyle(Color.primary.opacity(0.05)),
+                    in: Capsule()
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StudioPress())
         .help((isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin")) + " (⌘T)")
     }
 

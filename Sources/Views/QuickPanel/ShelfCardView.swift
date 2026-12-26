@@ -12,7 +12,7 @@ enum ShelfCardMetrics {
     static let metaHeight: CGFloat = 28
     static let bodyHeight: CGFloat = height - metaHeight
     static let spacing: CGFloat = 10
-    static let cornerRadius: CGFloat = 10
+    static let cornerRadius: CGFloat = 14
 
     @MainActor
     static func width(for item: ClipItem) -> CGFloat {
@@ -74,6 +74,8 @@ struct ShelfCardView: View {
     let shortcutNumber: Int?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
     @State private var highlightedCode: AttributedString?
     @State private var characterCount: Int?
@@ -90,14 +92,20 @@ struct ShelfCardView: View {
                 .frame(width: width, height: ShelfCardMetrics.metaHeight)
         }
         .background(cardFill, in: RoundedRectangle(cornerRadius: radius))
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: radius)
-                .strokeBorder(borderColor, lineWidth: isFocused ? 2 : (isPicked ? 1.5 : 0.5))
-        )
+                .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.7)
+            if isFocused || isPicked {
+                RoundedRectangle(cornerRadius: radius + 2.5)
+                    .strokeBorder(accent.color.opacity(isFocused ? 1 : 0.66), lineWidth: isFocused ? 2 : 1.5)
+                    .padding(-3.5)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if let pickOrder { pickBadge(pickOrder) }
         }
-        .shadow(color: .black.opacity(isFocused ? 0.2 : 0), radius: 8, y: 3)
+        .shadow(color: .black.opacity(isFocused ? 0.12 : 0.055), radius: 3, y: 1)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: isHovered)
         .contentShape(RoundedRectangle(cornerRadius: radius))
         .onHover { isHovered = $0 }
     }
@@ -368,22 +376,18 @@ struct ShelfCardView: View {
             .font(.system(size: 11, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
             .frame(minWidth: 20, minHeight: 20)
-            .background(Color.accentColor, in: Circle())
-            .shadow(color: Color.accentColor.opacity(0.45), radius: 3, y: 1)
+            .background(accent.color, in: Circle())
+            .shadow(color: accent.color.opacity(0.45), radius: 3, y: 1)
             .padding(6)
     }
 
     // MARK: - 小部件
 
     private var cardFill: Color {
-        if colorScheme == .dark { return Color.white.opacity(isHovered ? 0.09 : 0.06) }
-        return Color.white.opacity(isHovered ? 1 : 0.88)
-    }
-
-    private var borderColor: Color {
-        if isFocused { return .accentColor }
-        if isPicked { return Color.accentColor.opacity(0.6) }
-        return Color.primary.opacity(0.08)
+        if colorScheme == .dark {
+            return Color.pm(isHovered ? 0x3b3b40 : 0x303035).opacity(isFocused ? 1 : 0.92)
+        }
+        return Color.pm(0xfcfcfd).opacity(isHovered || isFocused ? 1 : 0.88)
     }
 
     private var bottomFade: LinearGradient {
