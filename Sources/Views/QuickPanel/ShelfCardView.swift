@@ -249,8 +249,7 @@ struct ShelfCardView: View {
 
     // MARK: - 底栏
 
-    /// 左边来源 App + 时间（中、宽卡再跟一条信息），右边类型胶囊。
-    /// 按住 ⌘ 时来源 App 的位置换成 ⌘1–9；窄卡放不下来源 App 就省掉，时间和类型保留。
+    /// 来源和时间常驻，悬停可看补充信息。长按 ⌘ 时编号替换来源图标。
     private var metaLine: some View {
         HStack(spacing: 5) {
             if let shortcutNumber {
@@ -330,7 +329,6 @@ struct ShelfCardView: View {
         LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
     }
 
-    @ViewBuilder
     private var linkHost: String {
         guard let host = item.resolvedURL?.host() else { return item.content }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
@@ -373,8 +371,7 @@ struct ShelfCardView: View {
 
 // MARK: - 类型标识
 
-/// 卡片底栏类型胶囊的名字、图标和颜色。颜色按类型分、不按来源 App 分：
-/// 琥珀是文本、玫红是图片、蓝是链接、紫是代码……看几次就记住了。
+/// 卡片的内容类型、图标和配色。
 struct ShelfCardKind {
     let name: String
     let symbol: String

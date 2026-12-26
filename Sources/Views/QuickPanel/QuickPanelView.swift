@@ -519,7 +519,7 @@ struct QuickPanelView: View {
         // Floating group suggestions overlay
         if isShowingSuggestions, !isOnSecondaryPage {
             VStack(spacing: 0) {
-                // 贴边条的顶栏只有 44 高，浮层紧贴在搜索框下面
+                // 浮层紧贴在搜索框下面，贴边条和窗口的输入框下沿不同
                 Spacer().frame(height: layoutState.isShelf ? 42 : 48)
                 HStack {
                     groupSuggestions
@@ -1770,7 +1770,7 @@ struct QuickPanelView: View {
         lastNavigatedID = items[next].persistentModelID
     }
 
-    /// 粘贴目标：「粘贴到 X」，没开自动粘贴时是「复制到剪贴板」。窗口形态底栏和贴边条顶栏共用
+    /// 粘贴目标：「粘贴到 X」，没开自动粘贴时是「复制到剪贴板」。窗口形态和贴边条的底栏共用
     @ViewBuilder
     private var pasteTargetLabel: some View {
         if !quickPanelAutoPaste {
@@ -1952,35 +1952,6 @@ struct QuickPanelView: View {
         // 走样。此前手搓的那套（不透明对比层 + 渐变描边模拟高光）是为了压住独立
         // 窗口背后透上来的深色，但结果就是盖掉真高光再画一圈假的，越描越偏。
         card.modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: 16)))
-    }
-
-    // MARK: - Footer
-
-    /// 底栏图标按钮。macOS 26 用原生 `.buttonStyle(.glass)`——玻璃外形、hover 与
-    /// 按压态全由系统给，不用自己维护。旧系统降级到 plain + 手写 hover 高亮。
-    private struct GlassIconButton: ViewModifier {
-        func body(content: Content) -> some View {
-            if #available(macOS 26.0, *) {
-                content.buttonStyle(.glass)
-            } else {
-                content
-                    .buttonStyle(.plain)
-                    .modifier(HoverHighlight())
-            }
-        }
-    }
-
-    /// 把 footer 里所有玻璃元素装进同一个 `GlassEffectContainer`。官方要求多个玻璃
-    /// 元素共享容器才会正确融合——靠近时 liquid 合并、展开/收起时 morph。之前裸用
-    /// `.glassEffect()` 觉得「立不起来」，缺的就是这一层，不是该退回手绘实底。
-    private struct FooterGlassContainer: ViewModifier {
-        func body(content: Content) -> some View {
-            if #available(macOS 26.0, *) {
-                GlassEffectContainer(spacing: 12) { content }
-            } else {
-                content
-            }
-        }
     }
 
     // MARK: - Edit
@@ -2353,7 +2324,6 @@ struct QuickPanelView: View {
         FooterKeyLabel(key: key, label: label)
     }
 
-    @ViewBuilder
     /// Right-click menu for a history row (AppKit `NSMenu`, see `NativeMenu.swift`).
     private func historyItemMenuItems(item: ClipItem) -> [NativeMenuItem] {
         guard !isOnSecondaryPage else { return [] }
@@ -3069,7 +3039,6 @@ struct QuickPanelView: View {
         QuickPanelWindowController.shared.dismissAndPaste(item, clipboardManager: clipboardManager)
     }
 
-    @ViewBuilder
     private func groupMenuItem(items: [ClipItem]) -> NativeMenuItem {
         let groupNames = Set(items.compactMap(\.groupName))
         let currentGroup = groupNames.count == 1 ? groupNames.first : nil

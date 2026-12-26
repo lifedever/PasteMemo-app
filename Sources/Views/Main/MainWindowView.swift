@@ -801,7 +801,6 @@ struct MainWindowView: View {
             .modifier(StudioTint())
     }
 
-    @ViewBuilder
     /// Right-click menu for a list row (AppKit `NSMenu`, see `NativeMenu.swift`).
     private func mainListMenuItems(item: ClipItem) -> [NativeMenuItem] {
         guard !item.isDeleted else { return [] }

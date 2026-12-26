@@ -15,7 +15,7 @@ enum ShelfPlacement {
     static let edgeGap: CGFloat = 8
     /// 宽屏上不铺满：超过这个宽度就居中限宽，免得看一遍要横扫整块屏幕
     static let maxWidth: CGFloat = 1120
-    /// 条的高度：顶栏 44 + 卡片区 170（上下留白 8 + 10，卡片 152）。第一期固定，不支持拖动调整
+    /// 固定高度包含顶栏 53、卡片区 171（上 6、卡片 151、下 14）和底栏 40。
     static let height: CGFloat = 264
 
     /// 输入位置离条的上沿不到这么远，也算会被挡住：光标贴着条边很难看清
