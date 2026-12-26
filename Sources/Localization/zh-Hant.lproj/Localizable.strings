@@ -95,17 +95,17 @@
 "settings.language.restart_now" = "立即重新啟動";
 "settings.language.restart_later" = "稍後";
 "settings.launchAtLogin" = "開機啟動";
-"settings.clipboardMonitoring" = "啟用剪貼板監聽";
+"settings.clipboardMonitoring" = "剪貼簿監聽";
 "settings.hideDockIcon" = "隱藏 Dock 圖示";
 "settings.hideDockIcon.hint" = "開啟後，只能透過狀態列圖示存取應用程式。";
 "settings.hideDockIcon.confirm.title" = "隱藏 Dock 圖示？";
 "settings.hideDockIcon.confirm.message" = "所有視窗將被關閉，您可以透過狀態列圖示重新開啟。";
 "settings.hideDockIcon.confirm.ok" = "隱藏並關閉視窗";
-"settings.menuBarIconStyle" = "狀態列圖示";
+"settings.menuBarIconStyle" = "圖示樣式";
 "settings.menuBarIconStyle.outline" = "描邊";
 "settings.menuBarIconStyle.filled" = "填充";
-"settings.menuBar.leftClickAction" = "狀態列圖示左鍵動作";
-"settings.menuBar.leftClickAction.help" = "左鍵單擊狀態列圖示時執行的動作；右鍵永遠彈出選單";
+"settings.menuBar.leftClickAction" = "按一下圖示時";
+"settings.menuBar.leftClickAction.help" = "按右鍵一律打開選單。";
 "menuBar.leftClick.menu" = "彈出選單";
 "menuBar.leftClick.openManager" = "開啟管理器";
 "menuBar.leftClick.quickPanel" = "開啟快捷面板";
@@ -137,7 +137,7 @@
 "settings.quickPanelSecondaryRow.types" = "類型";
 "settings.quickPanelSecondaryRow.groups" = "分組";
 "settings.quickPanelTabTypes" = "標籤列顯示的分類";
-"settings.quickPanelTabTypes.hint" = "拖曳調整順序，置頂和全部也能排。取消勾選可在快捷面板隱藏該分類，主視窗側邊欄不受影響。";
+"settings.quickPanelTabTypes.hint" = "拖移可調整順序，置頂固定在最前方。關閉後只在快捷面板隱藏該分類。";
 "settings.quickPanelTabTypes.reset" = "恢復預設";
 "settings.retentionDays" = "保留時長";
 "settings.retentionDays.forever" = "永久";
@@ -1181,3 +1181,24 @@
 "merge.undo.toast" = "已合併 %d 條";
 "rule.undo.toast" = "已執行「%@」";
 "edit.undo.toast" = "已儲存";
+
+/* Settings window */
+"settings.search" = "搜尋設定";
+"settings.aboutApp" = "關於 PasteMemo";
+"settings.startup" = "啟動與顯示";
+"settings.recording" = "正在記錄";
+"settings.paused" = "已暫停";
+"settings.terminalApps.path" = "貼上時使用完整路徑";
+"settings.terminalApps.count" = "%d 個 App";
+"settings.accent" = "強調色";
+"settings.accent.orange" = "柑橘";
+"settings.accent.blue" = "海藍";
+"settings.accent.purple" = "鳶尾";
+"settings.accent.pink" = "莓果";
+"settings.accent.teal" = "松石";
+"settings.accent.graphite" = "石墨";
+"settings.menuBar" = "選單列";
+"settings.sample.photo" = "落日與遠山";
+"settings.sample.text" = "明天下午見";
+"settings.sample.search" = "搜尋剪貼板記錄…";
+"settings.tabs" = "標籤列";

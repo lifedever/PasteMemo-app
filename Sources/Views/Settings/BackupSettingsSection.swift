@@ -21,7 +21,7 @@ struct BackupSection: View {
     @State private var showRestoreConfirm = false
 
     var body: some View {
-        Section {
+        SettingsGroup {
             backupToggle
             if backupEnabled {
                 frequencyPicker
@@ -83,10 +83,8 @@ struct BackupSection: View {
     }
 
     private var frequencyPicker: some View {
-        Picker(L10n.tr("backup.frequency"), selection: $backupFrequency) {
-            ForEach(BackupFrequency.allCases, id: \.rawValue) { freq in
-                Text(freq.displayName).tag(freq.rawValue)
-            }
+        SettingsPicker("backup.frequency", selection: $backupFrequency, choices: BackupFrequency.allCases.map(\.rawValue)) {
+            BackupFrequency(rawValue: $0)?.displayName ?? $0
         }
         .onChange(of: backupFrequency) {
             BackupScheduler.shared.reschedule()
@@ -94,18 +92,12 @@ struct BackupSection: View {
     }
 
     private var maxSlotsPicker: some View {
-        Picker(L10n.tr("backup.maxSlots"), selection: $maxSlots) {
-            ForEach(1...10, id: \.self) { n in
-                Text("\(n)").tag(n)
-            }
-        }
+        SettingsPicker("backup.maxSlots", selection: $maxSlots, choices: Array(1...10)) { String($0) }
     }
 
     private var destinationPicker: some View {
-        Picker(L10n.tr("backup.destination"), selection: $destinationType) {
-            ForEach(BackupDestinationType.allCases, id: \.rawValue) { type in
-                Text(type.displayName).tag(type.rawValue)
-            }
+        SettingsPicker("backup.destination", selection: $destinationType, choices: BackupDestinationType.allCases.map(\.rawValue)) {
+            BackupDestinationType(rawValue: $0)?.displayName ?? $0
         }
         .onChange(of: destinationType) {
             UserDefaults.standard.set(0, forKey: "backupCurrentSlot")
@@ -133,9 +125,11 @@ struct BackupSection: View {
 
     private var webdavConfig: some View {
         Group {
-            TextField(L10n.tr("backup.webdav.url"), text: $webdavURL)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            LabeledContent(L10n.tr("backup.webdav.url")) {
+                TextField("", text: $webdavURL)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             if webdavURL.trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased().hasPrefix("http://") {
                 Text(L10n.tr("backup.webdav.insecureWarning"))

@@ -96,17 +96,17 @@
 "settings.language.restart_now" = "Перезапустить сейчас";
 "settings.language.restart_later" = "Позже";
 "settings.launchAtLogin" = "Запускать при входе";
-"settings.clipboardMonitoring" = "Включить мониторинг буфера обмена";
+"settings.clipboardMonitoring" = "Отслеживание буфера";
 "settings.hideDockIcon" = "Скрыть значок Dock";
 "settings.hideDockIcon.hint" = "При включении приложение доступно только через значок в строке меню.";
 "settings.hideDockIcon.confirm.title" = "Скрыть значок Dock?";
 "settings.hideDockIcon.confirm.message" = "Все окна будут закрыты. Вы сможете открыть их снова через значок в строке меню.";
 "settings.hideDockIcon.confirm.ok" = "Скрыть и закрыть окна";
-"settings.menuBarIconStyle" = "Значок строки меню";
+"settings.menuBarIconStyle" = "Стиль значка";
 "settings.menuBarIconStyle.outline" = "Контур";
 "settings.menuBarIconStyle.filled" = "Заливка";
-"settings.menuBar.leftClickAction" = "Действие при левом клике на иконке меню";
-"settings.menuBar.leftClickAction.help" = "Действие при левом клике на иконку строки меню; правый клик всегда показывает меню";
+"settings.menuBar.leftClickAction" = "При нажатии";
+"settings.menuBar.leftClickAction.help" = "Правая кнопка мыши всегда открывает меню.";
 "menuBar.leftClick.menu" = "Показать меню";
 "menuBar.leftClick.openManager" = "Открыть менеджер";
 "menuBar.leftClick.quickPanel" = "Открыть быструю вставку";
@@ -1195,3 +1195,24 @@
 "merge.undo.toast" = "Объединено элементов: %d";
 "rule.undo.toast" = "Выполнено «%@»";
 "edit.undo.toast" = "Сохранено";
+
+/* Settings window */
+"settings.search" = "Поиск настроек";
+"settings.aboutApp" = "О PasteMemo";
+"settings.startup" = "Запуск и отображение";
+"settings.recording" = "Запись включена";
+"settings.paused" = "Приостановлено";
+"settings.terminalApps.path" = "Вставлять полные пути";
+"settings.terminalApps.count" = "Приложений: %d";
+"settings.accent" = "Цвет акцента";
+"settings.accent.orange" = "Мандарин";
+"settings.accent.blue" = "Синий";
+"settings.accent.purple" = "Ирис";
+"settings.accent.pink" = "Малиновый";
+"settings.accent.teal" = "Бирюзовый";
+"settings.accent.graphite" = "Графит";
+"settings.menuBar" = "Строка меню";
+"settings.sample.photo" = "Закат в горах";
+"settings.sample.text" = "До завтра";
+"settings.sample.search" = "Поиск в истории буфера обмена…";
+"settings.tabs" = "Панель вкладок";

@@ -10,15 +10,15 @@ struct DataPane: View {
     @AppStorage(OriginalImageOptimizer.ENABLED_KEY) private var optimizeTIFF = true
 
     var body: some View {
-        Form {
-            Section(L10n.tr("settings.storage")) {
+        SettingsPage {
+            SettingsGroup(L10n.tr("settings.storage")) {
                 summary
                 locationRow
             }
             if storage.snapshot != nil {
                 let totals = StorageQuery.categoryTotals(storage.cleanable)
                 if !totals.isEmpty {
-                    Section(L10n.tr("storage.byType")) {
+                    SettingsGroup(L10n.tr("storage.byType")) {
                         ForEach(totals, id: \.category) { total in
                             HStack {
                                 Text(total.category.label)
@@ -50,7 +50,6 @@ struct DataPane: View {
             BackupSection()
             DataPorterSection()
         }
-        .formStyle(.grouped)
         .task {
             await storage.refresh()
             // Switch on but TIFFs still around (new since launch, or the launch pass hasn't run).
@@ -141,7 +140,7 @@ struct DataPane: View {
     }
 
     private var optimizeSection: some View {
-        Section(L10n.tr("storage.optimize")) {
+        SettingsGroup(L10n.tr("storage.optimize")) {
             Toggle(isOn: $optimizeTIFF) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.tr("storage.tiff.title"))
@@ -152,7 +151,6 @@ struct DataPane: View {
                     }
                 }
             }
-            .toggleStyle(.switch)
             .onChange(of: optimizeTIFF) { _, isOn in
                 if isOn { Task { await storage.convertTIFFs() } }
             }

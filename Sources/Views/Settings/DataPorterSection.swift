@@ -21,7 +21,7 @@ struct DataPorterSection: View {
     @State private var progressTitle = ""
 
     var body: some View {
-        Section(L10n.tr("dataPorter.importExport")) {
+        SettingsGroup(L10n.tr("dataPorter.importExport")) {
             exportControls
         }
     }
@@ -33,8 +33,8 @@ struct DataPorterSection: View {
         Toggle(L10n.tr("dataPorter.encrypt"), isOn: $isEncryptExport)
 
         if isEncryptExport {
-            SecureField(L10n.tr("dataPorter.password"), text: $exportPassword)
-            SecureField(L10n.tr("dataPorter.confirmPassword"), text: $confirmPassword)
+            LabeledContent(L10n.tr("dataPorter.password")) { SecureField("", text: $exportPassword) }
+            LabeledContent(L10n.tr("dataPorter.confirmPassword")) { SecureField("", text: $confirmPassword) }
         }
 
         HStack {

@@ -10,9 +10,9 @@ struct AIAgentIntegrationView: View {
     @State private var agentStatusMessages: [String: String] = [:]
 
     var body: some View {
-        Form {
+        SettingsPage {
             if !mcpProxyBinaryExists {
-                Section {
+                SettingsGroup {
                     Label {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(L10n.tr("settings.aiAgents.binaryMissing"))
@@ -32,7 +32,7 @@ struct AIAgentIntegrationView: View {
             }
 
             // 总开关。issue #50
-            Section {
+            SettingsGroup {
                 Toggle(isOn: $mcpEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.tr("settings.aiAgents.master.toggle"))
@@ -51,7 +51,7 @@ struct AIAgentIntegrationView: View {
             }
 
             if mcpEnabled {
-                Section(L10n.tr("settings.aiAgents.service")) {
+                SettingsGroup(L10n.tr("settings.aiAgents.service")) {
                     HStack {
                         Circle().fill(.green).frame(width: 8, height: 8)
                         Text(L10n.tr("settings.aiAgents.serverRunning"))
@@ -61,7 +61,7 @@ struct AIAgentIntegrationView: View {
                     }
                 }
 
-                Section(L10n.tr("settings.aiAgents.agents")) {
+                SettingsGroup(L10n.tr("settings.aiAgents.agents")) {
                     ForEach(MCPAgentRegistry.all, id: \.id) { agent in
                         AgentRow(agent: agent,
                                  installed: agentStates[agent.id] ?? false,
@@ -72,13 +72,13 @@ struct AIAgentIntegrationView: View {
                     }
                 }
 
-                Section(L10n.tr("settings.aiAgents.privacy")) {
+                SettingsGroup(L10n.tr("settings.aiAgents.privacy")) {
                     Toggle(L10n.tr("settings.aiAgents.allowSensitive"), isOn: $allowSensitive)
                 }
 
                 MCPSourceAppBlocklistSection()
             } else {
-                Section {
+                SettingsGroup {
                     Text(L10n.tr("settings.aiAgents.master.disabledHint"))
                         .foregroundStyle(.secondary)
                         .font(.callout)
@@ -87,7 +87,6 @@ struct AIAgentIntegrationView: View {
             }
 
         }
-        .formStyle(.grouped)
         .onAppear { refreshStates() }
     }
 
@@ -276,7 +275,7 @@ struct MCPSourceAppBlocklistSection: View {
     @State private var isShowingAppPicker = false
 
     var body: some View {
-        Section {
+        SettingsGroup {
             sectionContent
         } header: {
             Text(L10n.tr("settings.aiAgents.sourceBlocklist"))

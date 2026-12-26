@@ -141,6 +141,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 modelContainer: PasteMemoApp.sharedModelContainer
             )
         }
+
+        #if DEBUG
+        // Open the real settings window for visual checks without synthesizing a global shortcut.
+        if DevDataImporter.isDevBuild && CommandLine.arguments.contains("--show-settings") {
+            AppAction.shared.openSettings?()
+        }
+        #endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {

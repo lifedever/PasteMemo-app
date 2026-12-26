@@ -104,17 +104,17 @@
 "settings.language.restart_now" = "Restart Now";
 "settings.language.restart_later" = "Later";
 "settings.launchAtLogin" = "Launch at Login";
-"settings.clipboardMonitoring" = "Enable Clipboard Monitoring";
+"settings.clipboardMonitoring" = "Clipboard Monitoring";
 "settings.hideDockIcon" = "Hide Dock Icon";
 "settings.hideDockIcon.hint" = "When enabled, the app can only be accessed from the menu bar icon.";
 "settings.hideDockIcon.confirm.title" = "Hide Dock Icon?";
 "settings.hideDockIcon.confirm.message" = "All windows will be closed. You can reopen them from the menu bar icon.";
 "settings.hideDockIcon.confirm.ok" = "Hide & Close Windows";
-"settings.menuBarIconStyle" = "Menu Bar Icon";
+"settings.menuBarIconStyle" = "Icon style";
 "settings.menuBarIconStyle.outline" = "Outline";
 "settings.menuBarIconStyle.filled" = "Filled";
-"settings.menuBar.leftClickAction" = "Status Bar Left-Click Action";
-"settings.menuBar.leftClickAction.help" = "Action when left-clicking the status bar icon; right-click always shows the menu";
+"settings.menuBar.leftClickAction" = "On click";
+"settings.menuBar.leftClickAction.help" = "Right-click to open the menu.";
 "menuBar.leftClick.menu" = "Show Menu";
 "menuBar.leftClick.openManager" = "Open Manager";
 "menuBar.leftClick.quickPanel" = "Open Quick Paste";
@@ -1169,3 +1169,24 @@
 "merge.undo.toast" = "Merged %d items";
 "rule.undo.toast" = "Applied “%@”";
 "edit.undo.toast" = "Saved";
+
+/* Settings window */
+"settings.search" = "Search Settings";
+"settings.aboutApp" = "About PasteMemo";
+"settings.startup" = "Startup & Display";
+"settings.recording" = "Recording";
+"settings.paused" = "Paused";
+"settings.terminalApps.path" = "Paste full paths";
+"settings.terminalApps.count" = "Apps: %d";
+"settings.accent" = "Accent color";
+"settings.accent.orange" = "Tangerine";
+"settings.accent.blue" = "Blue";
+"settings.accent.purple" = "Iris";
+"settings.accent.pink" = "Berry";
+"settings.accent.teal" = "Teal";
+"settings.accent.graphite" = "Graphite";
+"settings.menuBar" = "Menu Bar";
+"settings.sample.photo" = "Mountain sunset";
+"settings.sample.text" = "See you tomorrow";
+"settings.sample.search" = "Search clipboard history…";
+"settings.tabs" = "Tab Bar";

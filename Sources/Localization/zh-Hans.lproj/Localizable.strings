@@ -104,17 +104,17 @@
 "settings.language.restart_now" = "立即重启";
 "settings.language.restart_later" = "稍后";
 "settings.launchAtLogin" = "开机启动";
-"settings.clipboardMonitoring" = "启用剪贴板监听";
+"settings.clipboardMonitoring" = "剪贴板监听";
 "settings.hideDockIcon" = "隐藏 Dock 图标";
-"settings.hideDockIcon.hint" = "开启后，只能通过状态栏图标访问应用。";
+"settings.hideDockIcon.hint" = "隐藏后从状态栏打开 PasteMemo。";
 "settings.hideDockIcon.confirm.title" = "隐藏 Dock 图标？";
 "settings.hideDockIcon.confirm.message" = "所有窗口将被关闭，你可以通过状态栏图标重新打开。";
 "settings.hideDockIcon.confirm.ok" = "隐藏并关闭窗口";
-"settings.menuBarIconStyle" = "状态栏图标";
+"settings.menuBarIconStyle" = "图标样式";
 "settings.menuBarIconStyle.outline" = "描边";
 "settings.menuBarIconStyle.filled" = "填充";
-"settings.menuBar.leftClickAction" = "状态栏图标左键动作";
-"settings.menuBar.leftClickAction.help" = "左键单击状态栏图标时执行的动作；右键始终弹菜单";
+"settings.menuBar.leftClickAction" = "单击图标时";
+"settings.menuBar.leftClickAction.help" = "右键单击始终打开菜单。";
 "menuBar.leftClick.menu" = "弹出菜单";
 "menuBar.leftClick.openManager" = "打开管理器";
 "menuBar.leftClick.quickPanel" = "打开快捷面板";
@@ -129,11 +129,11 @@
 "settings.shortcuts.section.relay" = "接力";
 "settings.quickPanelShortcut" = "打开快捷面板";
 "settings.managerShortcut" = "打开管理器";
-"settings.managerShortcut.global" = "全局";
+"settings.managerShortcut.global" = "全局快捷键";
 "settings.managerShortcut.scopeHint" = "关闭全局后，这个快捷键只在快捷面板已打开时可用。";
 "settings.relayShortcut" = "开启接力";
 "settings.shortcut.none" = "未设置";
-"settings.shortcut.clickToRecord" = "点击录入";
+"settings.shortcut.clickToRecord" = "单击录入";
 "settings.shortcut.pressKey" = "请按快捷键…";
 "settings.doubleTap" = "双击按键唤起";
 "settings.doubleTap.modifier" = "双击修饰键";
@@ -144,11 +144,11 @@
 "settings.addNewLine" = "粘贴后自动换行";
 "settings.quickPanelLaunchAnimation" = "快捷面板启动动画";
 "settings.quickPanelRememberFilter" = "记住上次的分组/分类";
-"settings.quickPanelSecondaryRow" = "快捷面板搜索框下方显示";
+"settings.quickPanelSecondaryRow" = "搜索框下方显示";
 "settings.quickPanelSecondaryRow.types" = "类型";
 "settings.quickPanelSecondaryRow.groups" = "分组";
-"settings.quickPanelTabTypes" = "标签栏显示的分类";
-"settings.quickPanelTabTypes.hint" = "拖拽调整顺序，置顶和全部也能排。取消勾选可在快捷面板隐藏该分类，主窗口侧边栏不受影响。";
+"settings.quickPanelTabTypes" = "显示的分类";
+"settings.quickPanelTabTypes.hint" = "拖移可调整顺序，置顶始终排在最前。关闭后只在快捷面板隐藏该分类。";
 "settings.quickPanelTabTypes.reset" = "恢复默认";
 "settings.retentionDays" = "保留时长";
 "settings.retentionDays.forever" = "永久";
@@ -459,7 +459,7 @@
 "settings.ignoredApps.running" = "运行中的应用";
 "settings.ignoredApps.browse" = "浏览应用程序…";
 "settings.terminalApps" = "终端";
-"settings.terminalApps.hint" = "粘贴文件和图片时用完整路径。";
+"settings.terminalApps.hint" = "将文件或图片粘贴到这些应用时，粘贴完整路径。";
 "settings.terminalApps.empty" = "暂无终端";
 "settings.terminalApps.selectApp" = "选择终端应用";
 
@@ -976,7 +976,7 @@
 "settings.aiAgents.manualConfig.done" = "完成";
 
 "settings.diagnostics" = "诊断";
-"settings.diagnostics.export" = "导出诊断日志";
+"settings.diagnostics.export" = "导出诊断日志…";
 
 /* Image grid (Quick Panel) */
 "settings.imageLayout" = "图片显示方式";
@@ -1169,3 +1169,24 @@
 "merge.undo.toast" = "已合并 %d 条";
 "rule.undo.toast" = "已执行「%@」";
 "edit.undo.toast" = "已保存";
+
+/* Settings window */
+"settings.search" = "搜索设置";
+"settings.aboutApp" = "关于 PasteMemo";
+"settings.startup" = "启动与显示";
+"settings.recording" = "正在记录";
+"settings.paused" = "已暂停";
+"settings.terminalApps.path" = "粘贴时使用完整路径";
+"settings.terminalApps.count" = "%d 个应用";
+"settings.accent" = "强调色";
+"settings.accent.orange" = "柑橘";
+"settings.accent.blue" = "海蓝";
+"settings.accent.purple" = "鸢尾";
+"settings.accent.pink" = "莓果";
+"settings.accent.teal" = "松石";
+"settings.accent.graphite" = "石墨";
+"settings.menuBar" = "状态栏";
+"settings.sample.photo" = "落日与远山";
+"settings.sample.text" = "明天下午见";
+"settings.sample.search" = "搜索剪贴板记录…";
+"settings.tabs" = "标签栏";

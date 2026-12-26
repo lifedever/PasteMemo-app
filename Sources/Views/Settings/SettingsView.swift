@@ -3,81 +3,7 @@ import SwiftData
 import ServiceManagement
 import Carbon
 
-/// 设置窗口侧边栏。窗口骨架是 AppKit 的 `SettingsSplitViewController`，
-/// 这里只负责这一栏的内容；宽度和分隔线由那边管。
-struct SettingsSidebar: View {
-    @EnvironmentObject private var nav: SettingsNavigationModel
-    @ObservedObject private var updater = UpdateChecker.shared
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                group(SettingsCategory.functionGroup.filter(isVisible))
-                group(SettingsCategory.dataPrivacyGroup)
-                group(SettingsCategory.aboutGroup)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-        }
-        .scrollContentBackground(.hidden)
-    }
-
-    @ViewBuilder
-    private func group(_ categories: [SettingsCategory]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(categories) { sidebarRow($0) }
-        }
-        .padding(.bottom, 10)
-    }
-
-    /// 侧边栏一行：彩色圆角图标块 + 页名，尺寸照系统设置。
-    ///
-    /// 不用 `List`：它底层是 NSTableView，首次填充时行带着插入动画从下往上滑进来，
-    /// 打开窗口能明显看见图标「噗」一下窜上去（实测 AppKit 那层的 frame / insets
-    /// 全程不动，动的就是这个行插入动画），SwiftUI 侧的 `.transaction` 压不住它。
-    /// 侧边栏统共十来行固定项，不需要虚拟化，自绘反而把留白和行高抓得更准。
-    private func sidebarRow(_ category: SettingsCategory) -> some View {
-        let isSelected = nav.selection == category
-        return HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(category.tileColor.gradient)
-                .frame(width: 22, height: 22)
-                .overlay(
-                    Image(systemName: category.icon)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                )
-            Text(L10n.tr(category.titleKey))
-                .font(.system(size: 13))
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-            Spacer(minLength: 0)
-            // 有新版本：「软件更新」行尾挂红底「1」，同系统设置「通用」那行的更新角标
-            if category == .update && updater.updateAvailable {
-                Text("1")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(minWidth: 17, minHeight: 17)
-                    .background(Circle().fill(Color.red))
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isSelected ? Color.accentColor : Color.clear)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture { nav.select(category) }
-        .pointerCursor()
-    }
-
-    /// 自动化条目仅在启用时出现。
-    private func isVisible(_ category: SettingsCategory) -> Bool {
-        category != .automation || ProManager.AUTOMATION_ENABLED
-    }
-}
-
-/// 设置窗口详情区。标题栏那对前进/后退箭头也挂在这里（经 hosting controller 桥接）。
+/// 设置窗口详情区。
 struct SettingsDetail: View {
     @EnvironmentObject private var nav: SettingsNavigationModel
     /// 数据页和它推进去的两个存储页共用：扫描结果、筛选条件在页面之间来回时保留。
@@ -90,8 +16,6 @@ struct SettingsDetail: View {
             .sheet(isPresented: Binding(get: { storage.job != nil }, set: { _ in })) {
                 if let job = storage.job { StorageJobSheet(job: job) }
             }
-            // 去掉标题栏底色和那条分隔线，内容直接从顶部开始，同系统设置
-            .toolbarBackground(.hidden, for: .windowToolbar)
     }
 
     @ViewBuilder
@@ -135,17 +59,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
-    /// 功能设置：基础(通用/外观) → 快捷面板(快捷键/面板/预览与识别) → 进阶(AI/自动化)。
-    static let functionGroup: [SettingsCategory] =
-        [.general, .appearance, .shortcuts, .quickPanel, .preview,
-         .aiAgents, .aiService, .automation]
-
-    /// 数据与隐私。
-    static let dataPrivacyGroup: [SettingsCategory] = [.privacy, .data]
-
-    /// 应用信息。
-    static let aboutGroup: [SettingsCategory] = [.update, .sponsor, .about]
-
     var titleKey: String {
         switch self {
         case .general: return "settings.general"
@@ -163,45 +76,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .about: return "settings.about"
         }
     }
-
-    var icon: String {
-        switch self {
-        case .general: return "gear"
-        case .appearance: return "paintbrush"
-        case .quickPanel: return "list.bullet.rectangle"
-        case .preview: return "text.viewfinder"
-        case .shortcuts: return "keyboard"
-        case .privacy: return "lock.shield"
-        case .aiAgents: return "sparkles.rectangle.stack"
-        case .aiService: return "brain"
-        case .automation: return "gearshape.2"
-        case .data: return "externaldrive"
-        case .sponsor: return "heart"
-        case .update: return "arrow.down.circle"
-        case .about: return "info.circle"
-        }
-    }
-}
-
-extension SettingsCategory {
-    /// 侧边栏图标块底色。
-    var tileColor: Color {
-        switch self {
-        case .general: return .gray
-        case .appearance: return .pink
-        case .shortcuts: return .indigo
-        case .quickPanel: return .blue
-        case .preview: return .teal
-        case .aiAgents: return .orange
-        case .aiService: return .mint
-        case .automation: return .purple
-        case .privacy: return .blue
-        case .data: return .green
-        case .sponsor: return .red
-        case .update: return .cyan
-        case .about: return .gray
-        }
-    }
 }
 
 // MARK: - SMS Code Section
@@ -212,7 +86,7 @@ struct SMSCodeSection: View {
     @ObservedObject private var smsWatcher = SMSCodeWatcher.shared
 
     var body: some View {
-        Section {
+        SettingsGroup {
             Toggle(L10n.tr("settings.smsCode.enabled"), isOn: $smsCodeEnabled)
                 .onChange(of: smsCodeEnabled) {
                     // 默认关闭;打开时才启动 watcher,由它检测完全磁盘访问权限
@@ -256,7 +130,7 @@ struct SMSCodeSection: View {
     /// Feedback sentence with an inline tappable link — built as AttributedString
     /// so the link keeps its accent color inside the secondary-styled footer.
     private var feedbackLine: AttributedString {
-        var line = AttributedString(L10n.tr("settings.smsCode.feedback") + " ")
+        let line = AttributedString(L10n.tr("settings.smsCode.feedback") + " ")
         var link = AttributedString(L10n.tr("settings.smsCode.feedbackLink"))
         link.link = URL(string: "https://github.com/lifedever/PasteMemo-app/issues")
         link.foregroundColor = Color.accentColor
@@ -301,9 +175,9 @@ struct GeneralPane: View {
     @State private var previousLanguage = LanguageManager.shared.current
 
     var body: some View {
-        Form {
-            Section(L10n.tr("settings.general")) {
-                Toggle(L10n.tr("settings.clipboardMonitoring"), isOn: $clipboardMonitoringEnabled)
+        SettingsPage(top: 0) {
+            MonitoringBanner(enabled: $clipboardMonitoringEnabled)
+            SettingsGroup(L10n.tr("settings.startup")) {
                 Toggle(L10n.tr("settings.launchAtLogin"), isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) {
                         if launchAtLogin {
@@ -312,7 +186,7 @@ struct GeneralPane: View {
                             try? SMAppService.mainApp.unregister()
                         }
                     }
-                Toggle(L10n.tr("settings.hideDockIcon"), isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { hideDockIcon },
                     set: { newValue in
                         if newValue {
@@ -323,7 +197,9 @@ struct GeneralPane: View {
                             NSApp.activate(ignoringOtherApps: true)
                         }
                     }
-                ))
+                )) {
+                    SettingsLabel("settings.hideDockIcon", "settings.hideDockIcon.hint")
+                }
                 .alert(L10n.tr("settings.hideDockIcon.confirm.title"), isPresented: $showHideDockConfirm) {
                     Button(L10n.tr("settings.hideDockIcon.confirm.ok")) {
                         hideDockIcon = true
@@ -336,13 +212,9 @@ struct GeneralPane: View {
                 } message: {
                     Text(L10n.tr("settings.hideDockIcon.confirm.message"))
                 }
-                Text(L10n.tr("settings.hideDockIcon.hint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
-                Picker(L10n.tr("settings.language"), selection: $languageManager.current) {
-                    ForEach(L10n.supportedLanguages, id: \.code) { lang in
-                        Text(lang.name).tag(lang.code)
-                    }
+                SettingsPicker("settings.language", selection: $languageManager.current,
+                               choices: L10n.supportedLanguages.map(\.code)) { code in
+                    L10n.supportedLanguages.first { $0.code == code }?.name ?? code
                 }
                 .onChange(of: languageManager.current) {
                     guard languageManager.current != previousLanguage else { return }
@@ -351,9 +223,7 @@ struct GeneralPane: View {
                 }
             }
 
-            TerminalAppsSection()
-
-            Section(L10n.tr("settings.sound")) {
+            SettingsGroup(L10n.tr("settings.sound")) {
                 Toggle(L10n.tr("settings.sound.enabled"), isOn: $soundEnabled)
                 if soundEnabled {
                     soundPicker(
@@ -367,26 +237,29 @@ struct GeneralPane: View {
                 }
             }
 
-            Section {
-                Button(L10n.tr("settings.showGuide")) {
-                    showOnboardingWindow()
-                }
-                .pointerCursor()
-            }
+            TerminalAppsSection()
 
-            // 诊断:导出日志(issue #66,查清后移除)
-            Section(L10n.tr("settings.diagnostics")) {
-                Button((DiagnosticLog.isHealthy ? "" : "⚠️ ") + L10n.tr("settings.diagnostics.export")) {
-                    DiagnosticLog.exportLog()
+            HStack {
+                Button(action: showOnboardingWindow) {
+                    Label(L10n.tr("settings.showGuide"), systemImage: "book")
                 }
-                .pointerCursor()
+                Spacer()
+                Button { DiagnosticLog.exportLog() } label: {
+                    Label(L10n.tr("settings.diagnostics.export"),
+                          systemImage: DiagnosticLog.isHealthy ? "square.and.arrow.down" : "exclamationmark.triangle")
+                }
             }
+            .padding(.horizontal, 4)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
         }
-        .formStyle(.grouped)
     }
 
     private func soundPicker(label: String, selection: Binding<String>) -> some View {
         HStack {
+            Text(label)
+            Spacer()
             Picker(label, selection: selection) {
                 Section(L10n.tr("settings.sound.section.custom")) {
                     ForEach(SoundManager.CUSTOM_SOUNDS, id: \.storageKey) { source in
@@ -399,6 +272,8 @@ struct GeneralPane: View {
                     }
                 }
             }
+            .labelsHidden()
+            .fixedSize()
             Button {
                 SoundManager.preview(.from(storageKey: selection.wrappedValue))
             } label: {
@@ -437,50 +312,84 @@ struct GeneralPane: View {
 // MARK: - Appearance Pane
 
 struct AppearancePane: View {
+    @Environment(\.settingsLayout) private var layout
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("menuBarIconStyle") private var menuBarIconStyle = "outline"
     @AppStorage(MenuBarLeftClickAction.storageKey) private var menuBarLeftClickActionRaw = MenuBarLeftClickAction.menu.rawValue
 
+    @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
+
     var body: some View {
-        Form {
-            Section(L10n.tr("settings.appearance")) {
-                Picker(L10n.tr("settings.theme"), selection: $appearanceMode) {
-                    Text(L10n.tr("settings.theme.system")).tag("system")
-                    Text(L10n.tr("settings.theme.light")).tag("light")
-                    Text(L10n.tr("settings.theme.dark")).tag("dark")
+        SettingsPage {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.tr("settings.theme"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(minHeight: 20).padding(.leading, 5)
+                HStack(alignment: .top, spacing: layout.small ? 10 : 16) {
+                    ForEach(["system", "light", "dark"], id: \.self) { mode in
+                        Button { appearanceMode = mode } label: {
+                            VStack(spacing: 10) {
+                                ThemeThumbnail(mode: mode, selected: appearanceMode == mode)
+                                Text(L10n.tr("settings.theme." + mode))
+                                    .font(.system(size: 13)).frame(minHeight: 18)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(appearanceMode == mode ? .isSelected : [])
+                    }
                 }
-                .onChange(of: appearanceMode) {
-                    AppDelegate.applyAppearance(appearanceMode)
-                }
-
-                Picker(L10n.tr("settings.menuBarIconStyle"), selection: $menuBarIconStyle) {
-                    Label {
-                        Text(L10n.tr("settings.menuBarIconStyle.outline"))
-                    } icon: {
-                        if let img = PasteMemoApp.menuBarIconPreview(filled: false) {
-                            Image(nsImage: img)
+                .padding(.horizontal, 20).padding(.top, 19).padding(.bottom, 13)
+                .settingsCard()
+            }
+            SettingsGroup {
+                HStack {
+                    Text(L10n.tr("settings.accent"))
+                    Spacer()
+                    HStack(spacing: layout.small ? 7 : 11) {
+                        ForEach(SettingsAccent.allCases, id: \.self) { choice in
+                            let selected = choice == accent
+                            let title = L10n.tr("settings.accent." + choice.rawValue)
+                            Button { accent = choice } label: {
+                                Circle().fill(choice.color).frame(width: 22, height: 22)
+                                    .overlay {
+                                        if selected {
+                                            Circle().strokeBorder(choice.color, lineWidth: 2).padding(-4)
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(title)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .help(title)
                         }
                     }
-                    .tag("outline")
-                    Label {
-                        Text(L10n.tr("settings.menuBarIconStyle.filled"))
-                    } icon: {
-                        if let img = PasteMemoApp.menuBarIconPreview(filled: true) {
-                            Image(nsImage: img)
+                }
+            }
+            SettingsGroup(L10n.tr("settings.menuBar")) {
+                HStack {
+                    Text(L10n.tr("settings.menuBarIconStyle"))
+                    Spacer()
+                    SettingsSegments(selection: $menuBarIconStyle, choices: ["outline", "filled"]) { style in
+                        HStack(spacing: 5) {
+                            if let image = PasteMemoApp.menuBarIconPreview(filled: style == "filled") {
+                                Image(nsImage: image).resizable().scaledToFit().frame(width: 15, height: 15)
+                            }
+                            Text(L10n.tr("settings.menuBarIconStyle." + style))
                         }
                     }
-                    .tag("filled")
                 }
-
-                Picker(L10n.tr("settings.menuBar.leftClickAction"), selection: $menuBarLeftClickActionRaw) {
-                    ForEach(MenuBarLeftClickAction.allCases, id: \.rawValue) { action in
-                        Text(L10n.tr(action.l10nKey)).tag(action.rawValue)
+                HStack {
+                    SettingsLabel("settings.menuBar.leftClickAction", "settings.menuBar.leftClickAction.help")
+                    Spacer()
+                    SettingsPicker("settings.menuBar.leftClickAction", selection: $menuBarLeftClickActionRaw,
+                                   choices: MenuBarLeftClickAction.allCases.map(\.rawValue), hideTitle: true) { raw in
+                        L10n.tr((MenuBarLeftClickAction(rawValue: raw) ?? .menu).l10nKey)
                     }
                 }
-                .help(L10n.tr("settings.menuBar.leftClickAction.help"))
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -502,19 +411,14 @@ struct ShortcutsTab: View {
     @AppStorage("doubleTapModifier") private var doubleTapModifier = 0
 
     var body: some View {
-        Form {
+        SettingsPage {
             // 按「快捷键作用的对象」分组：快捷面板 / 管理器窗口 / 接力。
             // 每组的提示文字紧跟所属条目，避免所有行挤在一个分区里读不出归属。
-            Section(L10n.tr("settings.shortcuts.section.quickPanel")) {
+            SettingsGroup(L10n.tr("settings.shortcuts.section.quickPanel")) {
                 HStack {
                     Text(L10n.tr("settings.quickPanelShortcut"))
                     Spacer()
-                    if hotkeyManager.isCleared {
-                        Text(L10n.tr("settings.shortcut.none"))
-                            .foregroundStyle(.tertiary)
-                            .font(.callout)
-                    }
-                    ShortcutRecorder(keyCode: $hotkeyKeyCode, modifiers: $hotkeyModifiers, onChanged: applyShortcut)
+                    ShortcutRecorder(keyCode: $hotkeyKeyCode, modifiers: $hotkeyModifiers, showKeyCaps: true, onChanged: applyShortcut)
                     ShortcutClearButton {
                         hotkeyManager.clearShortcut()
                         hotkeyKeyCode = -1
@@ -529,10 +433,9 @@ struct ShortcutsTab: View {
                         DoubleTapDetector.shared.restart()
                     }
                 if doubleTapEnabled {
-                    Picker(L10n.tr("settings.doubleTap.modifier"), selection: $doubleTapModifier) {
-                        ForEach(DoubleTapModifier.allCases, id: \.rawValue) { mod in
-                            Text(mod.label).tag(mod.rawValue)
-                        }
+                    SettingsPicker("settings.doubleTap.modifier", selection: $doubleTapModifier,
+                                   choices: DoubleTapModifier.allCases.map(\.rawValue)) {
+                        (DoubleTapModifier(rawValue: $0) ?? .command).label
                     }
                     .onChange(of: doubleTapModifier) {
                         DoubleTapDetector.shared.restart()
@@ -540,29 +443,11 @@ struct ShortcutsTab: View {
                 }
             }
 
-            Section(L10n.tr("settings.shortcuts.section.manager")) {
+            SettingsGroup(L10n.tr("settings.shortcuts.section.manager")) {
                 HStack {
                     Text(L10n.tr("settings.managerShortcut"))
                     Spacer()
-                    if hotkeyManager.isManagerCleared {
-                        Text(L10n.tr("settings.shortcut.none"))
-                            .foregroundStyle(.tertiary)
-                            .font(.callout)
-                    }
-                    HStack(spacing: 6) {
-                        Text(L10n.tr("settings.managerShortcut.global"))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                        Toggle("", isOn: $managerHotkeyGlobalEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                            .fixedSize()
-                            .onChange(of: managerHotkeyGlobalEnabled) {
-                                hotkeyManager.updateManagerHotkeyGlobalEnabled(managerHotkeyGlobalEnabled)
-                            }
-                    }
-                    ShortcutRecorder(keyCode: $managerKeyCode, modifiers: $managerModifiers, onChanged: applyManagerShortcut)
+                    ShortcutRecorder(keyCode: $managerKeyCode, modifiers: $managerModifiers, showKeyCaps: true, onChanged: applyManagerShortcut)
                     ShortcutClearButton {
                         hotkeyManager.clearManagerShortcut()
                         managerKeyCode = -1
@@ -570,21 +455,19 @@ struct ShortcutsTab: View {
                     }
                 }
 
-                Text(L10n.tr("settings.managerShortcut.scopeHint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
+                Toggle(isOn: $managerHotkeyGlobalEnabled) {
+                    SettingsLabel("settings.managerShortcut.global", "settings.managerShortcut.scopeHint")
+                }
+                .onChange(of: managerHotkeyGlobalEnabled) {
+                    hotkeyManager.updateManagerHotkeyGlobalEnabled(managerHotkeyGlobalEnabled)
+                }
             }
 
-            Section(L10n.tr("settings.shortcuts.section.relay")) {
+            SettingsGroup(L10n.tr("settings.shortcuts.section.relay")) {
                 HStack {
                     Text(L10n.tr("settings.relayShortcut"))
                     Spacer()
-                    if hotkeyManager.isRelayCleared {
-                        Text(L10n.tr("settings.shortcut.none"))
-                            .foregroundStyle(.tertiary)
-                            .font(.callout)
-                    }
-                    ShortcutRecorder(keyCode: $relayKeyCode, modifiers: $relayModifiers, onChanged: applyRelayShortcut)
+                    ShortcutRecorder(keyCode: $relayKeyCode, modifiers: $relayModifiers, showKeyCaps: true, onChanged: applyRelayShortcut)
                     ShortcutClearButton {
                         hotkeyManager.clearRelayShortcut()
                         relayKeyCode = -1
@@ -597,7 +480,7 @@ struct ShortcutsTab: View {
                 HStack {
                     Text(L10n.tr("relay.settings.pasteKey"))
                     Spacer()
-                    ShortcutRecorder(keyCode: $relayPasteKeyCode, modifiers: $relayPasteModifiers)
+                    ShortcutRecorder(keyCode: $relayPasteKeyCode, modifiers: $relayPasteModifiers, showKeyCaps: true)
                         .disabled(relayManager.isActive && !relayManager.isPaused)
                 }
                 Text(relayManager.isActive && !relayManager.isPaused
@@ -607,7 +490,6 @@ struct ShortcutsTab: View {
                     .foregroundStyle(.tertiary)
             }
         }
-        .formStyle(.grouped)
     }
 
     private func applyShortcut() {
@@ -630,9 +512,9 @@ struct QuickPanelPane: View {
     @AppStorage(QuickPanelSettings.singleClickPasteKey) private var singleClickPaste = false
     @AppStorage("addNewLineAfterPaste") private var addNewLineAfterPaste = false
     @AppStorage(QuickPanelSettings.launchAnimationEnabledKey) private var quickPanelLaunchAnimationEnabled = true
-    @AppStorage(QuickPanelSettings.secondaryRowKey) private var quickPanelSecondaryRow = QuickPanelSecondaryRow.types.rawValue
+    @AppStorage(QuickPanelSettings.secondaryRowKey) private var quickPanelSecondaryRow = QuickPanelSecondaryRow.types
     @AppStorage(QuickPanelSettings.rememberLastFilterKey) private var quickPanelRememberLastFilter = false
-    @AppStorage(QuickPanelSettings.imageLayoutKey) private var quickPanelImageLayout = QuickPanelImageLayout.list.rawValue
+    @AppStorage(QuickPanelSettings.imageLayoutKey) private var quickPanelImageLayout = QuickPanelImageLayout.list
     @AppStorage(QuickPanelSettings.hiddenTabTypesKey) private var quickPanelHiddenTabTypes = ""
     @AppStorage(QuickPanelSettings.tabOrderKey) private var quickPanelTabOrder = ""
     /// 拖拽期间的临时顺序。直接绑 @AppStorage 会让每次 dropEntered 都写一遍
@@ -641,16 +523,16 @@ struct QuickPanelPane: View {
         from: UserDefaults.standard.string(forKey: QuickPanelSettings.tabOrderKey) ?? ""
     )
     @State private var draggingTab: QuickPanelTabItem?
-    @AppStorage(QuickPanelSettings.imageGridDensityKey) private var quickPanelImageGridDensity = QuickPanelImageGridDensity.medium.rawValue
+    @AppStorage(QuickPanelSettings.imageGridDensityKey) private var quickPanelImageGridDensity = QuickPanelImageGridDensity.medium
     @AppStorage(QuickPanelSettings.previewFontSizeKey) private var quickPanelPreviewFontSize = QuickPanelPreviewFontSize.defaultPoints
     @AppStorage(QuickPanelPositionSettings.modeKey) private var quickPanelPositionMode = QuickPanelPositionMode.screenCenter.rawValue
     @AppStorage(QuickPanelPositionSettings.screenTargetKey) private var quickPanelScreenTarget = QuickPanelScreenTarget.active.rawValue
     @AppStorage(QuickPanelPositionSettings.specifiedScreenIDKey) private var quickPanelSpecifiedScreenID = ""
-    @AppStorage(QuickPanelSettings.presentationKey) private var quickPanelPresentation = QuickPanelPresentation.window.rawValue
-    @AppStorage(QuickPanelSettings.shelfEdgeKey) private var quickPanelShelfEdge = QuickPanelShelfEdge.auto.rawValue
+    @AppStorage(QuickPanelSettings.presentationKey) private var quickPanelPresentation = QuickPanelPresentation.window
+    @AppStorage(QuickPanelSettings.shelfEdgeKey) private var quickPanelShelfEdge = QuickPanelShelfEdge.auto
 
     private var isShelfPresentation: Bool {
-        QuickPanelPresentation(rawValue: quickPanelPresentation) == .shelf
+        quickPanelPresentation == .shelf
     }
 
     private var screenOptions: [ScreenOption] { ScreenLocator.options() }
@@ -668,48 +550,28 @@ struct QuickPanelPane: View {
         )
     }
 
+    @State private var showTabs = false
+
     var body: some View {
-        Form {
-            Section(L10n.tr("settings.display")) {
-                Picker(L10n.tr("settings.quickPanelPresentation"), selection: $quickPanelPresentation) {
-                    ForEach(QuickPanelPresentation.allCases, id: \.rawValue) { option in
-                        Text(L10n.tr(option.titleKey)).tag(option.rawValue)
+        SettingsPage(top: 0) {
+            QuickPanelPreview(shelf: isShelfPresentation,
+                              top: quickPanelShelfEdge == .top,
+                              animate: quickPanelLaunchAnimationEnabled)
+            SettingsGroup {
+                HStack {
+                    Text(L10n.tr("settings.quickPanelPresentation"))
+                    Spacer()
+                    SettingsSegments(selection: $quickPanelPresentation,
+                                     choices: QuickPanelPresentation.allCases) { option in
+                        Text(L10n.tr(option.titleKey))
                     }
                 }
                 if isShelfPresentation {
-                    Picker(L10n.tr("settings.quickPanelShelfEdge"), selection: $quickPanelShelfEdge) {
-                        ForEach(QuickPanelShelfEdge.allCases, id: \.rawValue) { option in
-                            Text(L10n.tr(option.titleKey)).tag(option.rawValue)
-                        }
+                    SettingsPicker("settings.quickPanelShelfEdge", selection: $quickPanelShelfEdge,
+                                   choices: QuickPanelShelfEdge.allCases) {
+                        L10n.tr($0.titleKey)
                     }
-                }
-                Picker(L10n.tr("settings.quickPanelSecondaryRow"), selection: $quickPanelSecondaryRow) {
-                    ForEach(QuickPanelSecondaryRow.allCases, id: \.rawValue) { option in
-                        Text(L10n.tr(option.titleKey)).tag(option.rawValue)
-                    }
-                }
-                // 贴边条里图片本来就按原比例排成卡片，列表 / 瀑布流的选择对它不起作用
-                if !isShelfPresentation {
-                    Picker(L10n.tr("settings.imageLayout"), selection: $quickPanelImageLayout) {
-                        ForEach(QuickPanelImageLayout.allCases, id: \.rawValue) { option in
-                            Text(L10n.tr(option.titleKey)).tag(option.rawValue)
-                        }
-                    }
-                }
-                if !isShelfPresentation, QuickPanelImageLayout(rawValue: quickPanelImageLayout) == .grid {
-                    Picker(L10n.tr("settings.imageGridDensity"), selection: $quickPanelImageGridDensity) {
-                        ForEach(QuickPanelImageGridDensity.allCases, id: \.rawValue) { option in
-                            Text(L10n.tr(option.titleKey)).tag(option.rawValue)
-                        }
-                    }
-                }
-                Picker(L10n.tr("settings.previewFontSize"), selection: previewFontSizeSelection) {
-                    ForEach(QuickPanelPreviewFontSize.options, id: \.self) { size in
-                        Text(L10n.tr("settings.previewFontSize.points", size)).tag(size)
-                    }
-                }
-                // 贴边条的位置由「贴边条位置」决定
-                if !isShelfPresentation {
+                } else {
                     HStack {
                         Text(L10n.tr("settings.quickPanelPosition"))
                         Spacer()
@@ -762,40 +624,64 @@ struct QuickPanelPane: View {
                                 selectQuickPanelPosition(.remembered)
                             }
                         } label: {
-                            Text(currentPositionTitle)
-                                .foregroundStyle(.primary)
+                            SettingsMenuLabel(value: currentPositionTitle)
                         }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
+                        .settingsMenu()
                     }
                 }
-
+                SettingsPicker("settings.quickPanelSecondaryRow", selection: $quickPanelSecondaryRow,
+                               choices: QuickPanelSecondaryRow.allCases) {
+                    L10n.tr($0.titleKey)
+                }
+                if !isShelfPresentation {
+                    SettingsPicker("settings.imageLayout", selection: $quickPanelImageLayout,
+                                   choices: QuickPanelImageLayout.allCases) {
+                        L10n.tr($0.titleKey)
+                    }
+                    if quickPanelImageLayout == .grid {
+                        SettingsPicker("settings.imageGridDensity", selection: $quickPanelImageGridDensity,
+                                       choices: QuickPanelImageGridDensity.allCases) {
+                            L10n.tr($0.titleKey)
+                        }
+                    }
+                }
+                SettingsPicker("settings.previewFontSize", selection: previewFontSizeSelection,
+                               choices: QuickPanelPreviewFontSize.options) {
+                    L10n.tr("settings.previewFontSize.points", $0)
+                }
             }
 
-            Section(L10n.tr("settings.behavior")) {
+            SettingsGroup(L10n.tr("settings.behavior")) {
                 Toggle(L10n.tr("settings.autoPaste"), isOn: $quickPanelAutoPaste)
                 Toggle(isOn: $singleClickPaste) {
-                    Text(L10n.tr("settings.singleClickPaste"))
-                    Text(L10n.tr("settings.singleClickPaste.hint"))
+                    SettingsLabel("settings.singleClickPaste", "settings.singleClickPaste.hint")
                 }
                 Toggle(L10n.tr("settings.addNewLine"), isOn: $addNewLineAfterPaste)
                 Toggle(L10n.tr("settings.quickPanelLaunchAnimation"), isOn: $quickPanelLaunchAnimationEnabled)
                 Toggle(L10n.tr("settings.quickPanelRememberFilter"), isOn: $quickPanelRememberLastFilter)
             }
 
-            // 独立 Section 而不是 DisclosureGroup：后者把十几个 Toggle 挤成一坨、
-            // 行高和缩进都跟其它设置项对不齐。Section 的 header/footer 是 Form 的
-            // 标准结构，跟这一页其它分节自然一致。
-            Section {
-                // 置顶固定第一位、不参与排序：它是「哪些条目」而不是「哪一类内容」，
-                // 和下面按内容类型分的标签不是一回事。只留开关，允许整项关掉。
-                pinnedTabRow
-                ForEach(tabOrder) { item in
-                    tabItemRow(item)
+            SettingsGroup {
+                Button { showTabs.toggle() } label: {
+                    HStack {
+                        Text(L10n.tr("settings.quickPanelTabTypes"))
+                        Spacer()
+                        Image(systemName: showTabs ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showTabs {
+                    // 置顶固定第一位，不参与拖移排序。
+                    pinnedTabRow
+                    ForEach(tabOrder) { item in
+                        tabItemRow(item)
+                    }
                 }
             } header: {
                 HStack {
-                    Text(L10n.tr("settings.quickPanelTabTypes"))
+                    Text(L10n.tr("settings.tabs"))
                     Spacer()
                     if tabOrder.map(\.storageID) != QuickPanelSettings.defaultTabOrderIDs {
                         Button(L10n.tr("settings.quickPanelTabTypes.reset")) {
@@ -806,10 +692,9 @@ struct QuickPanelPane: View {
                     }
                 }
             } footer: {
-                Text(L10n.tr("settings.quickPanelTabTypes.hint"))
+                if showTabs { Text(L10n.tr("settings.quickPanelTabTypes.hint")) }
             }
         }
-        .formStyle(.grouped)
         .onAppear {
             ensureSpecifiedScreenSelection()
             tabOrder = QuickPanelSettings.resolvedTabItems(from: quickPanelTabOrder)
@@ -847,7 +732,7 @@ struct QuickPanelPane: View {
         case .screenCenter:
             switch currentScreenTarget {
             case .active:
-                return "\(L10n.tr(QuickPanelPositionMode.screenCenter.titleKey)) (\(L10n.tr("settings.quickPanelTargetScreen.active")))"
+                return L10n.tr(QuickPanelPositionMode.screenCenter.titleKey)
             case .specified:
                 let screenName = screenOptions.first(where: { $0.id == quickPanelSpecifiedScreenID })?.name
                     ?? L10n.tr("settings.quickPanelSpecifiedScreen")
@@ -876,9 +761,8 @@ struct QuickPanelPane: View {
             tabItemLabel(.pinned)
             Spacer(minLength: 0)
             Toggle("", isOn: tabItemVisibleBinding(.pinned))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .accessibilityLabel(QuickPanelTabItem.pinned.label)
+                .toggleStyle(SettingsSwitch(compact: true))
         }
         .padding(.vertical, 2)
     }
@@ -894,9 +778,8 @@ struct QuickPanelPane: View {
             tabItemLabel(item)
             Spacer(minLength: 0)
             Toggle("", isOn: tabItemVisibleBinding(item))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .accessibilityLabel(item.label)
+                .toggleStyle(SettingsSwitch(compact: true))
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
@@ -1001,8 +884,8 @@ struct PreviewPane: View {
     @AppStorage("offlineModeEnabled") private var offlineModeEnabled = false
 
     var body: some View {
-        Form {
-            Section {
+        SettingsPage {
+            SettingsGroup {
                 Toggle(L10n.tr("settings.showLinkURL"), isOn: $showLinkURL)
                 Toggle(L10n.tr("settings.webPreview"), isOn: $webPreviewEnabled)
                 // 「预览时执行网页脚本」依赖「网页预览」开启,两者有联动,紧挨着放。
@@ -1023,7 +906,6 @@ struct PreviewPane: View {
 
             SMSCodeSection()
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -1039,12 +921,10 @@ struct HistorySection: View {
     private let allRetentionOptions = [1, 3, 7, 14, 30, 60, 90, 180, 365]
 
     var body: some View {
-        Section(L10n.tr("storage.autoClean")) {
-            Picker(L10n.tr("settings.retentionDays"), selection: $retentionDays) {
-                Text(L10n.tr("settings.retentionDays.forever")).tag(0)
-                ForEach(allRetentionOptions, id: \.self) { days in
-                    Text(L10n.tr("settings.retentionDays.days", days)).tag(days)
-                }
+        SettingsGroup(L10n.tr("storage.autoClean")) {
+            SettingsPicker("settings.retentionDays", selection: $retentionDays,
+                           choices: [0] + allRetentionOptions) { days in
+                days == 0 ? L10n.tr("settings.retentionDays.forever") : L10n.tr("settings.retentionDays.days", days)
             }
             .onChange(of: retentionDays) { oldValue, newValue in
                 prepareRetentionCleanup(oldDays: oldValue, newDays: newValue)
@@ -1115,8 +995,10 @@ struct OCRSection: View {
     @ObservedObject private var coordinator = OCRTaskCoordinator.shared
 
     var body: some View {
-        Section(L10n.tr("settings.ocr")) {
-            Toggle(L10n.tr("settings.ocr.enable"), isOn: $ocrEnabled)
+        SettingsGroup(L10n.tr("settings.ocr")) {
+            Toggle(isOn: $ocrEnabled) {
+                SettingsLabel("settings.ocr.enable", "settings.ocr.hint")
+            }
 
             // Layout-aware Markdown OCR relies on RecognizeDocumentsRequest,
             // which only exists on macOS 26+. Hide the control on older
@@ -1124,10 +1006,9 @@ struct OCRSection: View {
             // Kept outside `if ocrEnabled`: it also governs the on-demand
             // "Paste OCR Text" path, which works with background OCR off.
             if #available(macOS 26.0, *) {
-                Toggle(L10n.tr("settings.ocr.markdown"), isOn: $ocrMarkdown)
-                Text(L10n.tr("settings.ocr.markdown.hint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
+                Toggle(isOn: $ocrMarkdown) {
+                    SettingsLabel("settings.ocr.markdown", "settings.ocr.markdown.hint")
+                }
             }
 
             if ocrEnabled {
@@ -1157,10 +1038,6 @@ struct OCRSection: View {
                     }
                     .pointerCursor()
                 }
-
-                Text(L10n.tr("settings.ocr.hint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
             }
         }
     }
@@ -1174,33 +1051,29 @@ struct PrivacyTab: View {
     @AppStorage("offlineModeEnabled") private var offlineModeEnabled = false
 
     var body: some View {
-        Form {
-            Section {
-                Toggle(L10n.tr("settings.privacy.offlineMode"), isOn: $offlineModeEnabled)
-                Text(L10n.tr("settings.privacy.offlineMode.hint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
+        SettingsPage {
+            SettingsGroup {
+                Toggle(isOn: $offlineModeEnabled) {
+                    SettingsLabel("settings.privacy.offlineMode", "settings.privacy.offlineMode.hint")
+                }
             }
 
-            Section(L10n.tr("settings.privacy.sensitive")) {
-                Toggle(L10n.tr("settings.privacy.sensitiveDetection"), isOn: $isSensitiveDetectionEnabled)
-                Text(L10n.tr("settings.privacy.sensitiveHint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
+            SettingsGroup(L10n.tr("settings.privacy.sensitive")) {
+                Toggle(isOn: $isSensitiveDetectionEnabled) {
+                    SettingsLabel("settings.privacy.sensitiveDetection", "settings.privacy.sensitiveHint")
+                }
                 SensitiveRetentionRow()
             }
 
             IgnoredAppsSection()
 
-            Section(L10n.tr("settings.privacy.analytics")) {
-                Toggle(L10n.tr("settings.privacy.analyticsToggle"), isOn: $analyticsEnabled)
-                    .disabled(offlineModeEnabled)
-                Text(L10n.tr("settings.privacy.analyticsHint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
+            SettingsGroup(L10n.tr("settings.privacy.analytics")) {
+                Toggle(isOn: $analyticsEnabled) {
+                    SettingsLabel("settings.privacy.analyticsToggle", "settings.privacy.analyticsHint")
+                }
+                .disabled(offlineModeEnabled)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -1214,14 +1087,9 @@ private struct SensitiveRetentionRow: View {
     @State private var pendingCount = 0
 
     var body: some View {
-        Picker(L10n.tr("settings.privacy.sensitiveRetention"), selection: Binding(
-            get: { selection },
-            set: { choose($0) }
-        )) {
-            ForEach(SensitiveRetention.OPTIONS, id: \.self) { minutes in
-                Text(Self.label(minutes)).tag(minutes)
-            }
-        }
+        SettingsPicker("settings.privacy.sensitiveRetention",
+                       selection: Binding(get: { selection }, set: { choose($0) }),
+                       choices: SensitiveRetention.OPTIONS, name: Self.label)
         .alert(
             L10n.tr("settings.privacy.sensitiveRetention.cleanConfirm", pendingCount),
             isPresented: Binding(get: { pendingMinutes != nil }, set: { if !$0 { pendingMinutes = nil } })
@@ -1239,7 +1107,7 @@ private struct SensitiveRetentionRow: View {
         }
         Text(L10n.tr("settings.privacy.sensitiveRetention.hint"))
             .font(.callout)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
     }
 
     private func choose(_ minutes: Int) {
@@ -1280,19 +1148,18 @@ struct AutomationTab: View {
     private var enabledCount: Int { rules.filter(\.enabled).count }
 
     var body: some View {
-        Form {
+        SettingsPage {
             automationContent
         }
-        .formStyle(.grouped)
     }
 
     private var automationContent: some View {
         Group {
-            Section {
+            SettingsGroup {
                 Toggle(L10n.tr("settings.automation.enabled"), isOn: $automationEnabled)
             }
 
-            Section(L10n.tr("settings.automation.ruleCount", rules.count, enabledCount)) {
+            SettingsGroup {
                 ForEach(rules) { rule in
                     Toggle(isOn: Binding(
                         get: { rule.enabled },
@@ -1309,116 +1176,73 @@ struct AutomationTab: View {
                         }
                     }
                 }
-            }
-
-            Section {
                 Button(L10n.tr("settings.automation.manage")) {
                     AutomationManagerWindow.show()
                 }
                 .pointerCursor()
-
+            } header: {
+                Text(L10n.tr("settings.automation.ruleCount", rules.count, enabledCount))
+            } footer: {
                 Text(L10n.tr("settings.automation.hint"))
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
             }
         }
     }
 
 }
 
-// MARK: - Pro Tab
+// MARK: - Support and About
 
 struct SponsorTab: View {
     var body: some View {
-        Form {
-            Section {
-                VStack(spacing: 12) {
-                    Image(systemName: "heart.circle.fill")
-                        .font(.system(size: 40))
-                        .foregroundStyle(.pink)
-
-                    Text(L10n.tr("sponsor.title"))
-                        .font(.headline)
-
-                    Text(L10n.tr("sponsor.desc"))
-                        .foregroundStyle(.secondary)
-                        .font(.callout)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            }
-
-            Section {
-                Link(destination: URL(string: "https://www.lifedever.com")!) {
-                    Label(L10n.tr("sponsor.donate"), systemImage: "cup.and.saucer")
-                }
-                Link(destination: URL(string: "https://github.com/lifedever/PasteMemo-app")!) {
-                    Label(L10n.tr("sponsor.star"), systemImage: "star")
-                }
-                Link(destination: URL(string: "https://github.com/lifedever/PasteMemo-app/issues")!) {
-                    Label(L10n.tr("sponsor.feedback"), systemImage: "bubble.left")
-                }
+        SettingsPage {
+            SettingsIntro(title: L10n.tr("sponsor.title"), subtitle: L10n.tr("sponsor.desc"), support: true)
+            SettingsGroup {
+                SettingsLinkRow(key: "sponsor.donate", url: URL(string: "https://www.lifedever.com")!)
+                SettingsLinkRow(key: "sponsor.star", url: URL(string: "https://github.com/lifedever/PasteMemo-app")!)
+                SettingsLinkRow(key: "sponsor.feedback", url: URL(string: "https://github.com/lifedever/PasteMemo-app/issues")!)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-// MARK: - About Tab
-
 struct AboutTab: View {
-    var body: some View {
-        Form {
-            Section {
-                VStack(spacing: 12) {
-                    if let icon = NSApp.applicationIconImage {
-                        Image(nsImage: icon)
-                            .resizable()
-                            .frame(width: 64, height: 64)
-                    }
-                    Text("PasteMemo")
-                        .font(.title2.bold())
-                    Text(L10n.tr("about.description"))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            }
+    @EnvironmentObject private var nav: SettingsNavigationModel
 
-            Section {
+    var body: some View {
+        SettingsPage {
+            SettingsIntro(subtitle: L10n.tr("about.description"))
+            SettingsGroup {
                 HStack {
                     Text(L10n.tr("settings.currentVersion"))
                     Spacer()
                     Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
                         .foregroundStyle(.secondary)
                 }
-            }
-
-            Section {
-                Link(L10n.tr("about.website"), destination: URL(string: "https://www.lifedever.com/PasteMemo/")!)
-                Link(L10n.tr("about.help"), destination: URL(string: "https://www.lifedever.com/PasteMemo/help/")!)
-                Link(L10n.tr("menu.reportIssue"), destination: URL(string: "https://github.com/lifedever/PasteMemo-app/issues")!)
-            }
-
-            Section {
+                Button { nav.select(.update) } label: {
+                    HStack {
+                        Text(L10n.tr("settings.update"))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 HStack {
                     Text(L10n.tr("about.license"))
                     Spacer()
-                    Text("GPL-3.0")
-                        .foregroundStyle(.secondary)
+                    Text("GPL-3.0").foregroundStyle(.secondary)
                 }
-                Link(L10n.tr("about.sourceCode"), destination: URL(string: "https://github.com/lifedever/PasteMemo-app")!)
             }
-
-            Section {
-                Text("© 2026 lifedever.")
-                    .foregroundStyle(.tertiary)
-                    .font(.caption)
-                    .frame(maxWidth: .infinity, alignment: .center)
+            SettingsGroup {
+                SettingsLinkRow(key: "about.website", url: URL(string: "https://www.lifedever.com/PasteMemo/")!)
+                SettingsLinkRow(key: "about.help", url: URL(string: "https://www.lifedever.com/PasteMemo/help/")!)
+                SettingsLinkRow(key: "menu.reportIssue", url: URL(string: "https://github.com/lifedever/PasteMemo-app/issues")!)
+                SettingsLinkRow(key: "about.sourceCode", url: URL(string: "https://github.com/lifedever/PasteMemo-app")!)
             }
+            Text("© 2026 lifedever.")
+                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .frame(maxWidth: .infinity, alignment: .center)
         }
-        .formStyle(.grouped)
     }
 }

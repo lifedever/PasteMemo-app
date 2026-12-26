@@ -61,17 +61,17 @@
 "settings.language.restart_now" = "지금 재시작";
 "settings.language.restart_later" = "나중에";
 "settings.launchAtLogin" = "로그인 시 실행";
-"settings.clipboardMonitoring" = "클립보드 모니터링 사용";
+"settings.clipboardMonitoring" = "클립보드 모니터링";
 "settings.hideDockIcon" = "Dock 아이콘 숨기기";
 "settings.hideDockIcon.hint" = "활성화하면 메뉴 막대 아이콘에서만 앱에 접근할 수 있습니다.";
 "settings.hideDockIcon.confirm.title" = "Dock 아이콘을 숨기시겠습니까?";
 "settings.hideDockIcon.confirm.message" = "모든 창이 닫힙니다. 메뉴 막대 아이콘에서 다시 열 수 있습니다.";
 "settings.hideDockIcon.confirm.ok" = "숨기고 창 닫기";
-"settings.menuBarIconStyle" = "메뉴 막대 아이콘";
+"settings.menuBarIconStyle" = "아이콘 스타일";
 "settings.menuBarIconStyle.outline" = "윤곽선";
 "settings.menuBarIconStyle.filled" = "채움";
-"settings.menuBar.leftClickAction" = "상태 표시줄 좌클릭 동작";
-"settings.menuBar.leftClickAction.help" = "상태 표시줄 아이콘을 좌클릭할 때 수행할 동작; 우클릭은 항상 메뉴를 표시합니다";
+"settings.menuBar.leftClickAction" = "클릭 시";
+"settings.menuBar.leftClickAction.help" = "오른쪽 클릭은 항상 메뉴를 엽니다.";
 "menuBar.leftClick.menu" = "메뉴 표시";
 "menuBar.leftClick.openManager" = "매니저 열기";
 "menuBar.leftClick.quickPanel" = "빠른 붙여넣기 열기";
@@ -1223,3 +1223,24 @@
 "merge.undo.toast" = "%d개를 병합함";
 "rule.undo.toast" = "“%@” 실행함";
 "edit.undo.toast" = "저장됨";
+
+/* Settings window */
+"settings.search" = "설정 검색";
+"settings.aboutApp" = "PasteMemo 정보";
+"settings.startup" = "시작 및 표시";
+"settings.recording" = "기록 중";
+"settings.paused" = "일시 정지됨";
+"settings.terminalApps.path" = "전체 경로 붙여넣기";
+"settings.terminalApps.count" = "앱 %d개";
+"settings.accent" = "강조 색상";
+"settings.accent.orange" = "귤색";
+"settings.accent.blue" = "파란색";
+"settings.accent.purple" = "붓꽃색";
+"settings.accent.pink" = "베리색";
+"settings.accent.teal" = "청록색";
+"settings.accent.graphite" = "흑연색";
+"settings.menuBar" = "메뉴 막대";
+"settings.sample.photo" = "산 너머 노을";
+"settings.sample.text" = "내일 오후에 봐요";
+"settings.sample.search" = "클립보드 기록 검색…";
+"settings.tabs" = "탭 막대";
