@@ -40,19 +40,23 @@ enum LosslessPNG {
     /// Rows compared per pass: a few MB of bitmap instead of two full-size 16-bit copies.
     private static let BAND_ROWS = 256
 
-    /// Both images drawn into identical 16-bit RGBA bitmaps in `a`'s own colour space, so
-    /// drawing `a` converts nothing: equal bytes mean equal pixels, and a PNG that lost or
-    /// changed the profile gets converted on the way in and no longer matches.
+    /// Check the decoded colour spaces separately: even a changed profile can render
+    /// identical pixels (e.g. black). Compare each band at the original's precision.
     nonisolated static func samePixels(_ a: CGImage, _ b: CGImage) -> Bool {
-        guard a.width == b.width, a.height == b.height else { return false }
+        guard a.width == b.width, a.height == b.height, a.colorSpace == b.colorSpace else { return false }
         let space = a.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
             ?? CGColorSpace(name: CGColorSpace.sRGB)
         guard let space else { return false }
+        // PNG stores straight alpha. Premultiplying it at 16 bits can invent differences
+        // below an 8-bit TIFF's precision (#105). Keep the wider comparison when drawing
+        // the original itself needs to premultiply or convert colour spaces.
+        let straightAlpha = a.alphaInfo == .first || a.alphaInfo == .last
+        let bits = a.bitsPerComponent == 8 && !straightAlpha && a.colorSpace == space ? 8 : 16
         var top = 0
         while top < a.height {
             let rows = min(BAND_ROWS, a.height - top)
-            guard let first = render(a, in: space, top: top, rows: rows),
-                  let second = render(b, in: space, top: top, rows: rows),
+            guard let first = render(a, in: space, bits: bits, top: top, rows: rows),
+                  let second = render(b, in: space, bits: bits, top: top, rows: rows),
                   first == second
             else { return false }
             top += rows
@@ -61,12 +65,15 @@ enum LosslessPNG {
     }
 
     /// Image rows `top ..< top + rows` (counted from the top) as a bitmap of that height.
-    private nonisolated static func render(_ image: CGImage, in space: CGColorSpace, top: Int, rows: Int) -> Data? {
-        let bytesPerRow = image.width * 8
+    private nonisolated static func render(
+        _ image: CGImage, in space: CGColorSpace, bits: Int, top: Int, rows: Int
+    ) -> Data? {
+        let bytesPerRow = image.width * 4 * (bits / 8)
+        let byteOrder = bits == 16 ? CGBitmapInfo.byteOrder16Little.rawValue : 0
         guard let context = CGContext(
-                data: nil, width: image.width, height: rows, bitsPerComponent: 16,
+                data: nil, width: image.width, height: rows, bitsPerComponent: bits,
                 bytesPerRow: bytesPerRow, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | byteOrder
               ),
               let pixels = context.data
         else { return nil }

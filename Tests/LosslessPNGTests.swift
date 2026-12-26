@@ -42,21 +42,57 @@ struct LosslessPNGTests {
         return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 
-    @Test("8-bit RGBA TIFF becomes a PNG with identical pixels")
-    func rgba8() throws {
-        let original = try image()
-        let png = try #require(LosslessPNG.convert(try tiff([original])))
-        #expect(png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
-        #expect(LosslessPNG.samePixels(try decode(tiff([original])), try decode(png)))
+    private func pixel(_ rgba: [UInt8], alpha: CGImageAlphaInfo = .premultipliedLast) throws -> CGImage {
+        let provider = try #require(CGDataProvider(data: Data(rgba) as CFData))
+        return try #require(CGImage(
+            width: 1, height: 1, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ))
     }
 
-    @Test("Translucent pixels: converted only when every pixel survives")
-    func translucent() throws {
-        // Premultiplied 8-bit alpha may not survive PNG's straight alpha; then it must stay TIFF.
-        let data = try tiff([image(translucent: true)])
-        if let png = LosslessPNG.convert(data) {
-            #expect(LosslessPNG.samePixels(try decode(data), try decode(png)))
-        }
+    @Test("8-bit RGBA TIFF becomes a PNG with identical pixels", arguments: [false, true])
+    func rgba8(translucent: Bool) throws {
+        let data = try tiff([image(translucent: translucent)])
+        let png = try #require(LosslessPNG.convert(data))
+        #expect(png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        #expect(LosslessPNG.samePixels(try decode(data), try decode(png)))
+    }
+
+    @Test("Premultiplied 8-bit TIFF survives PNG's straight alpha at the original precision (#105)")
+    func premultipliedAlpha() throws {
+        let rgba: [UInt8] = [64, 32, 16, 128]
+        let data = try tiff([pixel(rgba)])
+        let original = try decode(data)
+        #expect(original.bitsPerComponent == 8)
+        #expect(original.alphaInfo == .premultipliedLast)
+        let png = try #require(LosslessPNG.convert(data))
+        let decoded = try decode(png)
+        #expect(decoded.colorSpace == original.colorSpace)
+        let context = try #require(CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: original.colorSpace!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(decoded, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        #expect(Data(bytes: try #require(context.data), count: 4) == Data(rgba))
+    }
+
+    @Test("One step of colour or alpha is a real change, even at low opacity")
+    func preciseAlpha() throws {
+        let original = try pixel([64, 32, 16, 128])
+        #expect(!LosslessPNG.samePixels(original, try pixel([63, 32, 16, 128])))
+        #expect(!LosslessPNG.samePixels(original, try pixel([64, 32, 16, 127])))
+        // Both reds would round to zero in an 8-bit premultiplied bitmap.
+        let straight = try pixel([1, 0, 0, 1], alpha: .last)
+        #expect(!LosslessPNG.samePixels(straight, try pixel([2, 0, 0, 1], alpha: .last)))
+    }
+
+    @Test("A different profile is detected even when every pixel is black")
+    func differentProfile() throws {
+        let black = try pixel([0, 0, 0, 255])
+        let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let retagged = try #require(black.copy(colorSpace: p3))
+        #expect(!LosslessPNG.samePixels(black, retagged))
     }
 
     @Test("Display P3 keeps its profile")
@@ -71,6 +107,22 @@ struct LosslessPNGTests {
     @Test("16-bit TIFF round-trips")
     func rgba16() throws {
         #expect(LosslessPNG.convert(try tiff([image(bitsPerComponent: 16)])) != nil)
+    }
+
+    @Test("A one-unit difference in a 16-bit channel survives comparison")
+    func lowBit16() throws {
+        func make(_ red: UInt16) throws -> CGImage {
+            let context = try #require(CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 16, bytesPerRow: 8,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+            ))
+            let samples: [UInt16] = [red, 0, 0, .max]
+            let bytes = try #require(context.data)
+            samples.withUnsafeBytes { bytes.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+            return try #require(context.makeImage())
+        }
+        #expect(!LosslessPNG.samePixels(try make(0x4040), try make(0x4041)))
     }
 
     @Test("Multi-page TIFF stays TIFF — PNG holds one image")
