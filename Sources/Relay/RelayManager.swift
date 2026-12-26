@@ -141,7 +141,7 @@ final class RelayManager {
             }
         } else {
             let upper = min(currentIndex, items.count - 1)
-            for i in (index + 1)...upper {
+            for i in (index + 1)..<(upper + 1) {
                 items[i].state = .pending
             }
         }
@@ -429,7 +429,7 @@ final class RelayManager {
         windowController = nil
     }
 
-    private func pasteNext() {
+    func pasteNext() {
         // Chain each paste request behind the previously-scheduled one. Swift
         // Tasks yield at `await` points, so without this chain multiple rapid
         // hotkey presses run concurrently and their pasteboard writes race —
@@ -534,7 +534,7 @@ final class RelayManager {
         }
     }
 
-    private func restartQueue() {
+    func restartQueue() {
         guard !items.isEmpty else { return }
         for i in items.indices { items[i].state = .pending }
         currentIndex = 0

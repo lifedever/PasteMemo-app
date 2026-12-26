@@ -1254,3 +1254,18 @@ Utilisez %@ pour coller un par un.";
 "appearanceIntro.later" = "Plus tard";
 "appearanceIntro.hint" = "La couleur d’accentuation reste modifiable dans Réglages, sous Apparence.";
 "settings.search.sync" = "Synchronisation";
+
+/* Studio */
+"studio.select" = "Sélection multiple";
+"studio.next" = "À suivre";
+"studio.pasteNext" = "Coller la suite";
+"studio.autoExit" = "Fin auto";
+"studio.again" = "Rejouer";
+"studio.add" = "Ajouter";
+"studio.source" = "Filtrer par source";
+"studio.expand" = "Développer la file";
+"studio.collapse" = "Réduire la file";
+"studio.sidebar" = "Afficher ou masquer la barre latérale";
+"studio.done" = "File terminée";
+"studio.toShelf" = "Passer à la barre";
+"studio.toWindow" = "Passer à la fenêtre";

@@ -697,10 +697,10 @@ struct QuickPanelPane: View {
                 }
                 .buttonStyle(.plain)
                 if showTabs {
-                    // 置顶固定第一位，不参与拖移排序。
-                    pinnedTabRow
+                    if tabOrder.first != .all { pinnedTabRow }
                     ForEach(tabOrder) { item in
                         tabItemRow(item)
+                        if tabOrder.first == .all && item == .all { pinnedTabRow }
                     }
                 }
             } header: {

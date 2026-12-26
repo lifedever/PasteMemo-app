@@ -119,17 +119,21 @@ struct StudioEntrance: ViewModifier {
     enum Kind { case window, quickPanel, popup }
     var kind: Kind = .window
     var enabled = true
+    var isShelf = false
+    var switched = false
+    var dock: ShelfPlacement.Dock = .bottom
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var pulse = false
 
     func body(content: Content) -> some View {
         let popup = kind == .popup
+        let shelf = isShelf
         let animate = !reduce && enabled
         let animatedContent = content
             .keyframeAnimator(initialValue: CGFloat(0), trigger: pulse) { view, value in
                 let amount = animate ? value : 0
-                view.scaleEffect(1 - (popup ? 0.035 : 0.013) * amount)
-                    .offset(y: 6 * amount)
+                view.scaleEffect(1 - (shelf ? 0 : (popup ? 0.035 : 0.013)) * amount)
+                    .offset(y: (shelf ? (dock == .top ? -15 : 15) : 6) * amount)
                     .opacity(1 - Double(amount))
             } keyframes: { _ in
                 MoveKeyframe(CGFloat(1))
@@ -138,9 +142,14 @@ struct StudioEntrance: ViewModifier {
                                                     endControlPoint: .init(x: popup ? 0.2 : 0.18, y: 1)))
             }
         if kind == .quickPanel {
-            animatedContent.onReceive(NotificationCenter.default.publisher(for: .quickPanelDidShow)) { _ in
-                if animate { pulse.toggle() }
-            }
+            animatedContent
+                .onReceive(NotificationCenter.default.publisher(for: .quickPanelDidShow)) { _ in
+                    // The shelf window already slides in from the screen edge.
+                    if animate && !shelf { pulse.toggle() }
+                }
+                .onChange(of: switched) {
+                    if animate { pulse.toggle() }
+                }
         } else {
             animatedContent.onAppear { if animate { pulse.toggle() } }
         }
@@ -171,5 +180,72 @@ struct HistorySelection: View {
         StudioSelection(accent: accent, radius: 12)
             .opacity(selected ? 1 : 0)
             .animation(reduce ? nil : .easeOut(duration: 0.13), value: selected)
+    }
+}
+
+/// Fixed hit area inside a shared glass surface. The symbol and its hit target
+/// move together on press, without resizing the surrounding toolbar.
+struct StudioIcon: View {
+    let symbol: String
+    let title: String
+    var active = false
+    var size: CGFloat = 32
+    let action: () -> Void
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size >= 30 ? 14 : 12.5, weight: .medium))
+                .foregroundStyle(active ? accent.ink(dark: scheme == .dark) : Color.primary.opacity(0.86))
+                .frame(width: size, height: size)
+                .background(active ? accent.color.opacity(0.16) : Color.primary.opacity(hover ? 0.07 : 0), in: Circle())
+                .animation(reduce ? nil : .easeOut(duration: 0.13), value: hover)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(StudioPress())
+        .accessibilityLabel(title)
+        .help(title)
+        .onHover { hover = $0 }
+    }
+}
+
+struct StudioKey: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 22, minHeight: 18)
+            .background(.background.opacity(0.64), in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.primary.opacity(0.09), lineWidth: 0.6))
+            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
+    }
+}
+
+extension ClipContentType {
+    var studioIcon: String {
+        switch self {
+        case .text: "textformat"
+        case .color: "paintpalette"
+        default: icon
+        }
+    }
+}
+
+/// The system localizes textformat to a two-character word in Chinese.
+struct StudioGlyph: View {
+    let symbol: String
+    let size: CGFloat
+    var body: some View {
+        if symbol == "textformat" {
+            Text(verbatim: "T").font(.system(size: size * 1.15, weight: .medium, design: .serif))
+        } else {
+            Image(systemName: symbol).font(.system(size: size))
+        }
     }
 }

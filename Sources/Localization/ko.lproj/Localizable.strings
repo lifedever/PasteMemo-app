@@ -1252,3 +1252,18 @@
 "appearanceIntro.later" = "나중에";
 "appearanceIntro.hint" = "강조 색상은 설정의 모양에서 언제든지 변경할 수 있습니다.";
 "settings.search.sync" = "동기화";
+
+/* Studio */
+"studio.select" = "여러 항목 선택";
+"studio.next" = "다음 항목";
+"studio.pasteNext" = "다음 붙여넣기";
+"studio.autoExit" = "자동 종료";
+"studio.again" = "다시 시작";
+"studio.add" = "항목 추가";
+"studio.source" = "출처로 필터링";
+"studio.expand" = "대기열 펼치기";
+"studio.collapse" = "대기열 접기";
+"studio.sidebar" = "사이드바 보기 또는 가리기";
+"studio.done" = "대기열 완료";
+"studio.toShelf" = "선반으로 전환";
+"studio.toWindow" = "윈도우로 전환";

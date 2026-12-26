@@ -428,7 +428,7 @@ struct SettingsAboutLabel: View {
 }
 
 
-private struct SettingsBackdrop: NSViewRepresentable {
+struct SettingsBackdrop: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .sidebar

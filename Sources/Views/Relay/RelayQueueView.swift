@@ -8,6 +8,8 @@ struct RelayQueueView: View {
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Bindable var manager: RelayManager
+    @AppStorage("relayLoopEnabled") private var loop = false
+    @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
     /// Sticky "closed" flag. When true, the drawer is always closed regardless of
     /// queue size; user must click "展开" to clear it. When false, the drawer
     /// auto-follows queue size (>=1 item = open, empty = closed).
@@ -38,6 +40,7 @@ struct RelayQueueView: View {
         VStack(spacing: 0) {
             RelayHeroCard(manager: manager, drawerOpen: drawerOpen, onToggleDrawer: toggleDrawer)
             drawerContent
+            footer
         }
         .background {
             let surface = RoundedRectangle(cornerRadius: 21)
@@ -64,15 +67,51 @@ struct RelayQueueView: View {
         .modifier(StudioEntrance())
     }
 
+    private var footer: some View {
+        HStack(spacing: 5) {
+            pill("repeat", "relay.loop", selected: loop) { loop.toggle() }
+            pill("arrow.up.right", "studio.autoExit", selected: manager.autoExitOnEmpty) {
+                manager.autoExitOnEmpty.toggle()
+            }
+            Spacer(minLength: 0)
+            pill(manager.isPastingAll ? "stop.fill" : "tray",
+                 manager.isPastingAll ? "relay.pasteAll.stop" : "relay.pasteAll",
+                 selected: true) { manager.pasteAll() }
+                .disabled((manager.isQueueExhausted || manager.isPaused) && !manager.isPastingAll)
+                .help(L10n.tr("relay.pasteAll.help"))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .padding(.horizontal, 11)
+        .frame(height: 50)
+    }
+
+    private func pill(_ icon: String, _ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                Text(L10n.tr(title))
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(selected ? accent.ink(dark: scheme == .dark) : Color.primary.opacity(0.82))
+            .padding(.horizontal, 9).frame(height: 28)
+            .background(selected ? accent.color.opacity(0.11) : Color.primary.opacity(0.045), in: Capsule())
+            .animation(reduce ? nil : .easeOut(duration: 0.13), value: selected)
+        }
+        .buttonStyle(StudioPress())
+    }
+
     /// Drawer stays in the view tree always; its height collapses to 0 when closed.
     /// This keeps Hero's layout slot stable — no move transition, no VStack reflow.
     @ViewBuilder private var drawerContent: some View {
         VStack(spacing: 0) {
-            Divider().opacity(0.4)
             RelayQueueList(manager: manager, previewRule: previewRule)
         }
         .frame(maxHeight: drawerOpen ? nil : 0, alignment: .top)
         .opacity(drawerOpen ? 1 : 0)
+        .allowsHitTesting(drawerOpen)
+        .accessibilityHidden(!drawerOpen)
+
         .clipped()
     }
 }

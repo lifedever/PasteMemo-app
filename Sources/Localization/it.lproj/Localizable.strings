@@ -1214,3 +1214,18 @@ Usa %@ per incollare uno per uno.";
 "appearanceIntro.later" = "Più tardi";
 "appearanceIntro.hint" = "Puoi cambiare il colore di risalto in Impostazioni, nella sezione Aspetto.";
 "settings.search.sync" = "Sincronizzazione";
+
+/* Studio */
+"studio.select" = "Selezione multipla";
+"studio.next" = "A seguire";
+"studio.pasteNext" = "Incolla dopo";
+"studio.autoExit" = "Esci alla fine";
+"studio.again" = "Ripeti";
+"studio.add" = "Aggiungi";
+"studio.source" = "Filtra per origine";
+"studio.expand" = "Espandi coda";
+"studio.collapse" = "Comprimi coda";
+"studio.sidebar" = "Mostra o nascondi la barra laterale";
+"studio.done" = "Coda completata";
+"studio.toShelf" = "Passa alla barra";
+"studio.toWindow" = "Passa alla finestra";

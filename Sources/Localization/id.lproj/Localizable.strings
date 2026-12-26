@@ -1224,3 +1224,18 @@ Gunakan %@ untuk menempel satu per satu.";
 "appearanceIntro.later" = "Nanti saja";
 "appearanceIntro.hint" = "Warna aksen dapat diubah kapan saja di Pengaturan pada bagian Tampilan.";
 "settings.search.sync" = "Sinkronisasi";
+
+/* Studio */
+"studio.select" = "Pilih beberapa";
+"studio.next" = "Berikutnya";
+"studio.pasteNext" = "Tempel berikut";
+"studio.autoExit" = "Keluar otomatis";
+"studio.again" = "Ulangi";
+"studio.add" = "Tambah";
+"studio.source" = "Filter menurut sumber";
+"studio.expand" = "Buka antrean";
+"studio.collapse" = "Ciutkan antrean";
+"studio.sidebar" = "Tampilkan atau sembunyikan bar samping";
+"studio.done" = "Antrean selesai";
+"studio.toShelf" = "Beralih ke bilah";
+"studio.toWindow" = "Beralih ke jendela";

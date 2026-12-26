@@ -1236,3 +1236,18 @@ Verwenden Sie %@ zum Einfügen.";
 "appearanceIntro.later" = "Später";
 "appearanceIntro.hint" = "Die Akzentfarbe lässt sich jederzeit in den Einstellungen unter „Erscheinungsbild“ ändern.";
 "settings.search.sync" = "Synchronisierung";
+
+/* Studio */
+"studio.select" = "Mehrfachauswahl";
+"studio.next" = "Als Nächstes";
+"studio.pasteNext" = "Weiter einfügen";
+"studio.autoExit" = "Autom. Ende";
+"studio.again" = "Wiederholen";
+"studio.add" = "Hinzufügen";
+"studio.source" = "Nach Quelle filtern";
+"studio.expand" = "Liste einblenden";
+"studio.collapse" = "Liste ausblenden";
+"studio.sidebar" = "Seitenleiste ein- oder ausblenden";
+"studio.done" = "Liste beendet";
+"studio.toShelf" = "Zur Leiste wechseln";
+"studio.toWindow" = "Zum Fenster wechseln";

@@ -25,10 +25,15 @@ struct HoverHighlight: ViewModifier {
 /// 深浅色和外观切换还全得自己维护。
 struct GlassSurface<S: Shape>: ViewModifier {
     let shape: S
+    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
+            content
+                .glassEffect(.regular, in: shape)
+                .background((scheme == .dark ? Color.pm(0x393a40) : .white).opacity(0.34), in: shape)
+                .overlay(shape.stroke(.primary.opacity(0.07), lineWidth: 0.7).allowsHitTesting(false))
+                .shadow(color: .black.opacity(0.075), radius: 2.5, y: 1.5)
         } else {
             content
                 .background(.regularMaterial, in: shape)

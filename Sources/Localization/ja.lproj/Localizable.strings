@@ -1250,3 +1250,18 @@
 "appearanceIntro.later" = "あとで";
 "appearanceIntro.hint" = "アクセントカラーは「設定」の「外観」でいつでも変更できます。";
 "settings.search.sync" = "同期";
+
+/* Studio */
+"studio.select" = "複数選択";
+"studio.next" = "次の項目";
+"studio.pasteNext" = "次をペースト";
+"studio.autoExit" = "自動終了";
+"studio.again" = "もう一度";
+"studio.add" = "項目を追加";
+"studio.source" = "コピー元で絞り込む";
+"studio.expand" = "キューを展開";
+"studio.collapse" = "キューを折りたたむ";
+"studio.sidebar" = "サイドバーを表示／非表示";
+"studio.done" = "キューの最後です";
+"studio.toShelf" = "シェルフに切り替える";
+"studio.toWindow" = "ウインドウに切り替える";

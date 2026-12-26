@@ -260,6 +260,7 @@ struct ZoomablePreviewImageView: View {
     @State private var isLoading = false
     @State private var layoutResetToken = UUID()
     @State private var layoutMode: ZoomLayoutMode = .fitWidth
+    @Environment(\.studioExpandButton) private var hasExpandButton
     @State private var isHovered = false
 
     var body: some View {
@@ -298,6 +299,7 @@ struct ZoomablePreviewImageView: View {
             if image != nil {
                 zoomToolbar
                     .padding(8)
+                    .padding(.trailing, hasExpandButton ? 40 : 0)
                     .opacity(isHovered ? 1 : 0)
                     .allowsHitTesting(isHovered)
                     .animation(.easeInOut(duration: 0.18), value: isHovered)

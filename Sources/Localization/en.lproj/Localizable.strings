@@ -1198,3 +1198,18 @@
 "appearanceIntro.later" = "Not Now";
 "appearanceIntro.hint" = "You can change the accent color in Settings under Appearance.";
 "settings.search.sync" = "Sync";
+
+/* Studio */
+"studio.select" = "Select multiple";
+"studio.next" = "Up next";
+"studio.pasteNext" = "Paste next";
+"studio.autoExit" = "Auto-exit";
+"studio.again" = "Replay";
+"studio.add" = "Add items";
+"studio.source" = "Filter by source";
+"studio.expand" = "Expand queue";
+"studio.collapse" = "Collapse queue";
+"studio.sidebar" = "Show or hide sidebar";
+"studio.done" = "Queue complete";
+"studio.toShelf" = "Switch to shelf";
+"studio.toWindow" = "Switch to window";

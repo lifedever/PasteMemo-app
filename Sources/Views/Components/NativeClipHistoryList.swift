@@ -121,6 +121,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
     var onFocusedRowFrame: ((_ rowOnScreen: CGRect, _ listOnScreen: CGRect) -> Void)? = nil
     /// 快捷面板那种薄玻璃浮层去掉滚动条槽轨，只留滑块。主窗口保持系统默认。
     var hidesScrollerTrack: Bool = false
+    var showsShortcutNumbers = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -141,8 +142,9 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
         tableView.headerView = nil
         tableView.backgroundColor = .clear
         tableView.gridStyleMask = []
-        // 行间留一点点空隙，减少大量相邻行挤在一起的压迫感。
-        tableView.intercellSpacing = NSSize(width: 0, height: 2)
+        // Row content already owns the horizontal inset and vertical gap.
+        tableView.style = .plain
+        tableView.intercellSpacing = .zero
         tableView.selectionHighlightStyle = .none
         tableView.focusRingType = .none
         tableView.allowsMultipleSelection = allowMultipleSelection
@@ -162,6 +164,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        let shortcutsChanged = context.coordinator.parent.showsShortcutNumbers != showsShortcutNumbers
         context.coordinator.parent = self
         if hidesScrollerTrack {
             TracklessScroller.install(on: scrollView)
@@ -181,6 +184,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
         case .incremental, .none:
             // 增量插入/删除不重建既有 cell，选中态变化仍要按差集手动刷新。
             context.coordinator.updateVisibleRowsIfNeeded()
+            if shortcutsChanged { context.coordinator.refreshVisibleRows() }
         }
         // 每轮都上报焦点行位置。只挂在「滚动」和「焦点变化」上不够：面板刚打开时
         // 焦点在初始化阶段就已定好，focusChanged 为 false，那条回调一次都不会跑，
@@ -456,7 +460,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
             // 先把可见行换成紧凑/舒适的新布局，再让行高在动画里平滑过渡。
             refreshVisibleRows()
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.18
+                ctx.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.18
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 tableView.noteHeightOfRows(withIndexesChanged: allRows)
             }
@@ -464,7 +468,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
 
         /// `limitedTo` 为 nil 时重建所有可见行（行高切换等全局变化）；
         /// 传集合时只重建命中的 item 行，header 行不受选中态影响、永远跳过。
-        private func refreshVisibleRows(limitedTo itemIDs: Set<PersistentIdentifier>? = nil) {
+        fileprivate func refreshVisibleRows(limitedTo itemIDs: Set<PersistentIdentifier>? = nil) {
             guard let tableView else { return }
             let visibleRange = tableView.rows(in: tableView.visibleRect)
             guard visibleRange.length > 0 else { return }
@@ -547,6 +551,10 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
         private func scrollToRow(_ row: Int) {
             guard let tableView else { return }
             tableView.scrollRowToVisible(row)
+            if row == 1, case .header = parent.rows[0], let scrollView {
+                scrollView.contentView.scroll(to: .zero)
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
 
             // 主界面保留原来接近 ScrollViewReader(anchor: .center) 的定位语义；
             // quick panel 则保持 nearest，只要可见即可，避免滚动感过重。

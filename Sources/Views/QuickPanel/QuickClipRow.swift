@@ -22,10 +22,11 @@ struct QuickClipRow: View {
                 shortcutBadge(index)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 9)
+        .frame(height: compact ? 38 : 49)
         .background(HistorySelection(selected: isSelected))
-        .padding(.vertical, 1)
+        .padding(.horizontal, 9)
+        .padding(.vertical, compact ? 1 : 0.5)
         .environment(\.studioAccent, accent)
     }
 

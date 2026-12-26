@@ -1254,3 +1254,18 @@ Usa %@ para pegar uno por uno.";
 "appearanceIntro.later" = "Ahora no";
 "appearanceIntro.hint" = "Puedes cambiar el color de acento en Ajustes, en la sección Apariencia.";
 "settings.search.sync" = "Sincronización";
+
+/* Studio */
+"studio.select" = "Selección múltiple";
+"studio.next" = "Siguiente";
+"studio.pasteNext" = "Pegar siguiente";
+"studio.autoExit" = "Salir al final";
+"studio.again" = "Repetir";
+"studio.add" = "Añadir";
+"studio.source" = "Filtrar por origen";
+"studio.expand" = "Expandir cola";
+"studio.collapse" = "Contraer cola";
+"studio.sidebar" = "Mostrar u ocultar barra lateral";
+"studio.done" = "Cola completada";
+"studio.toShelf" = "Cambiar a barra";
+"studio.toWindow" = "Cambiar a ventana";

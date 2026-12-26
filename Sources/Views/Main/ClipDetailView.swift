@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import AppKit
 import AVFoundation
 
@@ -13,6 +14,7 @@ struct ClipDetailView: View {
     @State private var editingContent = ""
     @State private var decodedLinkImageData: Data?
     @State private var ocrCardWidth: CGFloat = 0
+    @State private var showsRecognition = false
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
 
     private var isEditableType: Bool { item.isEditableText }
@@ -21,11 +23,6 @@ struct ClipDetailView: View {
     var body: some View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
-            actionBar
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-            Divider().opacity(0.36)
-
             if item.isSensitive, !isEditing {
                 SensitiveMask {
                     contentArea
@@ -37,17 +34,22 @@ struct ClipDetailView: View {
                     .background(Color.primary.opacity(0.016))
             }
 
-            Divider().opacity(0.3)
+            Divider().opacity(0.55).padding(.horizontal, 22)
 
-            if item.contentType == .image, ocrEnabled {
+            if item.contentType == .image, ocrEnabled, !useRecognitionButton {
                 ocrCard
                 Divider().opacity(0.3)
             }
 
             propertiesCard
+            if item.contentType == .image { Spacer(minLength: 0) }
+            actionBar
+                .padding(.horizontal, 22)
+                .frame(height: 68)
         }
         .background(Color.pm(scheme == .dark ? 0x232325 : 0xfcfcfd))
         .onChange(of: item.persistentModelID) {
+            showsRecognition = false
             if isEditing { cancelEdit() }
         }
         } // isDeleted guard
@@ -70,10 +72,34 @@ struct ClipDetailView: View {
             .padding(.horizontal, 8)
             .padding(.top, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if item.contentType == .image, item.imageData != nil {
-            VStack { contentPreview }
-                .padding(16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if item.contentType == .image, item.imageData != nil || item.isSingleFileBackedImage {
+            VStack(alignment: .leading, spacing: 16) {
+                contentPreview
+                    .aspectRatio(520 / 285, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .modifier(StudioExpandImage(item: item))
+                if !item.isSensitive && !item.isMultiFileImage {
+                    HStack {
+                        StudioImageCaption(item: item)
+                        if useRecognitionButton {
+                            Button { showsRecognition.toggle() } label: {
+                                Image(systemName: "text.viewfinder")
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 30, height: 30)
+                            }
+                            .buttonStyle(StudioPress())
+                            .accessibilityLabel(L10n.tr("detail.ocr"))
+                            .help(ocrStatusText)
+                            .popover(isPresented: $showsRecognition) {
+                                ocrCard.frame(width: 354)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         } else if item.contentType == .video, !item.content.contains("\n") {
             VStack { contentPreview }
                 .padding(16)
@@ -118,30 +144,34 @@ struct ClipDetailView: View {
     // MARK: - Action Bar
 
     private var actionBar: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label(detailTitle, systemImage: item.contentType.icon)
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(2)
-
-            ViewThatFits(in: .horizontal) {
-                detailActions.fixedSize(horizontal: true, vertical: false)
-                detailActions.labelStyle(.iconOnly)
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-
-    private var detailActions: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             if isEditing {
+                Spacer()
                 editButtons
             } else {
-                copyButton
-                if isEditableType { editButtons }
-                sensitiveButton
-                pinButton
-                if !item.content.isEmpty { relayButton }
-                deleteButton
+                StudioIcon(symbol: "trash", title: L10n.tr("cmd.delete")) {
+                    NotificationCenter.default.post(name: Notification.Name("deleteSelectedFromDetail"), object: nil)
+                }
+                if isEditableType { editButtons.labelStyle(.iconOnly) }
+                // The ellipsis and context menu both offer Mark Sensitive.
+                if item.isSensitive {
+                    StudioIcon(symbol: "lock.shield.fill", title: L10n.tr("sensitive.unmarkSensitive"),
+                               active: true) {
+                        item.isSensitive = false
+                        ClipItemStore.saveAndNotify(modelContext)
+                    }
+                }
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        if !item.content.isEmpty { relayButton }
+                        copyButton
+                    }.fixedSize()
+                    HStack(spacing: 8) {
+                        if !item.content.isEmpty { relayButton }
+                        copyButton
+                    }.labelStyle(.iconOnly)
+                }
             }
         }
     }
@@ -155,41 +185,12 @@ struct ClipDetailView: View {
             )
         } label: {
             Label(L10n.tr("action.copy"), systemImage: "doc.on.doc")
-                .font(.system(size: 12))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 13).frame(height: 33)
+                .background(accent.color.gradient, in: Capsule())
         }
-        .modifier(StudioAction(prominent: true))
-        .controlSize(.small)
-    }
-
-    private var sensitiveButton: some View {
-        Button {
-            item.isSensitive.toggle()
-            ClipItemStore.saveAndNotify(modelContext)
-        } label: {
-            Label(
-                item.isSensitive ? L10n.tr("sensitive.unmarkSensitive") : L10n.tr("sensitive.markSensitive"),
-                systemImage: item.isSensitive ? "lock.shield" : "lock.shield.fill"
-            )
-            .font(.system(size: 12))
-        }
-        .modifier(StudioAction())
-        .controlSize(.small)
-    }
-
-    private var pinButton: some View {
-        Button {
-            item.isPinned.toggle()
-            ClipItemStore.saveAndNotify(modelContext)
-            NotificationCenter.default.post(name: Notification.Name("clearSelection"), object: nil)
-        } label: {
-            Label(
-                item.isPinned ? L10n.tr("action.unpin") : L10n.tr("action.pin"),
-                systemImage: item.isPinned ? "pin.slash" : "pin"
-            )
-            .font(.system(size: 12))
-        }
-        .modifier(StudioAction())
-        .controlSize(.small)
+        .buttonStyle(StudioPress())
     }
 
     private var relayButton: some View {
@@ -197,21 +198,12 @@ struct ClipDetailView: View {
             RelayManager.shared.addToQueue(clipItems: [item])
         } label: {
             Label(L10n.tr("relay.addToQueue"), systemImage: "arrow.right.arrow.left")
-                .font(.system(size: 12))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(scheme == .dark ? Color.white : .pm(0x25252b))
+                .padding(.horizontal, 12).frame(height: 33)
+                .modifier(GlassSurface(shape: Capsule()))
         }
-        .modifier(StudioAction())
-        .controlSize(.small)
-    }
-
-    private var deleteButton: some View {
-        Button(role: .destructive) {
-            NotificationCenter.default.post(name: Notification.Name("deleteSelectedFromDetail"), object: nil)
-        } label: {
-            Label(L10n.tr("cmd.delete"), systemImage: "trash")
-                .font(.system(size: 12))
-        }
-        .modifier(StudioAction())
-        .controlSize(.small)
+        .buttonStyle(StudioPress())
     }
 
     @ViewBuilder
@@ -431,7 +423,7 @@ struct ClipDetailView: View {
             item: item,
             supplementalData: decodedLinkImageData,
             maxPixelSize: 1400,
-            cornerRadius: 8
+            cornerRadius: 13
         )
     }
 
@@ -652,12 +644,20 @@ struct ClipDetailView: View {
     // MARK: - Properties Card
 
     private var propertiesCard: some View {
-        ClipPropertiesView(item: item, fontSize: 12) { path in
+        ClipPropertiesView(item: item, fontSize: 12.5, studioImage: item.imageData != nil || item.isSingleFileBackedImage) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 22)
         .padding(.vertical, 8)
         .background(Color.clear)
+    }
+
+    // Keep recognition results inline. With no text yet, expose status and
+    // retry from the caption, leaving the original preview at full width.
+    private var useRecognitionButton: Bool {
+        ocrEnabled && !item.isSensitive && !item.isMultiFileImage &&
+        (item.imageData != nil || item.isSingleFileBackedImage) &&
+        (showsRecognition || item.ocrText?.isEmpty != false)
     }
 
     private var ocrCard: some View {
@@ -665,10 +665,10 @@ struct ClipDetailView: View {
             HStack(spacing: 6) {
                 Text("OCR")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(accent.ink(dark: scheme == .dark))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.orange.opacity(0.12), in: Capsule())
+                    .background(accent.color.opacity(0.12), in: Capsule())
                 Text(ocrStatusText)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)

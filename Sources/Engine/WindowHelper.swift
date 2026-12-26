@@ -9,18 +9,24 @@ import SwiftUI
 @MainActor
 func showMainManagerWindow() {
     defer { AppearanceIntro.shared.windowOpened() }
-    WindowManager.shared.show(
+    let size = MainWindowView.defaultSize
+    let controller = SettingsRoot.controller(size: size, rootView: MainWindowView()
+        .environmentObject(ClipboardManager.shared)
+        .modelContainer(PasteMemoApp.sharedModelContainer))
+    WindowManager.shared.showController(
         id: "main",
         title: L10n.tr("app.name"),
-        size: NSSize(width: 900, height: 560),
-        floating: UserDefaults.standard.bool(forKey: "alwaysOnTop"),
-        styleMask: [.titled, .closable, .miniaturizable, .resizable],
-        frameAutosaveName: "MainManagerWindow",
-        bridgeToolbar: true
-    ) {
-        MainWindowView()
-            .environmentObject(ClipboardManager.shared)
-            .modelContainer(PasteMemoApp.sharedModelContainer)
+        size: size,
+        styleMask: SettingsRoot.windowStyle,
+        rememberLiveResizeAs: "MainManagerWindow",
+        controller: controller
+    ) { window in
+        window.toolbarStyle = .unified
+        window.toolbar = NSToolbar(identifier: "MainTrafficLights")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.level = UserDefaults.standard.bool(forKey: "alwaysOnTop") ? .floating : .normal
     }
 }
 

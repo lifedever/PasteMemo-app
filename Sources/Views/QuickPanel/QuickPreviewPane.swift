@@ -333,7 +333,7 @@ struct QuickPreviewPane: View {
             item: item,
             maxPixelSize: 900,
             thumbnailSize: 180,
-            cornerRadius: 6,
+            cornerRadius: 13,
             onDoubleClick: {
                 QuickLookHelper.shared.openInPreviewApp(item: item)
             }
@@ -342,15 +342,22 @@ struct QuickPreviewPane: View {
     }
 
     private var imagePreviewWithOCR: some View {
-        return VStack(spacing: 10) {
+        VStack(spacing: 10) {
             imagePreview
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .aspectRatio(520 / 285, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 13))
+                .modifier(StudioExpandImage(item: item))
+            if !item.isSensitive && !item.isMultiFileImage {
+                StudioImageCaption(item: item, compact: true)
+            }
 
             if ocrEnabled, let ocrText = item.ocrText, !ocrText.isEmpty {
                 ocrSnippetCard(text: ocrText)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -537,7 +544,7 @@ struct QuickPreviewPane: View {
             supplementalData: dataURIImageData,
             maxPixelSize: 900,
             thumbnailSize: 180,
-            cornerRadius: 6,
+            cornerRadius: 13,
             onDoubleClick: {
                 QuickLookHelper.shared.openInPreviewApp(item: item)
             }
@@ -879,11 +886,11 @@ struct QuickPreviewPane: View {
     // MARK: - Properties
 
     private var propertiesSection: some View {
-        ClipPropertiesView(item: item, fontSize: 11) { path in
+        ClipPropertiesView(item: item, fontSize: 11.5, studioImage: isContentImage || item.isSingleFileBackedImage) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
             QuickPanelWindowController.shared.dismiss()
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
         .padding(.vertical, 6)
     }
 }

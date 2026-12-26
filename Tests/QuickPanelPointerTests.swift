@@ -68,7 +68,11 @@ struct QuickPanelPointerTests {
         #expect(seen.isEmpty)
         pointer.moved(to: second)
         if layout == .grid { pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: 210, y: 155))) }
-        if layout == .shelf { pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: 175, y: 155))) }
+        if layout == .shelf {
+            let gap = 16 + 14 + ShelfCardMetrics.spacing * 1.5 + ShelfCardMetrics.width(for: items[0])
+            pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: gap, y: 155)))
+            #expect(seen == [items[1].persistentModelID])
+        }
         pointer.moved(to: first)
         pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: -10, y: 0)))
         #expect(seen == [items[1].persistentModelID, items[0].persistentModelID])
@@ -130,7 +134,7 @@ struct QuickPanelPointerTests {
                 itemsByID: Dictionary(uniqueKeysWithValues: items.map { ($0.persistentModelID, $0) }),
                 canLoadMore: false, selectedItemIDs: [], focusedItemID: nil, scrollTargetID: nil,
                 showCommandPalette: false, allowMultipleSelection: true, scrollAlignment: .nearest,
-                itemRowHeight: compact ? 40 : 48, headerRowHeight: 28,
+                itemRowHeight: compact ? 40 : 50, headerRowHeight: 30,
                 onItemTap: { _ in }, onItemRightClick: { _ in }, onCommandPaletteDismiss: {}, onLoadMore: {},
                 rowContent: { item, selected in
                     QuickClipRow(item: item, isSelected: selected, compact: compact)

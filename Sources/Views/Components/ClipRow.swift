@@ -27,7 +27,7 @@ struct ClipRow: View {
         if item.isGone {
             EmptyView()
         } else {
-            HStack(spacing: 10) {
+            HStack(spacing: showGroupLabel ? 10 : 9) {
                 if showThumbnail {
                     ZStack(alignment: .topLeading) {
                         thumbnail
@@ -55,7 +55,7 @@ struct ClipRow: View {
                                         )
                                 }
                             }
-                        if item.isPinned {
+                        if item.isPinned && compact {
                             Image(systemName: "pin.fill")
                                 .font(.system(size: 9))
                                 .foregroundStyle(accent.ink(dark: scheme == .dark))
@@ -91,14 +91,15 @@ struct ClipRow: View {
                         }
 
                         HStack(spacing: 4) {
-                            Text(formatTimeAgo(item.lastUsedAt))
-                                .font(.system(size: 11).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .layoutPriority(1)
-                            if let metricsText {
-                                Text("·")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.quaternary)
+                            if let app = item.sourceApp {
+                                Text(app).lineLimit(1).layoutPriority(1)
+                            }
+
+                            if let excerpt = textExcerpt {
+                        if item.sourceApp != nil { Text("·") }
+                        Text(excerpt).lineLimit(1)
+                    } else if let metricsText, item.sourceApp == nil || item.contentType == .text {
+                                if item.sourceApp != nil { Text("·") }
                                 Text(metricsText)
                                     .font(.system(size: 11))
                                     .foregroundStyle(.tertiary)
@@ -114,7 +115,17 @@ struct ClipRow: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(.tertiary)
                             }
+                            Spacer(minLength: 2)
+                            Text(formatTimeAgo(item.lastUsedAt))
+                                .font(.system(size: 11).monospacedDigit()).fixedSize()
                         }
+                        .font(.system(size: 11.5))
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                    }
+                    if item.isPinned {
+                        Image(systemName: "pin.fill").font(.system(size: 11))
+                            .foregroundStyle(accent.ink(dark: scheme == .dark))
                     }
                 }
             }
@@ -127,6 +138,12 @@ struct ClipRow: View {
     /// 重算触发键兼缓存键。**这里是每帧每行都会求值的位置**，所以只碰
     /// itemID / displayTitle 这类短字段，绝不碰 `content`——理由见
     /// `ClipRowMetrics.Key` 的注释。
+    private var textExcerpt: String? {
+        guard item.contentType == .text, !item.isSensitive, item.smsMessageText == nil else { return nil }
+        let lines = item.content.prefix(256).split(whereSeparator: \.isNewline)
+        return lines.dropFirst().first.map(String.init)
+    }
+
     private var metricsKey: ClipRowMetrics.Key {
         ClipRowMetrics.Key(
             itemID: item.itemID,
@@ -200,7 +217,7 @@ struct ClipRow: View {
     // MARK: - Thumbnail
 
     /// Thumbnail edge length — shrinks in compact so rows can pack tighter.
-    private var thumbSize: CGFloat { compact ? 24 : 36 }
+    private var thumbSize: CGFloat { compact ? 24 : (showGroupLabel ? 36 : 33) }
 
     @State private var videoThumb: NSImage?
 
@@ -216,9 +233,9 @@ struct ClipRow: View {
            let img = ImageCache.shared.thumbnail(for: data, key: item.itemID) {
             Image(nsImage: img)
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .aspectRatio(contentMode: .fill)
                 .frame(width: thumbSize, height: thumbSize)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
                 .overlay(alignment: .bottomTrailing) {
                     // 多图文件条目：右下角与其他多文件条目一致放数量角标；
                     // 格式角标只描述第一张，对多文件条目反而误导，让位。
@@ -295,14 +312,12 @@ struct ClipRow: View {
         } else if item.contentType == .link {
             linkFaviconThumbnail
         } else if item.contentType == .color, let parsed = ColorConverter.parse(item.content) {
-            Circle()
+            RoundedRectangle(cornerRadius: compact ? 5 : 7)
                 .fill(Color(nsColor: parsed.nsColor))
-                .frame(width: compact ? 18 : 28, height: compact ? 18 : 28)
-                .overlay(
-                    Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
-                )
-                .shadow(color: Color(nsColor: parsed.nsColor).opacity(0.3), radius: 3, y: 1)
+                .padding(4)
                 .frame(width: thumbSize, height: thumbSize)
+                .background(.background, in: RoundedRectangle(cornerRadius: 10))
+                .shadow(color: .black.opacity(0.14), radius: 2, y: 1)
         } else if item.contentType.isFileBased, item.contentType != .image, !item.content.contains("\n") {
             let path = item.content.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if isDirectory(path), !path.hasSuffix(".app") {
@@ -338,10 +353,15 @@ struct ClipRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(alignment: .bottomTrailing) { imageFormatBadge }
         } else if item.contentType == .code {
-            LanguageIcon(language: item.resolvedCodeLanguage ?? .unknown, size: thumbSize)
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.system(size: compact ? 12 : 16, weight: .medium))
+                .foregroundStyle(.purple)
+                .frame(width: thumbSize, height: thumbSize)
+                .background(Color.purple.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
+                .help(item.resolvedCodeLanguage?.displayName ?? item.contentType.label)
         } else if item.contentType == .text || item.contentType == .email {
             Text(item.richTextData != nil ? "R" : "T")
-                .font(.system(size: compact ? 13 : 15, weight: .bold, design: .serif))
+                .font(.system(size: compact ? 13 : 18, weight: .medium, design: .serif))
                 .foregroundStyle(.secondary)
                 .frame(width: thumbSize, height: thumbSize)
                 .background(

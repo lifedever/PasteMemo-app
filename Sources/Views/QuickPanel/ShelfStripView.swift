@@ -33,6 +33,7 @@ struct ShelfStripView: View {
     let onFocusedCardFrame: (_ card: CGRect, _ strip: CGRect) -> Void
 
     /// 卡片位置存在引用类型里：每张卡片滚动时都会更新位置，放进 @State 会让整条列表反复重绘
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frames = CardFrameStore()
 
     private var itemIDs: [PersistentIdentifier] {
@@ -56,8 +57,8 @@ struct ShelfStripView: View {
                 }
                 .padding(.horizontal, 16)
                 // 顶上留一点：焦点卡片的描边和投影不被裁掉
-                .padding(.top, 8)
-                .padding(.bottom, 10)
+                .padding(.top, 6)
+                .padding(.bottom, 14)
                 .background(VerticalWheelToHorizontal(pointer: pointer))
                 .background(
                     ShelfDragSource(
@@ -77,7 +78,7 @@ struct ShelfStripView: View {
                 guard let id else { return }
                 // 不给 anchor：已经看得到的卡片不滚，看不到时才最小滚动进来
                 if !focusFromHover {
-                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(id) }
                 }
                 reportFocusedFrame()
             }
@@ -165,7 +166,6 @@ private struct ShelfGroupLabel: View {
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(.tertiary)
         .frame(width: 14, height: ShelfCardMetrics.height)
-        .padding(.top, 4)
     }
 }
 

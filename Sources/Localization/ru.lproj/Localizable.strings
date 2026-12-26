@@ -1224,3 +1224,18 @@
 "appearanceIntro.later" = "Позже";
 "appearanceIntro.hint" = "Цвет акцента можно изменить в разделе «Внешний вид» в настройках.";
 "settings.search.sync" = "Синхронизация";
+
+/* Studio */
+"studio.select" = "Выбрать несколько";
+"studio.next" = "Далее";
+"studio.pasteNext" = "Вставить далее";
+"studio.autoExit" = "Автовыход";
+"studio.again" = "Повторить";
+"studio.add" = "Добавить";
+"studio.source" = "Фильтр по источнику";
+"studio.expand" = "Развернуть очередь";
+"studio.collapse" = "Свернуть очередь";
+"studio.sidebar" = "Показать или скрыть боковую панель";
+"studio.done" = "Очередь завершена";
+"studio.toShelf" = "Переключить на панель";
+"studio.toWindow" = "Переключить на окно";

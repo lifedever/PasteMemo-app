@@ -12,7 +12,7 @@ struct QuickPanelClicks {
     private var lastTap: (id: PersistentIdentifier, time: TimeInterval)?
 
     mutating func action(for id: PersistentIdentifier, singleClick: Bool,
-                         flags: NSEvent.ModifierFlags, time: TimeInterval,
+                         flags: NSEvent.ModifierFlags, picking: Bool = false, time: TimeInterval,
                          clickCount: Int) -> Action {
         let previous = lastTap
         lastTap = nil
@@ -20,6 +20,7 @@ struct QuickPanelClicks {
         if flags.contains(.command) { return .toggle }
         if flags.contains(.shift) { return .extend }
 
+        if picking { return .toggle }
         if singleClick {
             // 置顶时面板不会消失，双击的第二下不能再贴一次。
             if clickCount == 2, previous?.id == id { return .ignore }

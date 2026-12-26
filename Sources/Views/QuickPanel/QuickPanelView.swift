@@ -12,6 +12,17 @@ private enum QuickFilter: Equatable, Hashable {
     case group(String)
 
     /// 序列化成可写入 @AppStorage 的字符串。`.type`/`.group` 用 `前缀:值` 形式。
+    var symbol: String {
+        switch self {
+        case .all: "tray"
+        case .pinned: "pin"
+        case .aiAgent: "sparkles"
+        case .sms: "message"
+        case .type(let type): type.studioIcon
+        case .group: "folder"
+        }
+    }
+
     var storageString: String {
         switch self {
         case .all: return "all"
@@ -56,9 +67,6 @@ private enum PillSelection: Equatable {
     case app(String)
 }
 
-private let PANEL_WIDTH: CGFloat = 750
-private let PANEL_HEIGHT: CGFloat = 510
-private let LIST_WIDTH: CGFloat = 340
 /// ⌘K 命令面板浮层宽度。约占面板宽度的 45%，跟 Raycast 的 actions 面板一个比例；
 /// 280 那种窄条撑不住带图标 + 快捷键徽章的两端对齐布局。
 private let PALETTE_WIDTH: CGFloat = 340
@@ -170,6 +178,8 @@ struct QuickPanelView: View {
     @State private var pickOrder: [PersistentIdentifier] = []
     /// 贴边条的「挑选中」：空格或 ⌘ 点选过以后，←→ 只移动焦点，不动已勾选的条目
     @State private var isPicking = false
+    @State private var toolbarPicking = false
+    @State private var switchedPresentation = false
     /// 贴边条里按住 ⌘ 稍停，卡片底栏显示 ⌘1–9
     @State private var showsShortcutNumbers = false
     @State private var commandHoldTask: Task<Void, Never>?
@@ -310,6 +320,7 @@ struct QuickPanelView: View {
     /// 结束贴边条的挑选状态，清掉记录的勾选顺序
     private func endPicking() {
         isPicking = false
+        toolbarPicking = false
         pickOrder = []
     }
 
@@ -366,7 +377,7 @@ struct QuickPanelView: View {
         guard !isOnSecondaryPage, cachedItemMap[id]?.isGone == false else { return }
         let event = NSApp.currentEvent
         let action = clicks.action(for: id, singleClick: singleClickPaste,
-                                   flags: event?.modifierFlags ?? [],
+                                   flags: event?.modifierFlags ?? [], picking: toolbarPicking,
                                    time: Date.timeIntervalSinceReferenceDate,
                                    clickCount: event?.type == .leftMouseUp ? event?.clickCount ?? 1 : 1)
         guard action != .ignore else { return }
@@ -381,6 +392,7 @@ struct QuickPanelView: View {
             return
         case .toggle:
             toggleItemInSelection(id)
+            if toolbarPicking { lastNavigatedID = id }
         case .extend:
             extendSelectionTo(id)
         case .select:
@@ -404,7 +416,7 @@ struct QuickPanelView: View {
             selectedItemIDs.insert(id)
             selectionAnchor = selectionAnchor ?? id
         }
-        if layoutState.isShelf {
+        if layoutState.isShelf || toolbarPicking {
             isPicking = !selectedItemIDs.isEmpty
             lastNavigatedID = id
             if selectedItemIDs.isEmpty { selectItem(id) }
@@ -440,7 +452,6 @@ struct QuickPanelView: View {
             // 再只滚到「选中行刚好可见」，看着像条目跳了位置。
             VStack(spacing: 0) {
             if layoutState.isShelf {
-                // 贴边条：一行顶栏 + 横向卡片，没有底栏
                 shelfHeader
                 if filteredItems.isEmpty {
                     emptyStateView
@@ -453,8 +464,9 @@ struct QuickPanelView: View {
             if shouldShowTabBar {
                 NonDraggableArea { tabBar }
                     // Keep the AppKit host from sharing the list's flexible height.
-                    .frame(height: 44)
+                    .frame(height: 40)
             }
+            Divider().opacity(0.6)
             if filteredItems.isEmpty {
                 emptyStateView
             } else if isImageGridActive {
@@ -464,7 +476,7 @@ struct QuickPanelView: View {
                 HStack(spacing: 0) {
                     if layoutState.shouldShowPreview {
                         clipList
-                            .frame(width: LIST_WIDTH)
+                            .frame(width: layoutState.historyWidth)
                         Divider().opacity(0.42)
                         previewPane
                             .background(Color.pm(colorScheme == .dark ? 0x232325 : 0xfcfcfd).opacity(0.68))
@@ -497,13 +509,12 @@ struct QuickPanelView: View {
                 }
             }
             } // ZStack: list / editor
-            .modifier(StudioEntrance(kind: .quickPanel, enabled: animatePanel && !layoutState.isShelf))
-            // 贴边条平时没有底栏；编辑 / 拆分页面的按键还在底栏里，进页面时才显示
-            if !layoutState.isShelf || isOnSecondaryPage {
-                footerBar
-            }
+            footerBar
         }
-        // 贴边条的高度是固定的 214（编辑时临时长高），窗口形态的最小尺寸限制不能套给它
+        .background(Color.pm(colorScheme == .dark ? 0x222329 : 0xf7f7fb).opacity(0.58))
+        .modifier(StudioEntrance(kind: .quickPanel, enabled: animatePanel,
+                                     isShelf: layoutState.isShelf, switched: switchedPresentation,
+                                     dock: layoutState.shelfDock))
         .frame(minWidth: layoutState.isShelf ? 0 : 360, minHeight: layoutState.isShelf ? 0 : 420)
         // Floating group suggestions overlay
         if isShowingSuggestions, !isOnSecondaryPage {
@@ -534,6 +545,11 @@ struct QuickPanelView: View {
         .onChange(of: showCommandPalette) {
             syncCommandPalettePanel()
             syncShelfPeek()
+        }
+        .onChange(of: layoutState.presentation) {
+            showsShelfPeek = false
+            showAllShortcuts = false
+            isSearchFocused = true
         }
         .onChange(of: showsShelfPeek) { syncShelfPeek() }
         .onChange(of: lastNavigatedID) { if showsShelfPeek { syncShelfPeek() } }
@@ -569,6 +585,9 @@ struct QuickPanelView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .quickPanelWillDismiss)) { _ in
             pointer.stop()
+            commandHoldTask?.cancel()
+            showsShortcutNumbers = false
+            showAllShortcuts = false
             // isActive 必须在这里归位，不能只靠 onDisappear：面板隐藏走的是
             // orderOut，视图仍留在窗口层级里，onDisappear 不会触发。isActive
             // 悬在 true 会让隐藏期间的每次复制都同步跑全量 performRefresh
@@ -838,7 +857,7 @@ struct QuickPanelView: View {
     /// Tallest the `/` suggestion dropdown is allowed to get; beyond this it scrolls.
     private static let suggestionsMaxHeight: CGFloat = 280
 
-    /// 贴边条只有 214 高：浮层收在条里（顶栏下沿到条底留 8pt），放不下的在浮层里滚动
+    /// 贴边条高 264 pt：浮层收在条里（顶栏下沿到条底留 8pt），放不下的在浮层里滚动
     private var suggestionsMaxHeight: CGFloat {
         guard layoutState.isShelf else { return Self.suggestionsMaxHeight }
         return ShelfPlacement.height - 42 - 8 - 12
@@ -1076,12 +1095,13 @@ struct QuickPanelView: View {
             // 失焦后换回 cell 绘制，两者基线差约 1pt，⌘K 一失焦 placeholder 就往下挪一下。
             // SwiftUI Text 不随焦点换绘制器，位置固定。
             TextField("", text: $searchText)
+                .accessibilityLabel(L10n.tr("quick.search"))
                 .textFieldStyle(.plain)
                 .font(.system(size: 16))
                 .focused($isSearchFocused)
                 .overlay(alignment: .leading) {
                     if searchText.isEmpty, !isIMEComposing {
-                        Text(L10n.tr("quick.search"))
+                        Text(L10n.tr("settings.sample.search"))
                             .font(.system(size: 16))
                             .foregroundStyle(Color(nsColor: .placeholderTextColor))
                             .lineLimit(1)
@@ -1102,21 +1122,13 @@ struct QuickPanelView: View {
                 .buttonStyle(.plain)
             }
 
-            pinButton
-
-            Text("\(store.totalCount)")
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .frame(minWidth: 28, minHeight: 24)
-                .padding(.horizontal, 6)
-                .background(Color.primary.opacity(0.05), in: Capsule())
+            panelTools
         }
-        // 固定一个比最高 pill 略大的行高，pill 出现/消失时 HStack 不会撑高，
-        // 搜索图标、下方 tabBar 都不会上下跳动
-        .frame(height: 28)
-        .padding(.horizontal, 20)
-        .padding(.top, 15)
-        .padding(.bottom, 11)
+        .frame(height: 34)
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .padding(.top, 13)
+        .padding(.bottom, 9)
         // 避免 pill 出现/消失时输入框位置被 SwiftUI 默认动画插值造成的"抖动"
         .animation(nil, value: selectedFilter)
         .animation(nil, value: pill)
@@ -1128,8 +1140,8 @@ struct QuickPanelView: View {
     /// 两种形态共用的分类标签胶囊。
     @available(macOS 26.0, *)
     private var tabCapsule: some View {
-        GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 2) {
+        Group {
+            HStack(spacing: 3) {
                 ForEach(filterItems, id: \.filter) { item in
                     tabLabel(item.label, filter: item.filter)
                         .id(item.filter)
@@ -1150,12 +1162,6 @@ struct QuickPanelView: View {
             // 否则横扫过缝隙时滑块会闪断一帧。
             .contentShape(Rectangle())
             .gesture(tabDragGesture)
-            // 整排再套一层玻璃做容器：未选中项是 .identity（不渲染玻璃），
-            // 少了这层整排就只剩文字浮在面板上、跟背景糊成一片。两层玻璃都在
-            // 同一个 GlassEffectContainer 里，系统会正确处理嵌套与融合。
-            // 和底栏胶囊、⌘K 卡片统一走 GlassSurface（同一档 .regular），
-            // 三处浮起元素才是同一种材质。滑块靠 tint 跟容器拉开，不靠降容器档位。
-            .modifier(GlassSurface(shape: Capsule()))
         }
     }
 
@@ -1174,12 +1180,12 @@ struct QuickPanelView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     tabCapsule
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, layoutState.isShelf ? 4 : 18)
-                        .padding(.bottom, layoutState.isShelf ? 0 : 12)
-                        .frame(minWidth: layoutState.isShelf ? nil : layoutState.width, alignment: .center)
+                        .padding(.horizontal, layoutState.isShelf ? 0 : 11)
+                        .padding(.bottom, layoutState.isShelf ? 0 : 6)
+                        .frame(minWidth: layoutState.isShelf ? nil : layoutState.width, alignment: .leading)
                 }
                 .onChange(of: selectedFilter) {
-                    withAnimation(.easeOut(duration: 0.15)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
                         proxy.scrollTo(selectedFilter, anchor: nil)
                     }
                 }
@@ -1221,23 +1227,19 @@ struct QuickPanelView: View {
     @ViewBuilder
     private func tabLabel(_ label: String, filter: QuickFilter) -> some View {
         let isActive = highlightedTab == filter
-        ZStack {
-            // 隐形的 .medium 副本负责撑宽度。字重随选中态变化本身会改变文字宽度，
-            // 横扫时每经过一个标签整排就重排一次，滑块跟着抖得很明显——宽度锁死
-            // 在最粗那一档，排版就和选中态解耦了。
-            Text(label)
-                .font(.system(size: 12.5, weight: .semibold))
-                .hidden()
-            Text(label)
-                .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
-                // 未选中也走 primary，只降一点透明度：secondaryLabelColor 在玻璃上
-                // 太淡、一排标签读起来发灰。选中态靠字重 + 滑块玻璃区分就够了。
-                .foregroundStyle(isActive ? activeInk : Color.primary.opacity(0.72))
+        HStack(spacing: 6) {
+            StudioGlyph(symbol: filter.symbol, size: 12).frame(width: 14).accessibilityHidden(true)
+            ZStack {
+                Text(label).font(.system(size: 12.5, weight: .semibold)).hidden()
+                Text(label).font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
+            }
         }
+        .foregroundStyle(isActive ? activeInk : Color.primary.opacity(0.68))
+        .lineLimit(1)
         .scaleEffect(!reduceMotion && tabDragOrigin == filter && isActive ? 0.955 : 1)
         .animation(reduceMotion ? nil : .timingCurve(0.18, 0.66, 0.24, 1.3, duration: 0.2), value: tabDragOrigin)
         .padding(.horizontal, 11)
-        .padding(.vertical, 5)
+        .frame(height: 28)
         // Text 的 padding 是透明的，不补这句边上一圈就是死区
         .contentShape(Rectangle())
         // 把自己的位置报给整排，滑块定位和拖拽命中都查这张表
@@ -1261,7 +1263,7 @@ struct QuickPanelView: View {
     @ViewBuilder
     private var tabSlider: some View {
         if let base = tabSliderBaseFrame {
-            let dragging = tabDragX != nil
+            let dragging = tabDragX != nil && !reduceMotion
             let w = base.width * (dragging ? Self.tabSliderGrowX : 1)
             let h = base.height * (dragging ? Self.tabSliderGrowY : 1)
             Color.clear
@@ -1269,12 +1271,13 @@ struct QuickPanelView: View {
                 // tint 按外观反向取：容器和滑块同为 .regular，不加 tint 在深色下会被
                 // 渲染成相近亮度、滑块直接消失在容器里。
                 .glassEffect(.regular.tint(sliderTint).interactive(), in: .capsule)
+                .background(accent.color.opacity(0.11), in: Capsule())
                 // 鼓大时保持中心不动，两边一起往外涨
                 .offset(x: base.midX - w / 2, y: base.midY - h / 2)
                 // 关键：动画只认 snapToken。拖拽中 token 恒定，位置逐帧变化直接落地
                 // ——加任何动画都会让滑块滞后于手指，就不跟手了。按下和松手时 token
                 // 变一次，鼓起/缩回和吸附到目标标签由同一条 spring 一起完成。
-                .animation(.spring(response: 0.3, dampingFraction: 0.78), value: tabSliderSnapToken)
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.78), value: tabSliderSnapToken)
         }
     }
 
@@ -1392,18 +1395,13 @@ struct QuickPanelView: View {
         accent.color.opacity(colorScheme == .dark ? 0.39 : 0.23)
     }
 
-    /// tabBar 的全部分段项，按显示顺序拍平成一个数组。分隔线要判断相邻关系
-    /// （选中项两侧不画线），散成 5 个独立调用点就拿不到「下一项是谁」。
+    /// 点击、按键、滑动和筛选共用同一份可见顺序。
     private var filterItems: [(filter: QuickFilter, label: String)] {
         var items: [(filter: QuickFilter, label: String)] = []
-        // 置顶固定第一位，不参与排序；关掉它只是整项消失，不会挪位置
-        if isTabVisible(.pinned) {
-            items.append((.pinned, L10n.tr("filter.pinned")))
-        }
         // 全部 / 各内容类型：顺序和显隐都来自设置
         for tab in QuickPanelSettings.resolvedTabItems(from: tabOrderRaw) where isTabVisible(tab) {
             switch tab {
-            case .pinned: break  // 上面已处理
+            case .pinned: break  // 下方按可见项插入
             case .all: items.append((.all, tab.label))
             case .sms:
                 // 没开短信转发的用户一条都没有，标签不该占位
@@ -1413,6 +1411,10 @@ struct QuickPanelView: View {
                     items.append((.type(type), type.label))
                 }
             }
+        }
+        // Keep All at the leading edge when it is the first category.
+        if isTabVisible(.pinned) {
+            items.insert((.pinned, L10n.tr("filter.pinned")), at: items.first?.filter == .all ? 1 : 0)
         }
         // 分组和 AI 不参与自定义排序：分组随用户建删动态增减，没法预先排。
         if secondaryRow == .groups {
@@ -1460,8 +1462,8 @@ struct QuickPanelView: View {
             showCommandPalette: false,
             allowMultipleSelection: true,
             scrollAlignment: .nearest,
-            itemRowHeight: isCompactList ? 40 : 48,
-            headerRowHeight: 28,
+            itemRowHeight: isCompactList ? 40 : 50,
+            headerRowHeight: 30,
             onItemTap: { id in
                 handleItemClick(id)
             },
@@ -1486,7 +1488,7 @@ struct QuickPanelView: View {
                 QuickClipRow(
                     item: item,
                     isSelected: isSelected,
-                    shortcutIndex: shortcutIndex(for: item),
+                    shortcutIndex: showsShortcutNumbers ? shortcutIndex(for: item) : nil,
                     searchText: searchText,
                     compact: isCompactList,
                     pickNumber: pickNumber(for: item)
@@ -1495,10 +1497,10 @@ struct QuickPanelView: View {
             },
             headerContent: { group in
                 Text(group.label)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 18)
                     .padding(.top, 6)
                     .padding(.bottom, 2)
             },
@@ -1516,7 +1518,8 @@ struct QuickPanelView: View {
                 CommandPalettePanel.shared.updateAnchor(row: row, list: list)
                 if showCommandPalette { syncCommandPalettePanel() }
             },
-            hidesScrollerTrack: true
+            hidesScrollerTrack: true,
+            showsShortcutNumbers: showsShortcutNumbers
         )
         // 过滤条件切换时需要整棵列表重建，避免旧的 NSTableView 选择/滚动状态残留。
         .id(scrollResetToken)
@@ -1524,46 +1527,41 @@ struct QuickPanelView: View {
 
     // MARK: - Shelf
 
-    /// 贴边条的单行顶栏：搜索 | 分类标签 | 粘贴目标、⌘K、固定
     private var shelfHeader: some View {
-        HStack(spacing: 14) {
-            shelfSearchField
-                .frame(width: 240)
-            Group {
-                if shouldShowTabBar {
-                    // 不套 NonDraggableArea：它里面是一层独立的 NSHostingView，不继承根视图的
-                    // ignoresSafeArea。顶栏落在窗口（隐藏的）标题栏那一截里，这层宿主视图会给
-                    // 标题栏让出顶部安全区，把标签挤到下面、贴着卡片。贴边条本来就不能拖动，
-                    // 也用不着它防「点标签时窗口被拖动」。
-                    tabBar
-                } else {
-                    Color.clear
-                }
+        HStack(spacing: 9) {
+            shelfSearchField.frame(width: min(260, layoutState.width * 0.30))
+            if shouldShowTabBar {
+                tabBar.frame(maxWidth: .infinity)
+                Divider().frame(height: 28)
+            } else {
+                Spacer()
             }
-            .frame(maxWidth: .infinity)
-            shelfTrailing
+            panelTools
         }
-        .frame(height: 44)
+        .frame(height: 34)
         .padding(.horizontal, 16)
+        .padding(.top, 11)
+        .padding(.bottom, 8)
     }
 
     private var shelfSearchField: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.tertiary)
             if let pill {
                 pillView(for: pill)
             }
             // placeholder 自己画，理由同窗口形态的搜索栏
             TextField("", text: $searchText)
+                .accessibilityLabel(L10n.tr("quick.search"))
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: 14))
                 .focused($isSearchFocused)
                 .overlay(alignment: .leading) {
                     if searchText.isEmpty, !isIMEComposing {
-                        Text(L10n.tr("quick.search"))
-                            .font(.system(size: 13))
+                        Text(L10n.tr("settings.sample.search"))
+                            .font(.system(size: 14))
                             .foregroundStyle(Color(nsColor: .placeholderTextColor))
                             .lineLimit(1)
                             .allowsHitTesting(false)
@@ -1582,34 +1580,62 @@ struct QuickPanelView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, 4)
         .frame(height: 30)
-        .background(Color.primary.opacity(0.06), in: Capsule())
     }
 
-    private var shelfTrailing: some View {
-        HStack(spacing: 12) {
-            if selectedItemIDs.count > 1 || isPicking {
-                Text(L10n.tr("quick.multiSelected", selectedItemIDs.count))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(activeInk)
-                footerKey("↵", quickPanelAutoPaste ? (isTargetFinder ? L10n.tr("quick.saveToFolder") : L10n.tr("quick.batchPaste")) : L10n.tr("action.copy"))
-            } else {
-                pasteTargetLabel
-                footerKey(shelfPeekKey(opening: !showsShelfPeek), L10n.tr(showsShelfPeek ? "shelf.peek.close" : "shelf.peek.open"))
+    private func toggleActions() {
+        if !showCommandPalette, CommandPalettePanel.shared.wasJustClosedByClick { return }
+        if currentItem == nil, !isMultiSelected {
+            showAllShortcuts.toggle()
+            return
+        }
+        showAllShortcuts = false
+        showCommandPalette.toggle()
+        if showCommandPalette { isSearchFocused = false }
+    }
+
+    private func togglePickingMode() {
+        if toolbarPicking || isPicking || isMultiSelected {
+            let chosen = lastNavigatedID ?? selectedItemIDs.first
+            endPicking()
+            if let chosen { selectItem(chosen) }
+        } else {
+            toolbarPicking = true
+            isPicking = true
+            pickOrder = orderedSelectionIDs
+        }
+    }
+
+    private var panelTools: some View {
+        HStack(spacing: 9) {
+            HStack(spacing: 1) {
+                StudioIcon(symbol: "checklist", title: L10n.tr("studio.select"),
+                           active: isPicking || isMultiSelected, action: togglePickingMode)
+                StudioIcon(symbol: layoutState.isShelf ? "macwindow" : "rectangle.bottomthird.inset.filled",
+                           title: L10n.tr(layoutState.isShelf ? "studio.toWindow" : "studio.toShelf")) {
+                    showCommandPalette = false
+                    QuickPanelWindowController.shared.switchPresentation()
+                    switchedPresentation.toggle()
+                }
+                StudioIcon(symbol: isPanelPinned ? "pin.fill" : "pin",
+                           title: L10n.tr(isPanelPinned ? "quickPanel.unpin" : "quickPanel.pin") + " (⌘T)",
+                           active: isPanelPinned) {
+                    isPanelPinned.toggle()
+                    QuickPanelWindowController.shared.isPinned = isPanelPinned
+                }
             }
-            // 点一下等同按 ⌘K，写法同窗口形态底栏
-            Button {
-                if !showCommandPalette, CommandPalettePanel.shared.wasJustClosedByClick { return }
-                showCommandPalette.toggle()
-                if showCommandPalette { isSearchFocused = false }
-            } label: {
-                footerKey("⌘K", L10n.tr("cmd.title"))
-            }
-            .buttonStyle(StudioPress())
-            .modifier(HoverHighlight())
-            .pointerCursor()
-            pinButton
+            .modifier(GlassSurface(shape: Capsule()))
+            StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: showCommandPalette,
+                       action: toggleActions)
+                .modifier(GlassSurface(shape: Circle()))
+                .contextMenu {
+                    Button(L10n.tr("settings.shortcuts")) { showAllShortcuts.toggle() }
+                    Button(L10n.tr("menu.settings")) {
+                        handleDismiss()
+                        AppAction.shared.openSettings?()
+                    }
+                }
         }
         .fixedSize()
     }
@@ -1679,6 +1705,8 @@ struct QuickPanelView: View {
     private func shelfPeekContent(_ item: ClipItem) -> some View {
         VStack(spacing: 0) {
             QuickPreviewPane(item: item, searchText: searchText)
+                .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
+                                                          remove: removeFromGroup, create: showNewGroupAlert))
                 .modifier(StudioTint())
                 .modifier(StudioEntrance(kind: .popup))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1757,7 +1785,7 @@ struct QuickPanelView: View {
                         .resizable()
                         .frame(width: 14, height: 14)
                 }
-                Text(L10n.tr("quick.pasteTo", appName))
+                Text(appName).accessibilityLabel(L10n.tr("quick.pasteTo", appName))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
             }
@@ -1766,32 +1794,6 @@ struct QuickPanelView: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.quaternary)
         }
-    }
-
-    /// 固定面板（⌘T）。窗口形态在搜索栏右侧，贴边条在顶栏最右
-    private var pinButton: some View {
-        Button {
-            isPanelPinned.toggle()
-            QuickPanelWindowController.shared.isPinned = isPanelPinned
-        } label: {
-            Image(systemName: isPanelPinned ? "pin.fill" : "pin")
-                // 13pt medium：和旁边 12pt medium 的计数数字视觉重量对齐，
-                // 12pt regular 的线条在同款灰底里显得比数字轻
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(
-                    isPanelPinned ? AnyShapeStyle(activeInk) : AnyShapeStyle(HierarchicalShapeStyle.tertiary)
-                )
-                .frame(width: 30, height: 28)
-                // 未固定时也给和右侧计数胶囊同样的灰底：两者高度一样、只有
-                // 一个有底色时 pin 显得孤零零，读不成一组右侧工具
-                .background(
-                    isPanelPinned ? AnyShapeStyle(accent.color.opacity(0.15)) : AnyShapeStyle(Color.primary.opacity(0.05)),
-                    in: Capsule()
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(StudioPress())
-        .help((isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin")) + " (⌘T)")
     }
 
     // MARK: - Image Grid
@@ -1861,6 +1863,8 @@ struct QuickPanelView: View {
             multiSelectPreview
         } else if let item = currentItem {
             QuickPreviewPane(item: item, searchText: searchText)
+                .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
+                                                          remove: removeFromGroup, create: showNewGroupAlert))
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "square.text.square")
@@ -2194,131 +2198,110 @@ struct QuickPanelView: View {
     }
 
     private var footerBar: some View {
-        VStack(spacing: 8) {
-            // Expandable shortcuts panel
-            if showAllShortcuts, !isOnSecondaryPage {
-                WrappingHStack(spacing: 12, lineSpacing: 6, alignment: .trailing) {
-                    footerKey("←→", L10n.tr("quick.switchType"))
-                    footerKey("↑↓", L10n.tr("quick.navigate"))
-                    footerKey("⌘O", cmdOFooterLabel)
-                    footerKey("⌘E", L10n.tr("action.edit"))
-                    footerKey("⌘T", isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin"))
-                    if !HotkeyManager.shared.isManagerCleared {
-                        footerKey(
-                            shortcutDisplayString(
-                                keyCode: HotkeyManager.shared.managerKeyCode,
-                                modifiers: HotkeyManager.shared.managerModifiers
-                            ),
-                            L10n.tr("menu.openMain")
-                        )
-                    }
-                    footerKey("⌘⌫", L10n.tr("quick.delete"))
-                }
-                // frame 放在玻璃之后：WrappingHStack 本来就会收到 VStack 传下来的
-                // 可用宽度提案、该换行时自然换行，这里再套 maxWidth: .infinity 只会
-                // 强制它通栏，玻璃跟着铺满、和下面贴合内容的主胶囊左右对不齐。
-                // 先让玻璃贴合内容，最后整体推到右边，两块玻璃右边缘才成一组。
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: 18)))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-
-            // Main footer bar
+        Group {
             HStack(spacing: 0) {
                 pasteTargetLabel
                 Spacer()
-                HStack(spacing: 10) {
-                    // 底栏动作全部收进一颗玻璃胶囊，直接落在面板玻璃上——底栏本身
-                    // 没有背景条和分隔线。
-                    HStack(spacing: 10) {
-                        let compact = !layoutState.shouldShowPreview
-                        if let editing = activeEditingItem {
-                            editingFooterKeys(for: editing)
-                        } else if activeSplitItem != nil, let session = splitSession {
-                            SplitFooterKeys(
-                                session: session,
-                                onConfirm: { commitSplit() },
-                                onRelay: { relaySplit() },
-                                onCancel: { endSplit(refocusSearch: true) }
+                if let editing = activeEditingItem {
+                    editingFooterKeys(for: editing)
+                } else if activeSplitItem != nil, let session = splitSession {
+                    SplitFooterKeys(session: session, onConfirm: { commitSplit() },
+                                    onRelay: { relaySplit() }, onCancel: { endSplit(refocusSearch: true) })
+                } else {
+                    studioFooterKeys
+                }
+            }
+            .lineLimit(1)
+            .frame(height: layoutState.isShelf ? 40 : 47)
+            .overlay(alignment: .bottomTrailing) {
+                if showAllShortcuts, !isOnSecondaryPage {
+                    WrappingHStack(spacing: 12, lineSpacing: 6, alignment: .trailing) {
+                        footerKey("←→", L10n.tr("quick.switchType"))
+                        footerKey("↑↓", L10n.tr("quick.navigate"))
+                        if let item = currentItem, let command = cmdEnterFooterLabel(for: item) {
+                            footerKey("⌘↩", command)
+                        }
+                        footerKey("⌘O", cmdOFooterLabel)
+                        footerKey("⌘E", L10n.tr("action.edit"))
+                        footerKey("⌘T", isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin"))
+                        if !HotkeyManager.shared.isManagerCleared {
+                            footerKey(
+                                shortcutDisplayString(
+                                    keyCode: HotkeyManager.shared.managerKeyCode,
+                                    modifiers: HotkeyManager.shared.managerModifiers
+                                ),
+                                L10n.tr("menu.openMain")
                             )
-                        } else {
-                        if isMultiSelected {
-                            footerKey("↵", quickPanelAutoPaste ? (isTargetFinder ? L10n.tr("quick.saveToFolder") : L10n.tr("quick.batchPaste")) : L10n.tr("action.copy"))
-                            if !compact, quickPanelAutoPaste, !isTargetFinder {
-                                footerKey("⇧↵", L10n.tr("quick.pasteNewLine"))
-                            }
-                            if !compact {
-                                footerKey("⌘↵", quickPanelAutoPaste ? L10n.tr("action.pasteAsPlainText") : L10n.tr("cmd.copyAsPlainText"))
-                            }
-                        } else {
-                            if let cur = currentItem {
-                                footerKey("↵", primaryFooterLabel(for: cur))
-                                if !compact, quickPanelAutoPaste {
-                                    if !(cur.pasteableImageData != nil && canPasteToFinderFolder), !canSaveTextToFolder {
-                                        footerKey("⇧↵", L10n.tr("quick.pasteNewLine"))
-                                    }
-                                }
-                                if !compact, let cmdEnterLabel = cmdEnterFooterLabel(for: cur) {
-                                    footerKey("⌘↵", cmdEnterLabel)
-                                }
-                            }
                         }
-                        if !compact, let cur = currentItem, cur.isSensitive, !isMultiSelected {
-                            footerKey("⌥", L10n.tr("sensitive.peek"))
-                        }
-                        if !compact {
-                            // 唯一可点的 footerKey：点一下等同按 ⌘K。其余 footerKey
-                            // 仍是纯展示，所以 hover 高亮也只给这一个。
-                            Button {
-                                // 菜单开着时点它：按下那一刻菜单已因「点了外面」关掉，
-                                // 松开时再 toggle 会立刻又打开
-                                if !showCommandPalette, CommandPalettePanel.shared.wasJustClosedByClick { return }
-                                showCommandPalette.toggle()
-                                if showCommandPalette { isSearchFocused = false }
-                            } label: {
-                                footerKey("⌘K", L10n.tr("cmd.title"))
-                            }
-                            .buttonStyle(.plain)
-                            .modifier(HoverHighlight())
-                            .pointerCursor()
-                        }
-                        footerKey("esc", L10n.tr("quick.close"))
-
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                showAllShortcuts.toggle()
-                            }
-                        } label: {
-                            Image(systemName: showAllShortcuts ? "keyboard.chevron.compact.down" : "keyboard")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
-                        .modifier(GlassIconButton())
-                        .pointerCursor()
-
-                        Button {
-                            handleDismiss()
-                            AppAction.shared.openSettings?()
-                        } label: {
-                            Image(systemName: "gearshape")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
-                        .modifier(GlassIconButton())
-                        .pointerCursor()
-                        } // editing
+                        footerKey("⌘⌫", L10n.tr("quick.delete"))
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .modifier(GlassSurface(shape: Capsule()))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: 18)))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .offset(y: layoutState.isShelf ? -40 : -47)
+                    .modifier(StudioEntrance(kind: .popup))
                 }
             }
         }
-        // 水平 padding 提到 VStack 上，展开区和主动作条才会左右对齐
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .modifier(FooterGlassContainer())
+        .overlay(alignment: .top) { Divider().opacity(0.65) }
+    }
+
+    private var canUsePreviewSpace: Bool {
+        !layoutState.isShelf && !isImageGridActive && searchText.isEmpty && !isIMEComposing
+    }
+
+    private func previewSelection() {
+        if layoutState.isShelf {
+            showsShelfPeek.toggle()
+        } else if let item = currentItem {
+            QuickLookHelper.shared.toggle(item: item)
+        }
+    }
+
+    private func actionHint(_ title: String, _ key: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: 12, weight: .medium))
+                if let key { StudioKey(text: key) }
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StudioPress())
+        .modifier(HoverHighlight())
+    }
+
+    private var studioFooterKeys: some View {
+        HStack(spacing: 4) {
+            if isMultiSelected || isPicking {
+                Text(L10n.tr("quick.multiSelected", selectedItemIDs.count))
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            if layoutState.shouldShowPreview && !isMultiSelected {
+                if currentItem?.isSensitive == true {
+                    footerKey("⌥", L10n.tr("sensitive.peek"))
+                } else {
+                    let hint = layoutState.isShelf ? shelfPeekKey(opening: !showsShelfPeek) :
+                        (canUsePreviewSpace ? L10n.tr("relay.settings.postPasteKey.space") : nil)
+                    actionHint(L10n.tr(showsShelfPeek ? "shelf.peek.close" : "quick.preview"),
+                               hint, action: previewSelection)
+                        .disabled(currentItem == nil)
+                }
+            }
+            actionHint(L10n.tr("quick.actions"), "⌘K", action: toggleActions)
+            Divider().frame(height: 16)
+            if isMultiSelected {
+                let title = quickPanelAutoPaste ? L10n.tr(isTargetFinder ? "quick.saveToFolder" : "quick.batchPaste") : L10n.tr("action.copy")
+                actionHint(title, "↩") { handleMultiPaste(asPlainText: false) }
+            } else if let item = currentItem {
+                actionHint(primaryFooterLabel(for: item), "↩") { handlePaste() }
+            }
+        }
+        .layoutPriority(1)
     }
 
     private func primaryFooterLabel(for item: ClipItem) -> String {
@@ -2512,18 +2495,15 @@ struct QuickPanelView: View {
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
             guard HotkeyManager.shared.isQuickPanelVisible else { return event }
             OptionKeyMonitor.shared.isOptionPressed = event.modifierFlags.contains(.option)
-            if layoutState.isShelf {
-                // 只按着 ⌘ 停 0.25 秒才显示：⌘K、⌘E 这类快速组合键不会闪一下编号
-                commandHoldTask?.cancel()
-                if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
-                    commandHoldTask = Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(250))
-                        guard !Task.isCancelled else { return }
-                        showsShortcutNumbers = true
-                    }
-                } else {
-                    showsShortcutNumbers = false
+            commandHoldTask?.cancel()
+            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+                commandHoldTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard !Task.isCancelled else { return }
+                    showsShortcutNumbers = true
                 }
+            } else {
+                showsShortcutNumbers = false
             }
             return event
         }
@@ -2716,6 +2696,17 @@ struct QuickPanelView: View {
             }
 
             switch Int(event.keyCode) {
+            case 49 where canUsePreviewSpace && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty:
+                guard currentItem?.isSensitive == false,
+                      (event.window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return event }
+                previewSelection()
+                return nil
+            case 53 where showAllShortcuts:
+                showAllShortcuts = false
+                return nil
+            case 53 where toolbarPicking:
+                togglePickingMode()
+                return nil
             case 126: moveSelection(-1, extendSelection: hasShift); return nil
             case 125: moveSelection(1, extendSelection: hasShift); return nil
             case 123: switchType(-1); return nil

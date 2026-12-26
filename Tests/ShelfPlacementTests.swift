@@ -10,7 +10,7 @@ struct ShelfPlacementTests {
 
     @Test("自动：贴底会挡住输入位置时贴顶")
     func autoCoveredCaretDocksTop() {
-        // 贴底时条占 y 78–292，光标在 150，会被挡住
+        // 贴底时条占 y 78–342，光标在 150，会被挡住
         let dock = ShelfPlacement.dock(preference: .auto, anchor: CGPoint(x: 600, y: 150), visibleFrame: visible)
         #expect(dock == .top)
     }
@@ -23,7 +23,7 @@ struct ShelfPlacementTests {
 
     @Test("自动：输入位置在下半屏但条挡不到，仍然贴底")
     func autoLowerHalfButClearDocksBottom() {
-        // 屏幕中线约 509，光标在 400：下半屏，但离条的上沿（292）还远
+        // 屏幕中线约 509，光标在 400：下半屏，但离条的上沿（342）还远
         let dock = ShelfPlacement.dock(preference: .auto, anchor: CGPoint(x: 600, y: 400), visibleFrame: visible)
         #expect(dock == .bottom)
     }
@@ -59,15 +59,16 @@ struct ShelfPlacementTests {
 
     @Test("贴底：两边留边距，底边离程序坞一个间隙")
     func bottomFrame() {
-        let frame = ShelfPlacement.frame(dock: .bottom, height: 236, visibleFrame: visible)
-        #expect(frame == CGRect(x: 10, y: 78, width: 1492, height: 236))
+        let narrow = CGRect(x: 0, y: 70, width: 1024, height: 768)
+        let frame = ShelfPlacement.frame(dock: .bottom, height: 236, visibleFrame: narrow)
+        #expect(frame == CGRect(x: 10, y: 78, width: 1004, height: 236))
     }
 
     @Test("贴顶：顶边离菜单栏一个间隙")
     func topFrame() {
         let frame = ShelfPlacement.frame(dock: .top, height: 236, visibleFrame: visible)
         #expect(frame.maxY == visible.maxY - ShelfPlacement.edgeGap)
-        #expect(frame.minX == 10)
+        #expect(frame.midX == visible.midX)
     }
 
     @Test("宽屏限宽并居中")

@@ -3,7 +3,7 @@ import SwiftUI
 
 private let MIN_WIDTH: CGFloat = 320
 private let MAX_WIDTH: CGFloat = 800
-private let DEFAULT_WIDTH: CGFloat = 320
+private let DEFAULT_WIDTH: CGFloat = 336
 private let SCREEN_MARGIN: CGFloat = 16
 private let MAX_HEIGHT: CGFloat = 500
 private let HANDLE_WIDTH: CGFloat = 8
@@ -65,7 +65,7 @@ final class RelayFloatingWindowController {
 
         let container = HoverTrackingContainerView(frame: NSRect(x: 0, y: 0, width: initialWidth, height: 200))
         container.wantsLayer = true
-        container.layer?.cornerRadius = 12
+        container.layer?.cornerRadius = 21
         container.layer?.masksToBounds = true
 
         let visualEffect = NSVisualEffectView(frame: container.bounds)
@@ -182,7 +182,7 @@ final class RelayFloatingWindowController {
         // AppKit handles smooth frame interpolation natively with animate: true —
         // one animation source means SwiftUI content stays at its final layout
         // while NSWindow grows/shrinks around it. Hero (top-anchored) stays put.
-        panel.setFrame(frame, display: true, animate: true)
+        panel.setFrame(frame, display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     private func positionTopRight(_ panel: NSPanel, height: CGFloat) {
@@ -362,7 +362,7 @@ private final class HoverTrackingContainerView: NSView {
 
 private struct RelayPanelWidthWrapper: View {
     let manager: RelayManager
-    @AppStorage("relayPanelWidth") private var panelWidth: Double = 320
+    @AppStorage("relayPanelWidth") private var panelWidth: Double = DEFAULT_WIDTH
 
     var body: some View {
         let w = min(max(panelWidth, 320), 800)

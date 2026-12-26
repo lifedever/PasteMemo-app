@@ -148,7 +148,7 @@
 "settings.quickPanelSecondaryRow.types" = "类型";
 "settings.quickPanelSecondaryRow.groups" = "分组";
 "settings.quickPanelTabTypes" = "显示的分类";
-"settings.quickPanelTabTypes.hint" = "拖移可调整顺序，置顶始终排在最前。关闭后只在快捷面板隐藏该分类。";
+"settings.quickPanelTabTypes.hint" = "拖移可调整顺序，置顶不参与排序。关闭后只在快捷面板隐藏该分类。";
 "settings.quickPanelTabTypes.reset" = "恢复默认";
 "settings.retentionDays" = "保留时长";
 "settings.retentionDays.forever" = "永久";
@@ -1198,3 +1198,18 @@
 "appearanceIntro.later" = "以后再说";
 "appearanceIntro.hint" = "可随时在「设置」的「外观」中更改强调色。";
 "settings.search.sync" = "同步";
+
+/* Studio */
+"studio.select" = "多选";
+"studio.next" = "下一条";
+"studio.pasteNext" = "粘贴下一条";
+"studio.autoExit" = "自动退出";
+"studio.again" = "再来一轮";
+"studio.add" = "添加记录";
+"studio.source" = "按来源筛选";
+"studio.expand" = "展开队列";
+"studio.collapse" = "收起队列";
+"studio.sidebar" = "显示或隐藏侧栏";
+"studio.done" = "本轮已结束";
+"studio.toShelf" = "切为贴边条";
+"studio.toWindow" = "切为窗口";
