@@ -129,6 +129,8 @@
 "settings.shortcut.pressKey" = "Нажмите клавиши…";
 "settings.paste" = "Вставка";
 "settings.autoPaste" = "Вставлять в приложение по Enter";
+"settings.singleClickPaste" = "Вставлять в приложение одним щелчком";
+"settings.singleClickPaste.hint" = "Наведите указатель на запись для предпросмотра.";
 "settings.addNewLine" = "Добавлять перевод строки после вставки";
 "settings.quickPanelLaunchAnimation" = "Анимация запуска быстрой панели";
 "settings.quickPanelRememberFilter" = "Запоминать последний фильтр";

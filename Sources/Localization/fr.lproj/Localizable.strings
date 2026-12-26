@@ -157,6 +157,8 @@
 "settings.shortcut.none" = "Non défini";
 "settings.paste" = "Collage";
 "settings.autoPaste" = "Coller dans l'app avec Entrée";
+"settings.singleClickPaste" = "Coller dans l’app en un clic";
+"settings.singleClickPaste.hint" = "Survolez un élément pour afficher un aperçu.";
 "settings.addNewLine" = "Ajouter un retour à la ligne après le collage";
 "settings.quickPanelLaunchAnimation" = "Animation de lancement du panneau rapide";
 "settings.quickPanelRememberFilter" = "Mémoriser le dernier filtre";

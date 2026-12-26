@@ -627,6 +627,7 @@ struct ShortcutsTab: View {
 
 struct QuickPanelPane: View {
     @AppStorage("quickPanelAutoPaste") private var quickPanelAutoPaste = true
+    @AppStorage(QuickPanelSettings.singleClickPasteKey) private var singleClickPaste = false
     @AppStorage("addNewLineAfterPaste") private var addNewLineAfterPaste = false
     @AppStorage(QuickPanelSettings.launchAnimationEnabledKey) private var quickPanelLaunchAnimationEnabled = true
     @AppStorage(QuickPanelSettings.secondaryRowKey) private var quickPanelSecondaryRow = QuickPanelSecondaryRow.types.rawValue
@@ -799,6 +800,10 @@ struct QuickPanelPane: View {
 
             Section(L10n.tr("settings.behavior")) {
                 Toggle(L10n.tr("settings.autoPaste"), isOn: $quickPanelAutoPaste)
+                Toggle(isOn: $singleClickPaste) {
+                    Text(L10n.tr("settings.singleClickPaste"))
+                    Text(L10n.tr("settings.singleClickPaste.hint"))
+                }
                 Toggle(L10n.tr("settings.addNewLine"), isOn: $addNewLineAfterPaste)
                 Toggle(L10n.tr("settings.quickPanelLaunchAnimation"), isOn: $quickPanelLaunchAnimationEnabled)
                 Toggle(L10n.tr("settings.quickPanelRememberFilter"), isOn: $quickPanelRememberLastFilter)

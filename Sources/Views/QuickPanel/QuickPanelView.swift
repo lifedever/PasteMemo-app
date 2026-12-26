@@ -140,8 +140,9 @@ struct QuickPanelView: View {
     @State private var keyMonitor: Any?
     @State private var flagsMonitor: Any?
     @FocusState private var isSearchFocused: Bool
-    @State private var lastClickedID: PersistentIdentifier?
-    @State private var lastClickTime: Date = .distantPast
+    @State private var clicks = QuickPanelClicks()
+    @State private var pointer = QuickPanelPointer()
+    @State private var focusFromHover = false
     /// 输入法正在组字。此时拼音只存在于 field editor 的 marked text 里，SwiftUI 的
     /// `searchText` 还是空的，自定义 placeholder 会照常画出来、糊在拼音上。
     @State private var isIMEComposing = false
@@ -177,6 +178,7 @@ struct QuickPanelView: View {
     @State private var cachedItemMap: [PersistentIdentifier: ClipItem] = [:]
     @State private var cachedIDSet: Set<PersistentIdentifier> = []
     @AppStorage("quickPanelAutoPaste") private var quickPanelAutoPaste = true
+    @AppStorage(QuickPanelSettings.singleClickPasteKey) private var singleClickPaste = false
     @AppStorage(QuickPanelSettings.secondaryRowKey) private var quickPanelSecondaryRowRaw = QuickPanelSecondaryRow.types.rawValue
     @AppStorage(QuickPanelSettings.rememberLastFilterKey) private var rememberLastFilter = false
     @AppStorage(QuickPanelSettings.lastFilterKey) private var lastFilterStorage = "all"
@@ -247,6 +249,7 @@ struct QuickPanelView: View {
     }
 
     private func selectDefaultHistoryItem() {
+        focusFromHover = false
         endPicking()
         if let id = cachedDisplayOrder.first?.persistentModelID {
             selectedItemIDs = [id]
@@ -328,34 +331,60 @@ struct QuickPanelView: View {
         selectionAnchor = id
     }
 
-    private func handleItemClick(_ id: PersistentIdentifier) {
-        // 编辑 / 拆分时列表藏在页面底下，万一有点击漏下去也不响应
-        guard !isOnSecondaryPage else { return }
-        userInteractedSinceShow = true
-        // 鼠标点选图片 = 直接进入网格焦点级，后续方向键在图片间移动
-        if isImageGridActive { isGridFocused = true }
-        let now = Date()
-        let isDoubleClick = lastClickedID == id && now.timeIntervalSince(lastClickTime) < 0.3
-
-        if isDoubleClick {
-            selectItem(id)
-            handlePaste()
-            lastClickedID = nil
-            lastClickTime = .distantPast
+    private func configurePointer() {
+        clicks = QuickPanelClicks()
+        focusFromHover = false
+        guard singleClickPaste, let window = QuickPanelWindowController.shared.panelWindow,
+              window.isVisible else {
+            pointer.stop()
             return
         }
+        pointer.start(in: window, onHover: handleItemHover)
+    }
 
-        let flags = NSApp.currentEvent?.modifierFlags ?? []
-        if flags.contains(.command) {
-            toggleItemInSelection(id)
-        } else if flags.contains(.shift) {
-            extendSelectionTo(id)
-        } else {
+    private func handleItemHover(_ id: PersistentIdentifier) {
+        guard HotkeyManager.shared.isQuickPanelVisible, singleClickPaste, NSApp.modalWindow == nil,
+              !isOnSecondaryPage, !showCommandPalette, !isShowingSuggestions,
+              QuickPanelPointer.allowsHover(multiSelected: isMultiSelected, picking: isPicking,
+                                            flags: NSEvent.modifierFlags, pressedButtons: NSEvent.pressedMouseButtons),
+              cachedItemMap[id]?.isGone == false else { return }
+        // 悬停不会把边缘露出半截的记录强行滚进来，也不抢搜索框的键盘焦点。
+        if !userInteractedSinceShow { userInteractedSinceShow = true }
+        if !focusFromHover { focusFromHover = true }
+        if layoutState.isShelf, !showsShelfPeek { showsShelfPeek = true }
+        if isImageGridActive, !isGridFocused { isGridFocused = true }
+        guard lastNavigatedID != id || !selectedItemIDs.contains(id) else { return }
+        selectItem(id)
+    }
+
+    private func handleItemClick(_ id: PersistentIdentifier) {
+        // 编辑 / 拆分时列表藏在页面底下，万一有点击漏下去也不响应
+        guard !isOnSecondaryPage, cachedItemMap[id]?.isGone == false else { return }
+        let event = NSApp.currentEvent
+        let action = clicks.action(for: id, singleClick: singleClickPaste,
+                                   flags: event?.modifierFlags ?? [],
+                                   time: Date.timeIntervalSinceReferenceDate,
+                                   clickCount: event?.type == .leftMouseUp ? event?.clickCount ?? 1 : 1)
+        guard action != .ignore else { return }
+        userInteractedSinceShow = true
+        focusFromHover = false
+        // 鼠标点选图片 = 直接进入网格焦点级，后续方向键在图片间移动
+        if isImageGridActive { isGridFocused = true }
+        switch action {
+        case .paste(let respectAutoPaste):
             selectItem(id)
+            handlePaste(respectAutoPaste: respectAutoPaste)
+            return
+        case .toggle:
+            toggleItemInSelection(id)
+        case .extend:
+            extendSelectionTo(id)
+        case .select:
+            selectItem(id)
+        case .ignore:
+            return
         }
         isSearchFocused = true
-        lastClickedID = id
-        lastClickTime = now
     }
 
     private func toggleItemInSelection(_ id: PersistentIdentifier) {
@@ -518,10 +547,17 @@ struct QuickPanelView: View {
             }
         }
         .onDisappear {
+            pointer.stop()
             removeKeyMonitor()
             store.isActive = false
         }
+        .onChange(of: singleClickPaste) {
+            configurePointer()
+            // 原生列表缓存已渲染的行，开关更改后让可见行也更新悬停区域。
+            scrollResetToken = UUID()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .quickPanelWillDismiss)) { _ in
+            pointer.stop()
             // isActive 必须在这里归位，不能只靠 onDisappear：面板隐藏走的是
             // orderOut，视图仍留在窗口层级里，onDisappear 不会触发。isActive
             // 悬在 true 会让隐藏期间的每次复制都同步跑全量 performRefresh
@@ -559,6 +595,7 @@ struct QuickPanelView: View {
             targetApp = QuickPanelWindowController.shared.previousApp
         }
         .onReceive(NotificationCenter.default.publisher(for: .quickPanelDidShow)) { _ in
+            configurePointer()
             showCommandPalette = false
             editingItem = nil
             editingContent = ""
@@ -1410,7 +1447,7 @@ struct QuickPanelView: View {
             canLoadMore: store.hasMore,
             selectedItemIDs: selectedItemIDs,
             focusedItemID: lastNavigatedID ?? selectedItemIDs.first,
-            scrollTargetID: lastNavigatedID,
+            scrollTargetID: focusFromHover ? nil : lastNavigatedID,
             // 恒 false：palette 已改由 QuickPanelView 的右下角浮层承担，
             // 让列表/网格继续以为它开着会多触发一轮可见行重建。
             showCommandPalette: false,
@@ -1447,6 +1484,7 @@ struct QuickPanelView: View {
                     compact: isCompactList,
                     pickNumber: pickNumber(for: item)
                 )
+                .quickPanelHover(item.persistentModelID, pointer: singleClickPaste ? pointer : nil)
             },
             headerContent: { group in
                 Text(group.label)
@@ -1572,6 +1610,8 @@ struct QuickPanelView: View {
     private var shelfStrip: some View {
         ShelfStripView(
             groups: groupedItems,
+            pointer: singleClickPaste ? pointer : nil,
+            focusFromHover: focusFromHover,
             focusedID: lastNavigatedID ?? selectedItemIDs.first,
             selectedIDs: selectedItemIDs,
             pickOrder: isPicking || selectedItemIDs.count > 1 ? orderedSelectionIDs : [],
@@ -1750,6 +1790,8 @@ struct QuickPanelView: View {
     private var imageGridView: some View {
         QuickImageGridView(
             items: displayOrderItems,
+            pointer: singleClickPaste ? pointer : nil,
+            focusFromHover: focusFromHover,
             columnCount: imageGridColumnCount,
             columnWidth: imageGridColumnWidth,
             // 标签级焦点时隐藏选中/焦点描边（此时方向键切分类，不该看起来像在选图）；
@@ -2481,6 +2523,8 @@ struct QuickPanelView: View {
             // 面板上开着模态窗（新建分组等）：键全归它。这个监听是整个 App 的，不放行的话
             // 回车会粘贴面板里选中的条目、Esc 会关面板，而不是确认 / 取消对话框。
             guard NSApp.modalWindow == nil else { return event }
+            pointer.reset()
+            focusFromHover = false
             userInteractedSinceShow = true
             commandHoldTask?.cancel()
             let hasShift = event.modifierFlags.contains(.shift)

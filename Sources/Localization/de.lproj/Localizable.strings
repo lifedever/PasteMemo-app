@@ -157,6 +157,8 @@
 "settings.shortcut.none" = "Nicht festgelegt";
 "settings.paste" = "Einfügen";
 "settings.autoPaste" = "Mit Enter direkt in App einfügen";
+"settings.singleClickPaste" = "Mit einem Klick in die App einfügen";
+"settings.singleClickPaste.hint" = "Für eine Vorschau den Mauszeiger über einen Eintrag bewegen.";
 "settings.addNewLine" = "Nach dem Einfügen neue Zeile hinzufügen";
 "settings.quickPanelLaunchAnimation" = "Startanimation des Schnellpanels";
 "settings.quickPanelRememberFilter" = "Letzten Filter merken";

@@ -157,6 +157,8 @@
 "settings.shortcut.none" = "미설정";
 "settings.paste" = "붙여넣기";
 "settings.autoPaste" = "Enter로 앱에 바로 붙여넣기";
+"settings.singleClickPaste" = "한 번 클릭하여 앱에 바로 붙여넣기";
+"settings.singleClickPaste.hint" = "항목 위에 포인터를 올리면 미리보기가 표시됩니다.";
 "settings.addNewLine" = "붙여넣기 후 줄바꿈 추가";
 "settings.quickPanelLaunchAnimation" = "빠른 패널 실행 애니메이션";
 "settings.quickPanelRememberFilter" = "마지막 필터 기억";
