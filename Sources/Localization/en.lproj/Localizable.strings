@@ -139,6 +139,8 @@
 "settings.doubleTap.modifier" = "Double-tap Modifier Key";
 "settings.paste" = "Paste";
 "settings.autoPaste" = "Paste to App on Enter";
+"settings.singleClickPaste" = "Paste to App with a Single Click";
+"settings.singleClickPaste.hint" = "Hover over an item to preview it.";
 "settings.addNewLine" = "Add new line after paste";
 "settings.quickPanelLaunchAnimation" = "Quick Panel launch animation";
 "settings.quickPanelRememberFilter" = "Remember last filter";

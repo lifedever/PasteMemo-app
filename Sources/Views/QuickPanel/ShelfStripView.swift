@@ -8,6 +8,8 @@ import AppKit
 /// 行为都在 QuickPanelView，状态从那边传进来。
 struct ShelfStripView: View {
     let groups: [GroupedItem<ClipItem>]
+    let pointer: QuickPanelPointer?
+    let focusFromHover: Bool
     let focusedID: PersistentIdentifier?
     let selectedIDs: Set<PersistentIdentifier>
     /// 勾选顺序；非空时卡片角上标 ①②③
@@ -56,7 +58,7 @@ struct ShelfStripView: View {
                 // 顶上留一点：焦点卡片的描边和投影不被裁掉
                 .padding(.top, 8)
                 .padding(.bottom, 10)
-                .background(VerticalWheelToHorizontal())
+                .background(VerticalWheelToHorizontal(pointer: pointer))
                 .background(
                     ShelfDragSource(
                         isEnabled: dragEnabled,
@@ -74,7 +76,9 @@ struct ShelfStripView: View {
             .onChange(of: focusedID) { _, id in
                 guard let id else { return }
                 // 不给 anchor：已经看得到的卡片不滚，看不到时才最小滚动进来
-                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+                if !focusFromHover {
+                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+                }
                 reportFocusedFrame()
             }
         }
@@ -94,6 +98,7 @@ struct ShelfStripView: View {
             pickOrder: order,
             shortcutNumber: showsShortcutNumbers ? shortcutIndex(item) : nil
         )
+        .quickPanelHover(id, pointer: pointer)
         .id(id)
         .onTapGesture { onTap(id) }
         .nativeContextMenuMonitor { contextMenu(item) }
@@ -166,12 +171,14 @@ private struct ShelfGroupLabel: View {
 
 /// 鼠标滚轮只有竖向，横向列表翻不动：把竖向滚动量换成横向。触控板竖着扫也一并换。
 private struct VerticalWheelToHorizontal: NSViewRepresentable {
+    let pointer: QuickPanelPointer?
     func makeNSView(context: Context) -> WheelBridgeView { WheelBridgeView() }
-    func updateNSView(_ nsView: WheelBridgeView, context: Context) {}
+    func updateNSView(_ nsView: WheelBridgeView, context: Context) { nsView.pointer = pointer }
     static func dismantleNSView(_ nsView: WheelBridgeView, coordinator: ()) { nsView.removeMonitor() }
 }
 
 private final class WheelBridgeView: NSView {
+    weak var pointer: QuickPanelPointer?
     private var monitor: Any?
 
     override func viewDidMoveToWindow() {
@@ -212,6 +219,8 @@ private final class WheelBridgeView: NSView {
         let x = min(max(clip.bounds.origin.x - dy * scale, 0), maxX)
         clip.scroll(to: NSPoint(x: x, y: clip.bounds.origin.y))
         scrollView.reflectScrolledClipView(clip)
+        // 本监听会吃掉竖向滚轮事件，面板的监听不一定能收到。
+        pointer?.scrolled(momentum: !event.momentumPhase.isEmpty)
         return nil
     }
 }

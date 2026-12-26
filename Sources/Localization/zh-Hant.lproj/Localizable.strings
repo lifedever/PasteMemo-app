@@ -128,6 +128,8 @@
 "settings.shortcut.pressKey" = "請按快捷鍵…";
 "settings.paste" = "貼上";
 "settings.autoPaste" = "按 Enter 直接貼上到應用";
+"settings.singleClickPaste" = "按一下直接貼上到應用";
+"settings.singleClickPaste.hint" = "將滑鼠移到記錄上即可預覽。";
 "settings.addNewLine" = "貼上後自動換行";
 "settings.quickPanelLaunchAnimation" = "快捷面板啟動動畫";
 "settings.quickPanelRememberFilter" = "記住上次的分組/分類";

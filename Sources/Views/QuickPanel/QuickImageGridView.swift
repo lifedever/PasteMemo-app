@@ -91,6 +91,8 @@ struct MasonryLayout {
 
 struct QuickImageGridView<Palette: View>: View {
     let items: [ClipItem]
+    let pointer: QuickPanelPointer?
+    let focusFromHover: Bool
     /// 列数与列宽都由父视图按面板宽度 + 密度算好传入。渲染和键盘导航（moveGrid）
     /// 必须用同一对 (columnCount, columnWidth) 建布局——否则最短列打包里那个常量
     /// spacing 会让不同列宽算出不同的列分配，导致光标和屏幕对不上（尤其左右键）。
@@ -141,6 +143,7 @@ struct QuickImageGridView<Palette: View>: View {
                                     contextMenu: contextMenu,
                                     commandPalette: commandPalette
                                 )
+                                .quickPanelHover(item.persistentModelID, pointer: pointer)
                                 .id(item.persistentModelID)
                                 .onAppear {
                                     if trailingIDs.contains(item.persistentModelID) {
@@ -157,7 +160,7 @@ struct QuickImageGridView<Palette: View>: View {
             }
             .hideScrollerTrack()
             .onChange(of: focusedItemID) { _, id in
-                guard let id else { return }
+                guard let id, !focusFromHover else { return }
                 // 不用 anchor: .center —— 那会让「点击已可见的图」也被强制滚到正中，
                 // 视觉上卡一下、像延迟选中。无 anchor 只在目标不在可视区时最小滚动
                 // （点已可见的图不滚；键盘移出视野才滚进来），与列表 .nearest 一致。

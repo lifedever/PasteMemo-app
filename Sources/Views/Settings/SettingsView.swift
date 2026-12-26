@@ -627,6 +627,7 @@ struct ShortcutsTab: View {
 
 struct QuickPanelPane: View {
     @AppStorage("quickPanelAutoPaste") private var quickPanelAutoPaste = true
+    @AppStorage(QuickPanelSettings.singleClickPasteKey) private var singleClickPaste = false
     @AppStorage("addNewLineAfterPaste") private var addNewLineAfterPaste = false
     @AppStorage(QuickPanelSettings.launchAnimationEnabledKey) private var quickPanelLaunchAnimationEnabled = true
     @AppStorage(QuickPanelSettings.secondaryRowKey) private var quickPanelSecondaryRow = QuickPanelSecondaryRow.types.rawValue
@@ -771,6 +772,17 @@ struct QuickPanelPane: View {
 
             }
 
+            Section(L10n.tr("settings.behavior")) {
+                Toggle(L10n.tr("settings.autoPaste"), isOn: $quickPanelAutoPaste)
+                Toggle(isOn: $singleClickPaste) {
+                    Text(L10n.tr("settings.singleClickPaste"))
+                    Text(L10n.tr("settings.singleClickPaste.hint"))
+                }
+                Toggle(L10n.tr("settings.addNewLine"), isOn: $addNewLineAfterPaste)
+                Toggle(L10n.tr("settings.quickPanelLaunchAnimation"), isOn: $quickPanelLaunchAnimationEnabled)
+                Toggle(L10n.tr("settings.quickPanelRememberFilter"), isOn: $quickPanelRememberLastFilter)
+            }
+
             // 独立 Section 而不是 DisclosureGroup：后者把十几个 Toggle 挤成一坨、
             // 行高和缩进都跟其它设置项对不齐。Section 的 header/footer 是 Form 的
             // 标准结构，跟这一页其它分节自然一致。
@@ -795,13 +807,6 @@ struct QuickPanelPane: View {
                 }
             } footer: {
                 Text(L10n.tr("settings.quickPanelTabTypes.hint"))
-            }
-
-            Section(L10n.tr("settings.behavior")) {
-                Toggle(L10n.tr("settings.autoPaste"), isOn: $quickPanelAutoPaste)
-                Toggle(L10n.tr("settings.addNewLine"), isOn: $addNewLineAfterPaste)
-                Toggle(L10n.tr("settings.quickPanelLaunchAnimation"), isOn: $quickPanelLaunchAnimationEnabled)
-                Toggle(L10n.tr("settings.quickPanelRememberFilter"), isOn: $quickPanelRememberLastFilter)
             }
         }
         .formStyle(.grouped)

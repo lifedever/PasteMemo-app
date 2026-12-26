@@ -39,6 +39,7 @@ enum QuickPanelPositionSettings {
 }
 
 enum QuickPanelSettings {
+    static let singleClickPasteKey = "quickPanelSingleClickPaste"
     static let launchAnimationEnabledKey = "quickPanelLaunchAnimationEnabled"
     static let secondaryRowKey = "quickPanelSecondaryRow"
     /// 开关：重新打开快捷面板时是否恢复上次的 tab 主筛选（默认关闭）

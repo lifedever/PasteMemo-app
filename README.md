@@ -71,6 +71,7 @@
 
 - **Global Hotkey** -- Press Cmd+Shift+V (customizable, supports F1-F12) from anywhere to open the Quick Paste panel.
 - **Keyboard Navigation** -- Cmd+1 to Cmd+9 to paste directly. Arrow keys or Ctrl+P / Ctrl+N navigate history. Left/right arrows switch content types. Enter to paste.
+- **Mouse** -- Click to select and double-click to paste. Turn on “Paste to App with a Single Click” in Settings → Quick Paste → Behavior to hover for a preview and click once to paste.
 - **Quick Actions (Cmd+K)** -- Command palette for paste, copy, pin, delete, and more -- all without leaving the keyboard.
 - **Paste + Enter** -- Shift+Enter pastes and presses Enter. Perfect for terminal commands and chat apps.
 

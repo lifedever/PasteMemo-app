@@ -129,6 +129,8 @@
 "settings.shortcut.pressKey" = "Premi scorciatoia…";
 "settings.paste" = "Incolla";
 "settings.autoPaste" = "Incolla nell'app con Invio";
+"settings.singleClickPaste" = "Incolla nell’app con un clic";
+"settings.singleClickPaste.hint" = "Passa il puntatore su un elemento per vedere l’anteprima.";
 "settings.addNewLine" = "Aggiungi a capo dopo incolla";
 "settings.quickPanelLaunchAnimation" = "Animazione di avvio del pannello rapido";
 "settings.quickPanelRememberFilter" = "Ricorda l'ultimo filtro";
