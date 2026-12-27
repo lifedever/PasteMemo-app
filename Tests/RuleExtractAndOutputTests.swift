@@ -45,7 +45,7 @@ struct RuleExtractAndOutputTests {
     }
 
     init() {
-        ActionExecutor.showsToast = false
+        ActionExecutor.silenceTestToasts()
         ActionExecutor.performsSideEffects = false
     }
 
@@ -190,6 +190,7 @@ struct RuleExtractAndOutputTests {
 
     @Test("OCR → transform: the image stays, the recognised text becomes its own clip")
     func ocrChain() async throws {
+        try #require(!ClipUndoCoordinator.showsToast)
         let context = try makeContext()
         let image = ClipItem(content: "[Image]", contentType: .image, imageData: Data([0x89, 0x50]))
         context.insert(image)

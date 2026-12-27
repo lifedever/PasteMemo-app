@@ -179,7 +179,8 @@ struct AIClientTests {
     @Test("executor runs aiTransform through the async path and honours the output mode")
     @MainActor
     func executorAIPath() async throws {
-        ActionExecutor.showsToast = false
+        ActionExecutor.silenceTestToasts()
+        try #require(!ClipUndoCoordinator.showsToast)
         let schema = Schema([ClipItem.self, SmartGroup.self, AutomationRule.self])
         let context = ModelContext(try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)))
         let item = ClipItem(content: "你好", contentType: .text)
@@ -208,7 +209,7 @@ struct AIClientTests {
     @Test("per-action overrides beat the global config; nil follows global")
     @MainActor
     func executorOverrides() async throws {
-        ActionExecutor.showsToast = false
+        ActionExecutor.silenceTestToasts()
         let schema = Schema([ClipItem.self, SmartGroup.self, AutomationRule.self])
         let context = ModelContext(try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)))
         let item = ClipItem(content: "你好", contentType: .text)
@@ -239,7 +240,7 @@ struct AIClientTests {
     @Test("executor leaves the clip untouched when the provider fails")
     @MainActor
     func executorAIFailure() async throws {
-        ActionExecutor.showsToast = false
+        ActionExecutor.silenceTestToasts()
         let schema = Schema([ClipItem.self, SmartGroup.self, AutomationRule.self])
         let context = ModelContext(try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)))
         let item = ClipItem(content: "你好", contentType: .text)

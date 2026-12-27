@@ -130,8 +130,7 @@ struct ClipSplitterTests {
 struct ClipSplitApplyTests {
 
     init() {
-        ClipUndoCoordinator.showsToast = false
-        ActionExecutor.showsToast = false
+        ActionExecutor.silenceTestToasts()
     }
 
     private func makeContext() throws -> ModelContext {

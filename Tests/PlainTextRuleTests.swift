@@ -48,8 +48,7 @@ struct PlainTextRuleTests {
     }
 
     init() {
-        ActionExecutor.showsToast = false
-        ClipUndoCoordinator.showsToast = false
+        ActionExecutor.silenceTestToasts()
     }
 
     // MARK: - Condition
