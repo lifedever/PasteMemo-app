@@ -4,6 +4,14 @@ import SwiftData
 import Testing
 @testable import PasteMemo
 
+extension ActionExecutor {
+    // History changes offer undo through a separate presenter, including async AI and OCR results.
+    static func silenceTestToasts() {
+        showsToast = false
+        ClipUndoCoordinator.showsToast = false
+    }
+}
+
 /// The single manual-apply path (⌘K / context menu in both windows): output modes,
 /// set-semantics metadata, type gating, and the rule-model plumbing it relies on
 /// (lenient decoding, output-mode fallback, `matches(item:)`).
@@ -32,8 +40,7 @@ struct ActionExecutorTests {
     }
 
     init() {
-        ActionExecutor.showsToast = false
-        ClipUndoCoordinator.showsToast = false
+        ActionExecutor.silenceTestToasts()
     }
 
     // MARK: - Output modes
