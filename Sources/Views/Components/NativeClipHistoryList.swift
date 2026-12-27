@@ -115,6 +115,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
     let contextMenu: (ClipItem) -> [NativeMenuItem]
     let commandPaletteContent: (ClipItem) -> PaletteContent
     /// 快捷面板那种薄玻璃浮层去掉滚动条槽轨，只留滑块。主窗口保持系统默认。
+    var subsequentHeaderSpacing: CGFloat = 0
     var bottomClearance: CGFloat = 0
     var hidesScrollerTrack: Bool = false
     var showsShortcutNumbers = false
@@ -245,7 +246,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
             guard row < parent.rows.count else { return 0 }
             switch parent.rows[row] {
             case .header:
-                return parent.headerRowHeight
+                return parent.headerRowHeight + (row == 0 ? 0 : parent.subsequentHeaderSpacing)
             case .item:
                 return parent.itemRowHeight
             }
@@ -435,7 +436,7 @@ struct NativeClipHistoryList<RowContent: View, HeaderContent: View, PaletteConte
 
             switch parent.rows[row] {
             case .header(let group):
-                return AnyView(self.parent.headerContent(group))
+                return AnyView(self.parent.headerContent(group).padding(.top, row == 0 ? 0 : parent.subsequentHeaderSpacing))
             case .item(let id):
                 guard let item = self.parent.itemsByID[id], !item.isDeleted else {
                     return AnyView(EmptyView())

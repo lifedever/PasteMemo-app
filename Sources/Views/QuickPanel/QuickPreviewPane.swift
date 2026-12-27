@@ -7,6 +7,8 @@ struct QuickPreviewPane: View {
     let item: ClipItem
     var reveal = PreviewReveal()
     var searchText: String = ""
+    var expand: (() -> Void)?
+    var enlarged = false
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
     @AppStorage("richTextPreviewEnabled") private var richTextPreviewEnabled = true
     @AppStorage(QuickPanelSettings.previewFontSizeKey) private var previewFontSizeStored = QuickPanelPreviewFontSize.defaultPoints
@@ -17,7 +19,8 @@ struct QuickPreviewPane: View {
     @State private var ocrCardWidth: CGFloat = 0
 
     private var previewFontSize: CGFloat {
-        QuickPanelPreviewFontSize.resolvedPoints(previewFontSizeStored)
+        let configured = QuickPanelPreviewFontSize.resolvedPoints(previewFontSizeStored)
+        return enlarged ? max(16, configured) : configured
     }
 
     /// OCR 卡片略小于正文，避免抢图面；下限 10pt 保证可读。
@@ -105,10 +108,64 @@ struct QuickPreviewPane: View {
         )
     }
 
-    private var details: some View {
+    @ViewBuilder private var details: some View {
+        if enlarged {
+            VStack(spacing: 8) {
+                enlargedContent
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                Text(item.displayTitle ?? item.sourceImageFileURL?.lastPathComponent ?? item.contentType.label)
+                    .font(.system(size: 15))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                    .padding(.leading, 10).padding(.trailing, 44)
+            }
+        } else {
+            inlineDetails
+        }
+    }
+
+    @ViewBuilder private var enlargedContent: some View {
+        // 短文本只占所需高度。富文本、长文和搜索结果沿用可滚动的原生预览。
+        if item.contentType == .text, item.richTextData == nil, searchText.isEmpty,
+           item.content.utf8.count <= NativeTextView.renderabilityScanLimit {
+            ViewThatFits(in: .vertical) {
+                Text(verbatim: item.content)
+                    .font(.system(size: previewFontSize))
+                    .lineSpacing(previewFontSize * 0.6)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+                    .fixedSize(horizontal: false, vertical: true)
+                previewContent.padding(20)
+            }
+        } else {
+            previewContent
+                .padding(item.contentType == .text ? 20 : 0)
+        }
+    }
+
+    private var inlineDetails: some View {
         VStack(spacing: 0) {
             quickContentArea
-                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .background(.primary.opacity(isContentImage || item.isSingleFileBackedImage ? 0 : 0.048))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(alignment: .bottomTrailing) {
+                    if let expand, !isContentImage && !item.isSingleFileBackedImage {
+                        Button(action: expand) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 13)).foregroundStyle(.white)
+                                .frame(width: 29, height: 29)
+                                .background(.black.opacity(0.46), in: Circle())
+                        }
+                        .buttonStyle(StudioPress()).padding(10)
+                        .accessibilityLabel(L10n.tr("quick.expandPreview"))
+                    }
+                }
+            if !isContentImage, !item.isSingleFileBackedImage, !item.isSensitive, !item.isMultiFileImage {
+                StudioImageCaption(item: item, compact: true)
+                    .padding(.horizontal, 4).padding(.top, 13)
+            }
             propertiesSection
                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
                 .padding(.top, 10)
@@ -125,7 +182,7 @@ struct QuickPreviewPane: View {
                 details
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: enlarged ? nil : .infinity)
         .task(id: item.persistentModelID) {
             allowHeavyPreview = false
             webPreviewReady = false
@@ -336,7 +393,7 @@ struct QuickPreviewPane: View {
     private var imagePreview: some View {
         ZoomableClipImagePreview(
             item: item, reveal: reveal,
-            maxPixelSize: 900,
+            maxPixelSize: enlarged ? 1860 : 900,
             thumbnailSize: 180,
             cornerRadius: 13,
             onDoubleClick: {
@@ -349,9 +406,9 @@ struct QuickPreviewPane: View {
     private var imagePreviewWithOCR: some View {
         VStack(spacing: 10) {
             imagePreview
-                .aspectRatio(520 / 285, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 13))
-                .modifier(StudioExpandImage(item: item))
+                .aspectRatio(960 / 526, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .modifier(StudioExpandImage(item: item, expand: expand))
             if !item.isSensitive && !item.isMultiFileImage {
                 StudioImageCaption(item: item, compact: true)
             }
@@ -360,10 +417,8 @@ struct QuickPreviewPane: View {
                 ocrSnippetCard(text: ocrText)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, 9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func ocrSnippetCard(text: String) -> some View {
@@ -891,11 +946,28 @@ struct QuickPreviewPane: View {
     // MARK: - Properties
 
     private var propertiesSection: some View {
-        ClipPropertiesView(item: item, fontSize: 11.5, studioImage: isContentImage || item.isSingleFileBackedImage) { path in
+        ClipPropertiesView(item: item, fontSize: 12.5, compactSummary: !item.isSensitive && !item.isMultiFileImage) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
             QuickPanelWindowController.shared.dismiss()
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 7)
+    }
+}
+
+struct PanelZoomEntrance: ViewModifier {
+    let enabled: Bool
+    @State private var entered = false
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: CGFloat(1), trigger: entered) { view, scale in
+            view.scaleEffect(scale).opacity(min(1, max(0, (scale - 0.92) / 0.08)))
+        } keyframes: { _ in
+            MoveKeyframe(CGFloat(0.92))
+            LinearKeyframe(CGFloat(1.01), duration: 0.18,
+                           timingCurve: .bezier(startControlPoint: .init(x: 0.22, y: 0.76), endControlPoint: .init(x: 0.2, y: 1)))
+            LinearKeyframe(CGFloat(1), duration: 0.06, timingCurve: .easeOut)
+        }
+        .onAppear { if enabled { entered = true } }
     }
 }

@@ -13,7 +13,7 @@ struct GlassPanelTests {
         state.presentation = try #require(QuickPanelPresentation(rawValue: "list"))
         #expect(!state.shouldShowPreview && state.historyWidth == 842)
         state.temporaryPreview = true
-        #expect(state.shouldShowPreview && !state.overlayPreview)
+        #expect(!state.shouldShowPreview && state.overlayPreview && state.historyWidth == 842)
         state.width = 480
         #expect(!state.shouldShowPreview && state.overlayPreview)
         state.temporaryPreview = false
@@ -23,6 +23,11 @@ struct GlassPanelTests {
         #expect(!state.shouldShowPreview)
         state.width = 620
         #expect(state.shouldShowPreview)
+        let width = state.historyWidth
+        state.temporaryPreview = true
+        #expect(state.shouldShowPreview && state.overlayPreview && state.historyWidth == width)
+        state.presentation = .shelf
+        #expect(!state.overlayPreview)
     }
     @Test func geometry() {
         #expect(QuickClipRow.rowHeight(compact: true) == 47)

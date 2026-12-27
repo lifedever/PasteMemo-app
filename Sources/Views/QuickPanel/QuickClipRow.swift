@@ -25,10 +25,12 @@ struct QuickClipRow: View {
                     .padding(.leading, 6)
             }
         }
-        .padding(.horizontal, compact ? 14 : 12)
+        .padding(.leading, compact ? 14 : 12)
+        .padding(.trailing, compact ? 16 : 12)
         .frame(height: Self.rowHeight(compact: compact))
         .background(HistorySelection(selected: isSelected))
-        .padding(.horizontal, 10)
+        .padding(.leading, 10)
+        .padding(.trailing, compact ? 10 : 8)
         .environment(\.studioAccent, accent)
     }
 

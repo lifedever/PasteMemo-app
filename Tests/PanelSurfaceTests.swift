@@ -57,21 +57,40 @@ struct PanelSurfaceTests {
         }
     }
 
+    @Test func sensitiveMenuHidesZoomUntilRevealed() throws {
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "Private", contentType: .text)
+        db.mainContext.insert(item)
+        item.isSensitive = true
+        let menu = CommandPaletteContent(item: item, isMultiSelected: false, onAction: { _ in },
+                                         onDismiss: {}, embedded: true)
+        #expect(!menu.actions.contains(.zoom))
+        item.isSensitive = false
+        #expect(menu.actions.contains(.zoom))
+        withExtendedLifetime(db) {}
+    }
+
     @Test("The action menu measures its rows before attaching to the child panel")
     func menuHeight() throws {
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let item = ClipItem(content: "PasteMemo", contentType: .text)
         db.mainContext.insert(item)
         defer { withExtendedLifetime(db) {} }
-        let card = CommandPaletteContent(item: item, isMultiSelected: false, onAction: { _ in },
+        let menu = CommandPaletteContent(item: item, isMultiSelected: false, onAction: { _ in },
                                          onDismiss: {}, embedded: true)
-            .frame(width: 272).frame(maxHeight: 390).fixedSize(horizontal: false, vertical: true)
+        #expect(Array(menu.actions.prefix(7)) == [.paste, .copy, .zoom, .pin(isPinned: false), .addToRelay, .pick, .delete])
+        #expect(menu.actions.contains(.pasteAndDestroy))
+        #expect(menu.keycaps(for: .copy, digit: nil) == ["⌘", "C"])
+        #expect(menu.keycaps(for: .delete, digit: nil) == ["⌘", "⌫"])
+        #expect(CommandPaletteContent.rowDuration(index: 0, down: true) < CommandPaletteContent.rowDuration(index: 6, down: true))
+        #expect(CommandPaletteContent.rowDuration(index: 0, down: false) > CommandPaletteContent.rowDuration(index: 6, down: false))
+        let card = menu.frame(width: 272).frame(maxHeight: 390).fixedSize(horizontal: false, vertical: true)
         let probe = NSHostingView(rootView: card)
         probe.sizingOptions = [.intrinsicContentSize]
         probe.frame = CGRect(x: 0, y: 0, width: 272, height: 390)
         probe.layoutSubtreeIfNeeded()
         #expect(probe.intrinsicContentSize.height > 200)
-        #expect(probe.intrinsicContentSize.height <= 390)
+        #expect(probe.intrinsicContentSize.height == 334)
     }
 
     private func findTable(_ view: NSView) -> NSTableView? {

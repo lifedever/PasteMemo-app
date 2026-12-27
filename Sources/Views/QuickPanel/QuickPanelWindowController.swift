@@ -57,10 +57,10 @@ final class QuickPanelLayoutState: ObservableObject {
     var historyWidth: CGFloat { shouldShowPreview ? (width * 0.44).rounded() : width }
     @Published var temporaryPreview = false
     var shouldShowPreview: Bool {
-        width >= QUICK_PANEL_PREVIEW_BREAKPOINT && (presentation == .window || (presentation == .list && temporaryPreview))
+        width >= QUICK_PANEL_PREVIEW_BREAKPOINT && presentation == .window
     }
     var overlayPreview: Bool {
-        presentation == .list && temporaryPreview && !shouldShowPreview
+        temporaryPreview && !isShelf
     }
     var isShelf: Bool { presentation == .shelf }
 }

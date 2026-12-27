@@ -26,6 +26,7 @@ struct ClipPropertiesView: View {
     let item: ClipItem
     var fontSize: CGFloat = 12
     var studioImage = false
+    var compactSummary = false
     var onLocationTap: ((String) -> Void)?
 
     struct TextStats: Equatable, Sendable {
@@ -52,7 +53,7 @@ struct ClipPropertiesView: View {
     var body: some View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
-            if studioImage, item.contentType == .image, !item.isSensitive, !item.isMultiFileImage {
+            if compactSummary || (studioImage && item.contentType == .image && !item.isSensitive && !item.isMultiFileImage) {
                 if let app = item.sourceApp { appSourceRow(app) }
                 propRow(L10n.tr("detail.created"), formatTimeAgo(item.createdAt))
                     .help(formatDate(item.createdAt))
@@ -628,6 +629,10 @@ struct StudioImageCaption: View {
     @State private var inspector = false
 
     private var summary: String {
+        if item.contentType != .image {
+            if item.contentType == .link, let host = item.resolvedURL?.host() { return host }
+            return item.contentType.label
+        }
         var parts: [String] = []
         if let size = ImageAspectCache.pixelSize(for: item) {
             parts.append("\(Int(size.width)) × \(Int(size.height))")
@@ -645,7 +650,7 @@ struct StudioImageCaption: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.displayTitle ?? item.sourceImageFileURL?.lastPathComponent ?? item.contentType.label)
-                .font(.system(size: compact ? 15 : 17, weight: .semibold))
+                .font(.system(size: compact ? 15 : 17, weight: compact ? .medium : .semibold))
                 .lineLimit(1).truncationMode(.middle)
             Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -668,10 +673,11 @@ extension EnvironmentValues {
 
 struct StudioExpandImage: ViewModifier {
     let item: ClipItem
+    var expand: (() -> Void)?
     func body(content: Content) -> some View {
         content.environment(\.studioExpandButton, !item.isSensitive).overlay(alignment: .bottomTrailing) {
             if !item.isSensitive {
-                Button { QuickLookHelper.shared.toggle(item: item) } label: {
+                Button { if let expand { expand() } else { QuickLookHelper.shared.toggle(item: item) } } label: {
                     Image(systemName: "viewfinder")
                         .font(.system(size: 14))
                         .foregroundStyle(.white)

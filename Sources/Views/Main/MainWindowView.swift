@@ -1019,6 +1019,13 @@ struct MainWindowView: View {
         showCommandPalette = false
         guard let item = item ?? selectedClipItems.first else { return }
         switch action {
+        case .zoom:
+            QuickLookHelper.shared.toggle(item: item, reveal: previewReveal)
+        case .pick:
+            picking.toggle()
+            lastClickedID = nil
+        case .panelSettings:
+            openSettings(category: .quickPanel)
         case .paste:
             copyToClipboard(item)
         case .pasteAndDestroy:

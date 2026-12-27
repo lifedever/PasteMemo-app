@@ -32,6 +32,8 @@ final class CommandPalettePanel {
     static let willClose = Notification.Name("PasteMemo.paletteWillClose")
     private var departing: (card: NSPanel, shadow: NSPanel?)?
     private var opensDown = false
+    private var pivot: CGFloat = 0.75
+    private var interruptedExit: CATransform3D?
     private var generation = 0
 
     /// 主面板的 resignKey 监听用它判断「key 是被自家菜单拿走的」，不当成用户点了别处。
@@ -61,30 +63,17 @@ final class CommandPalettePanel {
     func show<Content: View>(
         content: Content,
         width: CGFloat,
-        maxHeight: CGFloat,
         parent: NSWindow,
         fromToolbar: Bool,
         shelfDock: ShelfPlacement.Dock?,
         onDismiss: @escaping () -> Void
     ) {
+        interruptedExit = departing?.card.contentView?.layer?.presentation()?.transform
         finishDeparture()
         self.onDismiss = onDismiss
         opensDown = shelfDock.map { $0 == .top } ?? fromToolbar
 
-        // 先量内容本身的高度，窗口必须和卡片一样高：窗口比卡片高出的那截在 key
-        // 窗口里会被铺上玻璃底，看着像卡片下面多出一块。
-        // 必须用 intrinsicContentSize：sizingOptions = [] 时 fittingSize 恒为 0，
-        // 之前被 clamp 成 maxHeight，窗口永远是上限高度（卡片矮的条目就露馅）。
-        let probe = NSHostingView(rootView: AnyView(content))
-        probe.sizingOptions = [.intrinsicContentSize]
-        probe.frame = NSRect(x: 0, y: 0, width: width, height: maxHeight)
-        probe.layoutSubtreeIfNeeded()
-        var measured = probe.intrinsicContentSize.height
-        if !(measured.isFinite) || measured < 40 || measured > maxHeight {
-            measured = maxHeight
-        }
-        let contentSize = NSSize(width: width, height: measured)
-
+        let contentSize = NSSize(width: width, height: CommandPaletteContent.cardHeight)
         let hosting = NSHostingView(rootView: AnyView(content))
         hosting.sizingOptions = []
         // 窗口没有标题栏可言，安全区整个关掉，卡片从窗口顶部铺起
@@ -123,6 +112,8 @@ final class CommandPalettePanel {
         self.shadowPanel = shadowPanel
 
         let panel = self.panel ?? makePanel()
+        panel.appearance = parent.effectiveAppearance
+        pivot = fromToolbar ? 1 - 17 / width : 0.68
         hosting.frame = NSRect(origin: .zero, size: frame.size)
         panel.setFrame(frame, display: false)
         if panel.parent == nil {
@@ -191,15 +182,15 @@ final class CommandPalettePanel {
     /// 玻璃采样期：内容挂上后先在全透明状态停这么久再开始淡入。玻璃第一帧按外观
     /// 画一版、背景采样回来才变成真玻璃，中间差一两帧；淡入从 0 起步的话文字会先于
     /// 玻璃被看到，卡片和内容像是分两次出现。两帧（约 33ms）够采样完成。
-    private static let glassSettleDelay: TimeInterval = 0.035
+    static let glassSettleDelay: TimeInterval = 0.035
 
     // Animate the live glass layer. Its model transform stays at identity for hit testing.
-    static func motion(opening: Bool, down: Bool, size: CGSize) -> CAKeyframeAnimation {
+    static func motion(opening: Bool, down: Bool, size: CGSize, pivot: CGFloat = 0.75) -> CAKeyframeAnimation {
         let animation = CAKeyframeAnimation(keyPath: "transform")
         let direction: CGFloat = down ? -1 : 1
         func pose(_ x: CGFloat, _ y: CGFloat, _ lift: CGFloat) -> NSValue {
             let offset = (1 - y) * size.height / 2 + lift
-            let translation = CATransform3DMakeTranslation((1 - x) * size.width * 0.25, direction * offset, 0)
+            let translation = CATransform3DMakeTranslation((1 - x) * size.width * (pivot - 0.5), direction * offset, 0)
             return NSValue(caTransform3D: CATransform3DScale(translation, x, y, 1))
         }
         let rest = pose(1, 1, 0)
@@ -236,11 +227,19 @@ final class CommandPalettePanel {
                 layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
                 layer.position = CGPoint(x: frame.midX, y: frame.midY)
                 CATransaction.commit()
-                let entry = Self.motion(opening: true, down: opensDown, size: hosting.bounds.size)
+                let entry = Self.motion(opening: true, down: opensDown, size: hosting.bounds.size, pivot: pivot)
+                if let interruptedExit {
+                    entry.values = [NSValue(caTransform3D: interruptedExit),
+                                    NSValue(caTransform3D: CATransform3DMakeScale(1.012, 1.012, 1)),
+                                    NSValue(caTransform3D: CATransform3DIdentity)]
+                    entry.keyTimes = [0, 0.74, 1]
+                    entry.duration = 0.185
+                    self.interruptedExit = nil
+                }
                 layer.add(entry, forKey: "palette")
             }
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.16
+                ctx.duration = 0.26 * 0.68
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 1
                 shadowPanel?.animator().alphaValue = 1
@@ -296,7 +295,7 @@ final class CommandPalettePanel {
             finishDeparture()
             return
         }
-        let exit = Self.motion(opening: false, down: opensDown, size: layer.bounds.size)
+        let exit = Self.motion(opening: false, down: opensDown, size: layer.bounds.size, pivot: pivot)
         if let current = layer.presentation()?.transform, let last = exit.values?.last {
             exit.values = [NSValue(caTransform3D: current), last]
         }

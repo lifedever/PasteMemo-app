@@ -93,16 +93,31 @@ struct ClipRowLayoutTests {
             return total
         }
 
-        let reference = try render(Text(item.content).font(.system(size: 14, weight: .regular))
-            .frame(width: 272, height: 30, alignment: .leading).padding(.leading, 68))
-        let regular = try ink(reference, lines: 0..<30)
-        #expect(regular > 0)
         for selected in [false, true] {
             for compact in [false, true] {
+                let reference = try render(Text(item.content).font(.system(size: compact ? 15 : 14, weight: .regular))
+                    .frame(width: 272, height: 30, alignment: .leading).padding(.leading, 68))
+                let regular = try ink(reference, lines: 0..<30)
+                #expect(regular > 0)
                 let image = try render(QuickClipRow(item: item, isSelected: selected, compact: compact).modelContainer(db))
                 let actual = try ink(image, lines: compact ? 4..<40 : 4..<30)
                 #expect(abs(actual - regular) < regular * 0.05, "selected=\(selected), compact=\(compact), ink=\(actual), regular=\(regular)")
             }
+        }
+    }
+
+    @Test func typeGlyphHasNoTile() throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "Example", contentType: .text)
+        db.mainContext.insert(item)
+        for compact in [true, false] {
+            let image = try render(QuickClipRow(item: item, isSelected: false, compact: compact).modelContainer(db))
+            // 两个取样点位于字形左边，一个在旧底板内，一个在底板外。
+            let y = image.pixelsHigh / 2
+            let outside = try #require(image.colorAt(x: 4, y: y))
+            let inside = try #require(image.colorAt(x: compact ? 26 : 23, y: y))
+            #expect(inside == outside)
         }
     }
 

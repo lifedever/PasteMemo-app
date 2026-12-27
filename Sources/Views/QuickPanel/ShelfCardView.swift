@@ -41,7 +41,6 @@ struct ShelfCardView: View {
     @Environment(\.studioAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
-    @State private var highlightedCode: AttributedString?
     @State private var characterCount: Int?
 
     private var width: CGFloat { ShelfCardMetrics.width }
@@ -59,20 +58,11 @@ struct ShelfCardView: View {
         .overlay {
             if isFocused || isPicked {
                 RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(accent.color.opacity(isFocused ? 1 : 0.66), lineWidth: isFocused ? 1.5 : 1)
+                    .strokeBorder(accent.ink(dark: colorScheme == .dark).opacity(isFocused ? 1 : 0.66), lineWidth: isFocused ? 1.5 : 1)
 
             }
         }
         .overlay(alignment: .topTrailing) {
-            if item.isPinned {
-                Image(systemName: "pin.fill").font(.system(size: 11))
-                    .foregroundStyle(accent.ink(dark: colorScheme == .dark))
-                    .frame(width: 23, height: 23)
-                    .modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: 9)))
-                    .padding(8)
-            }
-        }
-        .overlay(alignment: .topLeading) {
             if let pickOrder { pickBadge(pickOrder) }
         }
         .scaleEffect(reduceMotion || !isHovered ? 1 : 1.012)
@@ -84,129 +74,46 @@ struct ShelfCardView: View {
 
     // MARK: - 卡片面
 
-    @ViewBuilder
-    private var face: some View {
-        if item.isSensitive, !OptionKeyMonitor.shared.isOptionPressed {
-            sensitiveFace
-        } else if ShelfCardMetrics.isMultiFile(item) {
-            fileFace
+    private var cardTitle: String {
+        if item.isSensitive { return SensitiveTextMask.partial(item.content) }
+        if ShelfCardMetrics.isMultiFile(item) { return L10n.tr("shelf.card.files", filePaths.count) }
+        if let title = item.displayTitle, !title.isEmpty { return title }
+        if item.contentType == .link { return item.linkTitle ?? linkHost }
+        if item.contentType.isFileBased, let path = filePaths.first {
+            return URL(fileURLWithPath: path).lastPathComponent
+        }
+        return ShelfCardText.preview(of: item)
+    }
+
+    @ViewBuilder private var symbol: some View {
+        if item.isSensitive {
+            Image(systemName: "lock.shield")
+        } else if item.imageData != nil || item.isSingleFileBackedImage {
+            AsyncPreviewImageView(data: item.imageData, cacheKey: item.itemID,
+                                  maxPixelSize: 96, cornerRadius: 7, thumbnailSize: 96,
+                                  fallbackFileURL: item.imageData == nil ? item.sourceImageFileURL : nil,
+                                  contentMode: .fill)
+                .frame(width: 26, height: 26)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+        } else if item.contentType == .color, let color = ColorConverter.parse(item.content) {
+            RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: color.nsColor))
         } else {
-            switch item.contentType {
-            case .image: imageFace
-            case .link: linkFace
-            case .code: codeFace
-            case .color:
-                if let parsed = ColorConverter.parse(item.content) { colorFace(parsed) } else { textFace }
-            case .file, .document, .archive, .application, .video, .audio: fileFace
-            case .mixed:
-                if item.imageData != nil { imageFace } else { textFace }
-            default: textFace
-            }
+            StudioGlyph(symbol: item.contentType.studioIcon, size: 17)
         }
     }
 
-    private var textFace: some View {
-        let text = ShelfCardText.preview(of: item)
-        let parts = text.split(separator: "\n", maxSplits: 1)
-        let title = item.displayTitle ?? parts.first.map(String.init) ?? text
-        let body = title == parts.first.map(String.init) ? parts.dropFirst().joined() : text
-        return snippet(title: title) {
-            if !body.isEmpty { Text(body).lineLimit(3) }
+    private var face: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            symbol.frame(width: 26, height: 26)
+                .font(.system(size: 17))
+                .foregroundStyle(isFocused ? Color.primary : Color.secondary)
+            Text(cardTitle)
+                .font(.system(size: 15, weight: .regular))
+                .lineSpacing(4).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func snippet<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            StudioGlyph(symbol: item.contentType.studioIcon, size: 14)
-                .foregroundStyle(Color.secondary)
-            Text(title)
-                .font(.system(size: 14, weight: .regular))
-                .lineLimit(2)
-                .padding(.trailing, item.isPinned ? 14 : 0)
-            content().font(.system(size: 12)).lineSpacing(2).foregroundStyle(.secondary)
-        }
+        .padding(.horizontal, 14).padding(.top, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 12)
-        .padding(.top, 11)
-        .mask(bottomFade)
-    }
-
-    private var linkFace: some View {
-        snippet(title: item.linkTitle ?? linkHost) { Text(item.content).lineLimit(3) }
-    }
-
-    private var imageFace: some View {
-        AsyncPreviewImageView(
-            data: item.imageData,
-            cacheKey: item.itemID,
-            maxPixelSize: 320,
-            cornerRadius: 0,
-            thumbnailSize: 320,
-            fallbackFileURL: item.imageData == nil ? item.sourceImageFileURL : nil,
-            contentMode: .fill
-        )
-        .frame(width: width, height: ShelfCardMetrics.bodyHeight)
-        .clipped()
-        .allowsHitTesting(false)
-    }
-
-    private var codeFace: some View {
-        snippet(title: item.displayTitle ?? item.resolvedCodeLanguage?.displayName ?? item.contentType.label) {
-            Text(highlightedCode ?? AttributedString(codeSnippet))
-                .font(.system(size: 10.5, design: .monospaced))
-                .lineLimit(3)
-        }
-        .task(id: "\(item.itemID)-\(colorScheme == .dark)") { await highlightCode() }
-    }
-
-    private func colorFace(_ parsed: ParsedColor) -> some View {
-        let color = Color(nsColor: parsed.nsColor)
-        return VStack(alignment: .leading, spacing: 10) {
-            RoundedRectangle(cornerRadius: 7).fill(color).frame(width: 28, height: 28)
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(.primary.opacity(0.08)))
-            Text(item.content.trimmingCharacters(in: .whitespacesAndNewlines))
-                .font(.system(size: 14, design: .monospaced)).lineLimit(2)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .help(parsed.formatted(parsed.alternateFormat))
-    }
-
-    private var fileFace: some View {
-        let paths = filePaths
-        return VStack(spacing: 10) {
-            if paths.count > 1 {
-                ZStack {
-                    ForEach(Array(paths.prefix(3).enumerated()), id: \.offset) { index, path in
-                        fileIcon(path, size: 40)
-                            .rotationEffect(.degrees(Double(index - 1) * 10))
-                            .offset(x: CGFloat(index - 1) * 14)
-                    }
-                }
-                .frame(height: 48)
-            } else {
-                fileIcon(paths.first ?? "", size: 46)
-            }
-            Text(item.displayTitle ?? URL(fileURLWithPath: paths.first ?? "").lastPathComponent)
-                .font(.system(size: 12))
-                .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .padding(.horizontal, 12)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var sensitiveFace: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(.orange)
-            Text(SensitiveTextMask.partial(item.content))
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - 底栏
@@ -214,26 +121,24 @@ struct ShelfCardView: View {
     /// 长按 ⌘ 时隐藏时间，有编号的卡片用编号替换来源图标。
     private var metaLine: some View {
         HStack(spacing: 5) {
-            if case let .shortcut(shortcutNumber?) = accessory {
-                Text("⌘\(shortcutNumber)")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
-                    .frame(height: 16)
-                    .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4))
-            } else if let icon = appIcon(forBundleID: item.sourceAppBundleID, name: item.sourceApp) {
-                Image(nsImage: icon).resizable().frame(width: 14, height: 14)
-            }
             Text(item.sourceApp ?? item.contentType.label)
-                .lineLimit(1)
+                .font(.system(size: 12)).lineLimit(1)
             Spacer(minLength: 2)
-            if case .time = accessory {
-                Text(formatTimeAgo(item.lastUsedAt)).lineLimit(1).monospacedDigit()
+            if item.isPinned {
+                Image(systemName: "pin.fill").font(.system(size: 11))
+                    .foregroundStyle(accent.ink(dark: colorScheme == .dark))
+            }
+            switch accessory {
+            case .time:
+                Text(formatTimeAgo(item.lastUsedAt)).lineLimit(1).monospacedDigit().fixedSize()
+            case .shortcut(let number?):
+                PanelKeycaps(keys: ["⌘ \(number)"])
+            case .shortcut(nil): EmptyView()
             }
         }
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 14).padding(.bottom, 10)
         .help(info ?? "")
         .task(id: item.itemID) { await countCharacters() }
     }
@@ -287,10 +192,6 @@ struct ShelfCardView: View {
         return Color.primary.opacity(isHovered ? 0.1 : 0.052)
     }
 
-    private var bottomFade: LinearGradient {
-        LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
-    }
-
     private var linkHost: String {
         guard let host = item.resolvedURL?.host() else { return item.content }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
@@ -300,33 +201,5 @@ struct ShelfCardView: View {
         item.content.components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-    }
-
-    private func fileIcon(_ path: String, size: CGFloat) -> some View {
-        Image(nsImage: ImageCache.shared.fileIcon(forPath: path))
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: size, height: size)
-    }
-
-    /// 卡片里只看得到前十几行，高亮也只高亮这一段
-    private var codeSnippet: String {
-        let lines = item.content.prefix(800).split(separator: "\n", omittingEmptySubsequences: false).prefix(14)
-        return lines.joined(separator: "\n")
-    }
-
-    private func highlightCode() async {
-        let snippet = codeSnippet
-        let language = item.resolvedCodeLanguage ?? CodeDetector.detectLanguage(snippet) ?? .unknown
-        let tokens = await SyntaxHighlightWorker.shared.highlight(code: snippet, language: language.hljsName)
-        guard !Task.isCancelled else { return }
-        let theme = colorScheme == .dark ? SyntaxTheme.dark : SyntaxTheme.light
-        var result = AttributedString()
-        for token in tokens {
-            var piece = AttributedString(token.text)
-            piece.foregroundColor = Color(nsColor: token.scope.map { theme.color(forScope: $0) } ?? theme.plain)
-            result += piece
-        }
-        highlightedCode = result
     }
 }

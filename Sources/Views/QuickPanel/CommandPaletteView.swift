@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 enum CommandAction: Hashable {
     case paste
+    case zoom, pick, panelSettings
     /// Paste the item, then delete it from history with an 8s undo window.
     /// Intended for one-shot values (OTP codes, temporary tokens) that should
     /// leave no trace after use. Suppressed for pinned / favourited items and
@@ -49,6 +50,9 @@ enum CommandAction: Hashable {
 
     var icon: String {
         switch self {
+        case .zoom: "eye"
+        case .pick: "checklist"
+        case .panelSettings: "slider.horizontal.3"
         case .paste: "doc.on.clipboard"
         case .pasteAndDestroy: "flame"
         case .cmdEnter: "textformat"
@@ -73,6 +77,9 @@ enum CommandAction: Hashable {
 
     var label: String {
         switch self {
+        case .zoom: L10n.tr("quick.preview")
+        case .pick: L10n.tr("studio.select")
+        case .panelSettings: L10n.tr("settings.quickPanel")
         case .paste: L10n.tr("cmd.paste")
         case .pasteAndDestroy: L10n.tr("cmd.pasteAndDestroy")
         case .cmdEnter(let label, _): label
@@ -92,13 +99,14 @@ enum CommandAction: Hashable {
         case .toggleSensitive(let sensitive): sensitive ? L10n.tr("sensitive.unmarkSensitive") : L10n.tr("sensitive.markSensitive")
         case .edit: L10n.tr("action.edit")
         case .merge: L10n.tr("action.merge")
-        case .delete: L10n.tr("cmd.delete")
+        case .delete: L10n.tr("storage.deleteRecords")
         case .runRule(_, let displayName): displayName
         }
     }
 
     var shortcutKey: String? {
         switch self {
+        case .zoom, .pick, .panelSettings: nil
         case .paste: "V"
         case .pasteAndDestroy: "B"
         case .cmdEnter(_, let hasKey): hasKey ? "P" : nil
@@ -123,6 +131,7 @@ enum CommandAction: Hashable {
 
     var keyCode: Int? {
         switch self {
+        case .zoom, .pick, .panelSettings: nil
         case .paste: 9       // V
         case .pasteAndDestroy: 11 // B
         case .cmdEnter(_, let hasKey): hasKey ? 35 : nil // P
@@ -161,7 +170,7 @@ enum CommandAction: Hashable {
         case .openLink, .pasteEntityCode,
              .retryOCR, .pasteOCR, .openInPreview, .showInFinder: 1
         case .copy, .addToRelay: 2
-        case .edit, .split, .pin, .toggleSensitive, .merge, .delete: 3
+        case .edit, .split, .pin, .toggleSensitive, .merge, .delete, .pick, .zoom, .panelSettings: 3
         case .runRule: 4
         }
     }
@@ -237,6 +246,14 @@ struct CommandPaletteContent: View {
     /// false：保持 popover 形态需要的固定宽度 + presentationBackground——主窗口
     /// 仍走 popover，那条路径不能动。
     var embedded: Bool = false
+    var toolbar = false
+    var opensDown = false
+    var showsPreviewKey = true
+    var enlargedLabel = false
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
+    @State private var entered = false
+    @State private var departing = false
 
     @State private var selectedIndex = 0
     @State private var filtering = false
@@ -302,10 +319,18 @@ struct CommandPaletteContent: View {
         return list
     }
 
-    private var actions: [CommandAction] {
+    var actions: [CommandAction] {
         guard item?.isGone != true else { return [] }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return term.isEmpty ? availableActions : availableActions.filter { $0.label.localizedCaseInsensitiveContains(term) }
+        var ordered = availableActions
+        if !isMultiSelected, let item {
+            var first: [CommandAction] = [.paste, .copy]
+            if QuickLookHelper.shared.allowsPreview(item, reveal: reveal) { first.append(.zoom) }
+            first += [.pin(isPinned: item.isPinned), .addToRelay, .pick, .delete]
+            ordered = first + ordered.filter { !first.contains($0) }
+        }
+        if toolbar { ordered.insert(.panelSettings, at: 0) }
+        return term.isEmpty ? ordered : ordered.filter { displayLabel(for: $0).localizedCaseInsensitiveContains(term) }
     }
 
     private var availableActions: [CommandAction] {
@@ -388,8 +413,7 @@ struct CommandPaletteContent: View {
 
     /// Digit shortcut to display next to a rule row (1-indexed). Only rules
     /// map to digits 1–5; earlier built-in commands keep their letter keys.
-    private func digitForAction(at index: Int) -> String? {
-        guard !filtering else { return nil }
+    private func digitForAction(at index: Int, in actions: [CommandAction]) -> String? {
         let action = actions[index]
         guard case .runRule = action else { return nil }
         let ruleIndex = actions[..<index].reduce(0) { count, a in
@@ -411,85 +435,102 @@ struct CommandPaletteContent: View {
         }
     }
 
-    // Keep the single-letter commands live until the user explicitly enters search.
     private var paletteBody: some View {
-        VStack(spacing: 0) {
+        let rows = actions
+        return VStack(spacing: 0) {
             HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").font(.system(size: 14))
+                    .frame(width: 16).foregroundStyle(.secondary)
                 if filtering {
                     TextField(L10n.tr("cmd.search"), text: $query)
                         .accessibilityLabel(L10n.tr("cmd.search"))
                         .textFieldStyle(.plain)
                         .focused($filterFocused)
                         .onAppear { filterFocused = true }
-                    Button { filtering = false; query = "" } label: {
+                    Button { query = ""; filtering = false } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
                     .accessibilityLabel(L10n.tr("quick.close"))
                     .buttonStyle(.plain)
                 } else {
+                    // 搜索框真正进入编辑态后，字母键不能触发粘贴或删除。
                     Button { filtering = true } label: {
-                        Text(L10n.tr("cmd.search")).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        Text(L10n.tr("cmd.search"))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
             .font(.system(size: 14))
-            .padding(.horizontal, 11)
-            .frame(height: 38)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
-                    rowsStack
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            if !rows.isEmpty, let item, !item.isGone, !isMultiSelected {
+                                PaletteThumbnail(item: item)
+                            }
+                            Text(rows.isEmpty ? L10n.tr("empty.noResults") : paletteTitle)
+                                .font(.system(size: 12)).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 11).padding(.bottom, 3).frame(height: 32)
+                        .id(-1)
+                        ForEach(Array(rows.enumerated()), id: \.offset) { index, action in
+                            commandRow(action: action, isSelected: selectedIndex == index,
+                                       digit: digitForAction(at: index, in: rows))
+                                .onTapGesture { execute(action) }
+                                .onHover { if $0 { hoverSelect(index) } }
+                                .id(index)
+                                .opacity(entered ? 1 : 0.45)
+                                .offset(y: entered ? 0 : (opensDown ? -5 : 5))
+                                .animation(animate ? .timingCurve(0.22, 0.76, 0.2, 1,
+                                    duration: Self.rowDuration(index: index, down: opensDown)).delay(entryDelay) : nil, value: entered)
+                        }
+                    }
                 }
                 .onChange(of: selectedIndex) { _, newValue in
-                    if selectionFromHover {
-                        selectionFromHover = false
-                        return
-                    }
+                    if selectionFromHover { selectionFromHover = false; return }
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
-                        proxy.scrollTo(newValue)
+                        proxy.scrollTo(newValue == 0 ? -1 : newValue)
                     }
                 }
                 .onChange(of: query) {
                     selectedIndex = 0
                     selectionFromHover = false
-                    proxy.scrollTo(0, anchor: .top)
+                    proxy.scrollTo(-1, anchor: .top)
                 }
             }
         }
         .padding(7)
-        .frame(maxHeight: 390)
+        .frame(height: Self.cardHeight)
     }
 
-    private var rowsStack: some View {
-        VStack(spacing: 1) {
-            if actions.isEmpty {
-                Text(L10n.tr("empty.noResults")).foregroundStyle(.secondary).padding()
-            } else {
-                Text(paletteTitle)
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 11).frame(height: 32)
-            }
-            ForEach(Array(actions.enumerated()), id: \.element) { index, action in
-                commandRow(action: action, isSelected: selectedIndex == index, index: index)
-                    .onTapGesture { execute(action) }
-                    .onHover { if $0 { hoverSelect(index) } }
-                    // scrollTo 的锚点
-                    .id(index)
-            }
-        }
+    static let cardHeight: CGFloat = 7 + 36 + 32 + 7 * 36 + 7
+    static func rowDuration(index: Int, down: Bool) -> Double {
+        0.160 + 0.011 * Double(down ? min(index, 6) : max(0, 7 - index))
+    }
+    private var entryDelay: TimeInterval { embedded ? CommandPalettePanel.glassSettleDelay : 0 }
+
+    private var animate: Bool {
+        !reduceMotion && (!embedded || QuickPanelWindowController.shared.isLaunchAnimationEnabled)
     }
 
     var body: some View {
         paletteBody
+            .blur(radius: animate && embedded ? (departing ? 3 : entered ? 0 : 5) : 0)
+            .animation(animate ? .timingCurve(0.2, 0.68, 0.25, 1, duration: 0.177).delay(entryDelay) : nil, value: entered)
+            .animation(animate ? .timingCurve(0.45, 0, 0.9, 0.65, duration: 0.15) : nil, value: departing)
             .modifier(StudioEntrance(kind: .popup, enabled: !embedded, elastic: true))
             .modifier(StudioTint())
             .modifier(PaletteChrome(embedded: embedded))
-            .onAppear {
+        .onAppear {
+            entered = true
+            pointerAtKeyboardMove = NSEvent.mouseLocation
             installKeyMonitor()
             installFlagsMonitor()
             loadEntities()
@@ -498,7 +539,7 @@ struct CommandPaletteContent: View {
         // 不重算就会拿上一条的链接 / 码去执行。
         .onChange(of: item?.itemID) { _, _ in selectedIndex = 0; loadEntities() }
         .onReceive(NotificationCenter.default.publisher(for: CommandPalettePanel.willClose)) { _ in
-            if embedded { removeKeyMonitor(); removeFlagsMonitor() }
+            if embedded { departing = true; removeKeyMonitor(); removeFlagsMonitor() }
         }
         .onDisappear {
             removeKeyMonitor()
@@ -516,42 +557,46 @@ struct CommandPaletteContent: View {
     private func displayLabel(for action: CommandAction) -> String {
         let suffix = isOptionPressed ? L10n.tr("cmd.andNewLine") : ""
         switch action {
+        case .zoom where enlargedLabel: return L10n.tr("quick.expandPreview")
         case .paste, .cmdEnter: return action.label + suffix
         default: return action.label
         }
     }
 
-    private func commandRow(action: CommandAction, isSelected: Bool, index: Int) -> some View {
-        let ruleDigit = digitForAction(at: index)
+    func keycaps(for action: CommandAction, digit: String?) -> [String] {
+        switch action {
+        case .paste: ["↵"]
+        case .copy: ["⌘", "C"]
+        case .zoom: showsPreviewKey ? [L10n.tr("relay.settings.postPasteKey.space")] : []
+        case .pin: ["⌘", "P"]
+        case .delete: ["⌘", "⌫"]
+        case .pick, .addToRelay, .panelSettings: []
+        default: (action.shortcutKey ?? digit).map { [$0] } ?? []
+        }
+    }
+
+    private func commandRow(action: CommandAction, isSelected: Bool, digit: String?) -> some View {
+        let danger = action.isDestructive && isSelected
+        let red = Color.pm(scheme == .dark ? 0xff918a : 0xa82721)
         return HStack(spacing: 11) {
             Image(systemName: action.icon)
-                .font(.system(size: 14))
-                .frame(width: 18)
-                .foregroundStyle(
-                    action.isDestructive ? .red : Color.secondary
-                )
+                .font(.system(size: 14)).frame(width: 16)
+                .foregroundStyle(danger ? red : isSelected ? accent.ink(dark: scheme == .dark) : Color.secondary)
             Text(displayLabel(for: action))
-                .font(.system(size: 14))
-                .foregroundStyle(action.isDestructive ? .red : .primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 12)
-            if !filtering, let key = action.shortcutKey ?? ruleDigit {
-                // 独立圆角小方块 + 细描边，而不是一块糊上去的浅灰底
-                Text(key)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.primary.opacity(0.10), lineWidth: 0.5)
-                    )
+                .font(.system(size: 14)).foregroundStyle(danger ? red : Color.primary)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            PanelKeycaps(keys: keycaps(for: action, digit: digit))
+        }
+        .padding(.horizontal, 10).frame(height: 36)
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 11)
+                    .fill(.primary.opacity(0.085))
+                    .overlay(RoundedRectangle(cornerRadius: 11).fill(LinearGradient(
+                        colors: [accent.color.opacity(0.17), .clear], startPoint: .leading, endPoint: .trailing)))
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 36)
-        .background(HistorySelection(selected: isSelected))
         .contentShape(Rectangle())
     }
 
@@ -588,8 +633,23 @@ struct CommandPaletteContent: View {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let code = Int(event.keyCode)
             let hasControl = event.modifierFlags.contains(.control)
-            if code == 3, event.modifierFlags.contains(.command) { filtering = true; return nil }
-            if filtering, (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+            if code == 3, event.modifierFlags.contains(.command) {
+                filtering = true
+                filterFocused = true
+                return nil
+            }
+            if (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+            if !filtering && query.isEmpty {
+                let command = event.modifierFlags.contains(.command)
+                if command && code == 35, let pin = actions.first(where: { if case .pin = $0 { return true }; return false }) {
+                    execute(pin); return nil
+                }
+                if command && code == 51 && actions.contains(.delete) { execute(.delete); return nil }
+                if code == 49 && !command && showsPreviewKey && actions.contains(.zoom) {
+                    if !event.isARepeat { execute(.zoom) }
+                    return nil
+                }
+            }
             if filtering, ![53, 126, 125, 36].contains(code),
                !(event.modifierFlags.contains(.command) && (code == 40 || code == 13)) { return event }
             switch code {
@@ -604,6 +664,9 @@ struct CommandPaletteContent: View {
                 if hasControl {
                     moveSelection(by: -1)
                     return nil
+                }
+                if let match = actions.first(where: { $0.keyCode == code }) {
+                    execute(match); return nil
                 }
                 return event
             case 45: // N
@@ -659,5 +722,34 @@ struct CommandPaletteContent: View {
 
     private func removeFlagsMonitor() {
         if let m = flagsMonitor { NSEvent.removeMonitor(m); flagsMonitor = nil }
+    }
+}
+
+struct PanelKeycaps: View {
+    let keys: [String]
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+                Text(key).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4).frame(minWidth: 19, minHeight: 19)
+                    .background(.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
+            }
+        }.fixedSize()
+    }
+}
+
+private struct PaletteThumbnail: View {
+    let item: ClipItem
+    @ViewBuilder var body: some View {
+        if item.isSensitive {
+            Image(systemName: "lock").frame(width: 17)
+        } else if let data = item.imageData, let image = ImageCache.shared.thumbnail(for: data, key: item.itemID) {
+            Image(nsImage: image).resizable().scaledToFill().frame(width: 17, height: 17)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+        } else if item.contentType == .color, let color = ColorConverter.parse(item.content) {
+            RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: color.nsColor)).frame(width: 17, height: 17)
+        } else {
+            StudioGlyph(symbol: item.contentType.studioIcon, size: 14).frame(width: 17)
+        }
     }
 }
