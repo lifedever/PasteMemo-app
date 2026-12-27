@@ -784,7 +784,7 @@ struct QuickPanelPane: View {
             Color.clear.frame(width: 14, height: 1)
             tabItemLabel(.pinned)
             Spacer(minLength: 0)
-            Toggle("", isOn: tabItemVisibleBinding(.pinned))
+            Toggle("", isOn: Self.tabVisibility(.pinned, storage: $quickPanelHiddenTabTypes))
                 .accessibilityLabel(QuickPanelTabItem.pinned.label)
                 .toggleStyle(SettingsSwitch(compact: true))
         }
@@ -801,7 +801,7 @@ struct QuickPanelPane: View {
                 .frame(width: 14)
             tabItemLabel(item)
             Spacer(minLength: 0)
-            Toggle("", isOn: tabItemVisibleBinding(item))
+            Toggle("", isOn: Self.tabVisibility(item, storage: $quickPanelHiddenTabTypes))
                 .accessibilityLabel(item.label)
                 .toggleStyle(SettingsSwitch(compact: true))
         }
@@ -821,20 +821,20 @@ struct QuickPanelPane: View {
 
     /// 存的是「隐藏集合」而不是「显示集合」：这样新增分类时默认可见，
     /// 老用户的配置不会把它挡在外面（同 typeOrder 里 missing 自动追加的取舍）。
-    private func tabItemVisibleBinding(_ item: QuickPanelTabItem) -> Binding<Bool> {
+    static func tabVisibility(_ item: QuickPanelTabItem, storage: Binding<String>) -> Binding<Bool> {
         Binding(
             get: {
-                !QuickPanelSettings.hiddenTabIDs(from: quickPanelHiddenTabTypes).contains(item.storageID)
+                !QuickPanelSettings.hiddenTabIDs(from: storage.wrappedValue).contains(item.storageID)
             },
             set: { visible in
-                var hidden = QuickPanelSettings.hiddenTabIDs(from: quickPanelHiddenTabTypes)
+                var hidden = QuickPanelSettings.hiddenTabIDs(from: storage.wrappedValue)
                 if visible {
                     hidden.remove(item.storageID)
                 } else {
                     hidden.insert(item.storageID)
                 }
-                // 按默认顺序落盘，便于人肉核对 defaults
-                quickPanelHiddenTabTypes = QuickPanelSettings.defaultTabOrderIDs
+                // 置顶不参与拖动排序，但和其他分类一样可以隐藏。
+                storage.wrappedValue = ([QuickPanelSettings.pinnedTabID] + QuickPanelSettings.defaultTabOrderIDs)
                     .filter { hidden.contains($0) }
                     .joined(separator: ",")
             }

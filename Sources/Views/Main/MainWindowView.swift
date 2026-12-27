@@ -39,6 +39,18 @@ struct MainWindowView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var store = ClipItemStore()
     static let defaultSize = NSSize(width: 1024, height: 624)
+    static let minimumSize = NSSize(width: 800, height: 500)
+
+    static func configure(_ window: NSWindow) {
+        window.toolbarStyle = .unified
+        window.toolbar = NSToolbar(identifier: "MainTrafficLights")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.level = UserDefaults.standard.bool(forKey: "alwaysOnTop") ? .floating : .normal
+        window.contentMinSize = minimumSize
+    }
+
     @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsSidebar = true
@@ -93,22 +105,35 @@ struct MainWindowView: View {
     }
 
     var body: some View {
+        // Each HSplitView column has its own hosting view and inherits the
+        // title bar inset again. Our 61 pt headers already clear the traffic lights.
         HSplitView {
             if showsSidebar {
                 sidebar
                     .frame(minWidth: 160, idealWidth: 191, maxWidth: 220)
-                    .background(SettingsBackdrop())
-                    .background(MainSplitSizing())
+                    .background {
+                        SettingsBackdrop()
+                        LinearGradient(colors: [
+                            accent.color.opacity(scheme == .dark ? 0.09 : 0.055),
+                            .clear,
+                            accent.color.opacity(0.035)
+                        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .background(Color.pm(scheme == .dark ? 0x212127 : 0xf5f5fc).opacity(0.64))
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
             }
             historyColumn
                 .frame(minWidth: 250, idealWidth: 318, maxWidth: 450)
+                .background(MainSplitSizing(showsSidebar: showsSidebar))
+                .ignoresSafeArea(.container, edges: .top)
             VStack(spacing: 0) {
                 detailHeader
                 detailView
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 270, maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.pm(scheme == .dark ? 0x232325 : 0xfcfcfd))
             .layoutPriority(1)
+            .ignoresSafeArea(.container, edges: .top)
         }
         .environment(\.studioAccent, accent)
         .tint(accent.color)
@@ -356,10 +381,13 @@ struct MainWindowView: View {
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.86))
                 .frame(width: 32, height: 32)
                 .contentShape(Circle())
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(.primary)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .frame(width: 32, height: 32)
         .modifier(GlassSurface(shape: Circle()))
         .accessibilityLabel(L10n.tr("studio.source")).help(L10n.tr("studio.source"))
     }
@@ -1358,19 +1386,40 @@ struct MainWindowView: View {
         } else if selectedItems.count > 1 {
             multiSelectView
         } else {
-            VStack(spacing: 16) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 64, height: 64)
-                    .opacity(0.6)
+            VStack(spacing: 7) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(accent.color.gradient)
+                        .frame(width: 70, height: 68)
+                        .rotationEffect(.degrees(-8))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Capsule().fill(accent.color).frame(width: 18, height: 4)
+                        ForEach([36, 30, 34, 23], id: \.self) { width in
+                            Capsule().fill(Color.black.opacity(0.16)).frame(width: CGFloat(width), height: 3)
+                        }
+                    }
+                    .frame(width: 58, height: 74)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                    .shadow(color: .black.opacity(0.13), radius: 5, y: 2)
+                    .rotationEffect(.degrees(11)).offset(x: 24)
+                    SettingsArtwork.vista.image.scaledToFill()
+                        .frame(width: 63, height: 46)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.white, lineWidth: 3))
+                        .shadow(color: .black.opacity(0.15), radius: 5, y: 3)
+                        .rotationEffect(.degrees(-10)).offset(x: -23, y: 9)
+                }
+                .frame(height: 104)
+                .accessibilityHidden(true)
                 Text(L10n.tr("detail.select"))
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 16, weight: .semibold))
                 Text(L10n.tr("detail.selectHint"))
                     .font(.system(size: 13))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 61)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -1778,29 +1827,86 @@ struct WrappingHStack: Layout {
     }
 }
 
-/// AppKit may ignore idealWidth on the first layout of a hosted HSplitView.
-/// Seed the two dividers once. Later drags remain entirely native.
+/// SwiftUI's idealWidth is only a hint. Apply saved widths after the split
+/// has its columns, before observing divider moves. Keep the same history
+/// preference when the sidebar is hidden.
 struct MainSplitSizing: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let anchor = NSView()
-        DispatchQueue.main.async { [weak anchor] in
-            var parent = anchor?.superview
-            while let view = parent {
-                if let split = view as? NSSplitView, split.arrangedSubviews.count == 3 {
-                    // Setting the second divider redistributes space across both
-                    // preceding columns unless the sidebar holds its width.
-                    split.setPosition(191, ofDividerAt: 0)
-                    let sidebar = (split.delegate as? NSSplitViewController)?.splitViewItems.first
-                    let priority = sidebar?.holdingPriority
-                    sidebar?.holdingPriority = .init(999)
-                    split.setPosition(191 + split.dividerThickness + 318, ofDividerAt: 1)
-                    if let priority { sidebar?.holdingPriority = priority }
-                    break
-                }
-                parent = view.superview
+    var defaults: UserDefaults = .standard
+    var showsSidebar = true
+
+    final class Anchor: NSView {
+        private static let key = "MainManagerWindow.columnWidths"
+        private weak var split: NSSplitView?
+        private var previousWidth: CGFloat = 0
+        private var previousColumns: [CGFloat] = []
+        var defaults: UserDefaults = .standard
+        var showsSidebar: Bool? {
+            didSet {
+                guard showsSidebar != oldValue else { return }
+                detach()
+                DispatchQueue.main.async { [weak self] in self?.attach() }
             }
         }
-        return anchor
+
+        func detach() {
+            NotificationCenter.default.removeObserver(self, name: NSSplitView.didResizeSubviewsNotification,
+                                                      object: split)
+            split = nil
+        }
+
+        private var widths: [String: CGFloat] {
+            defaults.dictionary(forKey: Self.key) as? [String: CGFloat] ?? [:]
+        }
+
+        private func attach() {
+            var parent = superview
+            while let view = parent, !(view is NSSplitView) { parent = view.superview }
+            guard let splitView = parent as? NSSplitView, split == nil,
+                  let showsSidebar, splitView.arrangedSubviews.count == (showsSidebar ? 3 : 2) else { return }
+            let saved = widths
+            let history = saved["history"] ?? 318
+            if showsSidebar {
+                splitView.setPosition(saved["sidebar"] ?? 191, ofDividerAt: 0)
+                let sidebar = (splitView.delegate as? NSSplitViewController)?.splitViewItems.first
+                let priority = sidebar?.holdingPriority
+                sidebar?.holdingPriority = .init(999)
+                let origin = splitView.arrangedSubviews[0].frame.width + splitView.dividerThickness
+                splitView.setPosition(origin + history, ofDividerAt: 1)
+                if let priority { sidebar?.holdingPriority = priority }
+            } else {
+                splitView.setPosition(history, ofDividerAt: 0)
+            }
+            split = splitView
+            previousWidth = splitView.bounds.width
+            previousColumns = splitView.arrangedSubviews.dropLast().map { $0.frame.width }
+            NotificationCenter.default.addObserver(self, selector: #selector(resized),
+                name: NSSplitView.didResizeSubviewsNotification, object: splitView)
+        }
+
+        @objc private func resized() {
+            guard let split, let showsSidebar,
+                  split.arrangedSubviews.count == (showsSidebar ? 3 : 2) else { return }
+            let columns = split.arrangedSubviews.dropLast().map { $0.frame.width }
+            defer {
+                previousWidth = split.bounds.width
+                previousColumns = columns
+            }
+            // AppKit also posts during window resizing and sidebar transitions.
+            guard !split.inLiveResize, previousWidth == split.bounds.width,
+                  previousColumns != columns else { return }
+            var saved = widths
+            if showsSidebar { saved["sidebar"] = columns[0] }
+            saved["history"] = columns.last
+            defaults.set(saved, forKey: Self.key)
+        }
     }
-    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+
+    func updateNSView(_ view: Anchor, context: Context) {
+        view.defaults = defaults
+        view.showsSidebar = showsSidebar
+    }
+
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.detach() }
 }

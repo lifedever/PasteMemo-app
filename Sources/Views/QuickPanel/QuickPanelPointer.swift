@@ -17,10 +17,14 @@ struct QuickPanelClicks {
         let previous = lastTap
         lastTap = nil
         if flags.contains(.control) { return .ignore } // ⌃ 单击走右键菜单
-        if flags.contains(.command) { return .toggle }
+        if flags.contains(.command) || (picking && !flags.contains(.shift)) {
+            // The first click may uncheck the last item and exit selection.
+            // Keep it for single-click duplicate suppression, never for double-click paste.
+            if singleClick { lastTap = (id, time) }
+            return .toggle
+        }
         if flags.contains(.shift) { return .extend }
 
-        if picking { return .toggle }
         if singleClick {
             // 置顶时面板不会消失，双击的第二下不能再贴一次。
             if clickCount == 2, previous?.id == id { return .ignore }
@@ -32,6 +36,103 @@ struct QuickPanelClicks {
         }
         lastTap = (id, time)
         return .select
+    }
+}
+
+/// The list, grid and shelf share the same selection and click history.
+/// A checked item is different from the single row focused on opening.
+struct PanelSelection {
+    typealias ID = PersistentIdentifier
+    var ids: Set<ID> = []
+    var focus: ID?
+    var anchor: ID?
+    private var order: [ID] = []
+    private var explicit = false
+    private var clicks = QuickPanelClicks()
+
+    var isPicking: Bool { explicit || ids.count > 1 }
+
+    func ordered(in rows: [ID]) -> [ID] {
+        let checked = order.filter(ids.contains)
+        let seen = Set(checked)
+        return checked + rows.filter { ids.contains($0) && !seen.contains($0) }
+    }
+
+    mutating func resetClicks() { clicks = QuickPanelClicks() }
+
+    mutating func endPicking() {
+        explicit = false
+        order = []
+    }
+
+    mutating func select(_ id: ID) {
+        endPicking()
+        ids = [id]
+        focus = id
+        anchor = id
+    }
+
+    mutating func toolbar(order rows: [ID]) {
+        if isPicking {
+            if let id = focus ?? ids.first { select(id) } else { endPicking() }
+        } else {
+            explicit = true
+            order = ordered(in: rows)
+        }
+    }
+
+    mutating func space(order rows: [ID]) {
+        guard let id = focus ?? ids.first else { return }
+        if isPicking {
+            toggle(id, rows: rows)
+        } else {
+            select(id)
+            explicit = true
+            order = [id]
+        }
+    }
+
+    private mutating func toggle(_ id: ID, rows: [ID]) {
+        order = ordered(in: rows)
+        if ids.remove(id) != nil {
+            order.removeAll { $0 == id }
+            if anchor == id { anchor = order.first }
+        } else {
+            ids.insert(id)
+            order.append(id)
+            anchor = anchor ?? id
+        }
+        focus = id
+        explicit = !ids.isEmpty
+        if ids.isEmpty { select(id) }
+    }
+
+    mutating func extend(to id: ID, from start: ID, rows: [ID]) {
+        guard let range = ClipHistorySelectionHelper.rangeSelection(
+            orderedIDs: rows, anchorID: start, targetID: id
+        ) else { select(id); return }
+        ids = range
+        anchor = start
+        focus = id
+        order = []
+        explicit = ids.count > 1
+    }
+
+    mutating func tap(_ id: ID, flags: NSEvent.ModifierFlags, single: Bool,
+                      time: TimeInterval, count: Int, order rows: @autoclosure () -> [ID]) -> QuickPanelClicks.Action {
+        let action = clicks.action(for: id, singleClick: single, flags: flags, picking: isPicking,
+                                   time: time, clickCount: count)
+        switch action {
+        case .ignore: break
+        case .toggle: toggle(id, rows: rows())
+        case .extend:
+            let start = ClipHistorySelectionHelper.resolvedAnchor(
+                existingAnchor: anchor, focusedID: focus == id ? nil : focus,
+                fallbackSelectedID: ids.first, targetID: id)
+            extend(to: id, from: start, rows: rows())
+        case .paste, .select: select(id)
+        }
+        return action
     }
 }
 

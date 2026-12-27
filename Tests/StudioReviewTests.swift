@@ -1,0 +1,231 @@
+import AppKit
+import SwiftData
+import SwiftUI
+import Testing
+@testable import PasteMemo
+
+@Suite("Studio review regressions")
+@MainActor
+struct StudioReviewTests {
+    @Test("Selection state drives the next plain tap for all click preferences")
+    func pickThenTap() {
+        let ids = (1...4).map { ClipItem(content: "\($0)", contentType: .text).persistentModelID }
+        for single in [true, false] {
+            for start in ["space", "command", "shift", "toolbar"] {
+                var state = PanelSelection()
+                state.select(ids[0])
+                switch start {
+                case "space": state.space(order: ids)
+                case "toolbar": state.toolbar(order: ids)
+                default:
+                    _ = state.tap(ids[1], flags: start == "command" ? .command : .shift,
+                                  single: single, time: 1, count: 1, order: ids)
+                }
+                let before = state.ids
+                #expect(before.contains(ids[0]))
+                #expect(state.tap(ids[2], flags: [], single: single, time: 2, count: 1, order: ids) == .toggle)
+                #expect(state.ids == before.union([ids[2]]))
+                #expect(state.tap(ids[2], flags: [], single: single, time: 2.05, count: 2, order: ids) == .toggle)
+                #expect(state.ids == before)
+                #expect(state.tap(ids[3], flags: .control, single: single, time: 3, count: 1, order: ids) == .ignore)
+                state.select(ids[0])
+                let normal = state.tap(ids[1], flags: [], single: single, time: 4, count: 1, order: ids)
+                #expect(normal == (single ? .paste(respectAutoPaste: false) : .select))
+            }
+        }
+    }
+
+    @Test("A double click that clears the last checkbox cannot paste on mouse-up two")
+    func lastCheck() {
+        let id = ClipItem(content: "row", contentType: .text).persistentModelID
+        var state = PanelSelection()
+        state.select(id)
+        state.space(order: [id])
+        #expect(state.tap(id, flags: [], single: true, time: 1, count: 1, order: [id]) == .toggle)
+        #expect(!state.isPicking)
+        #expect(state.tap(id, flags: [], single: true, time: 1.1, count: 2, order: [id]) == .ignore)
+        #expect(state.tap(id, flags: [], single: true, time: 2, count: 1, order: [id]) == .paste(respectAutoPaste: false))
+    }
+
+    @Test("Writing hidden tabs round-trips the pinned switch independently of sorting")
+    func hiddenTabs() {
+        var storage = "image,code"
+        let binding = Binding<String>(get: { storage }, set: { storage = $0 })
+        let pinned = QuickPanelPane.tabVisibility(.pinned, storage: binding)
+        pinned.wrappedValue = false
+        #expect(QuickPanelSettings.hiddenTabIDs(from: storage) == ["pinned", "image", "code"])
+        QuickPanelPane.tabVisibility(.type(.image), storage: binding).wrappedValue = true
+        #expect(!pinned.wrappedValue)
+        pinned.wrappedValue = true
+        #expect(storage == "code")
+        #expect(!QuickPanelSettings.defaultTabOrderIDs.contains("pinned"))
+    }
+
+    private func bitmap(_ content: some View) throws -> Data {
+        let host = NSHostingView(rootView: content.frame(width: 460, height: 540))
+        host.frame = NSRect(x: 0, y: 0, width: 460, height: 540)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return try #require(rep.representation(using: .png, properties: [:]))
+    }
+
+    @Test("Hidden preview pixels are independent of OCR, link details and paths")
+    func privateDetails() throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let now = Date()
+        for kind: ClipContentType in [.link, .file, .image] {
+            func make(_ token: String) -> ClipItem {
+                let content = kind == .link ? "https://\(token).invalid/\(token)" : "/\(token)/\(token).txt"
+                let item = ClipItem(content: content, contentType: kind, createdAt: now, lastUsedAt: now)
+                item.isSensitive = true
+                item.displayTitle = token
+                item.linkTitle = token
+                item.ocrText = token
+                db.mainContext.insert(item)
+                return item
+            }
+            let a = make("alpha"), b = make("bravo")
+            let main = try bitmap(ClipDetailView(item: a, clipboardManager: .shared).modelContainer(db))
+            let other = try bitmap(ClipDetailView(item: b, clipboardManager: .shared).modelContainer(db))
+            #expect(main == other, "Main \(kind)")
+            let quick = try bitmap(QuickPreviewPane(item: a).modelContainer(db))
+            let next = try bitmap(QuickPreviewPane(item: b).modelContainer(db))
+            #expect(quick == next, "Quick \(kind)")
+        }
+    }
+
+    @Test("Focused image grid must not disclose a sensitive title")
+    func grid() throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "[Image]", contentType: .image)
+        let pixels = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 20,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        let png: Data = try #require(pixels.representation(using: .png, properties: [:]))
+        item.imageData = png
+        item.isSensitive = true
+        #expect(ImageAspectCache.gridAspect(for: item) == 1)
+        db.mainContext.insert(item)
+        func cell(_ title: String) throws -> Data {
+            item.displayTitle = title
+            return try bitmap(QuickImageGridView(items: [item], pointer: nil, focusFromHover: false,
+                columnCount: 1, columnWidth: 260, selectedItemIDs: [], focusedItemID: item.persistentModelID,
+                showCommandPalette: false, onTap: { _ in }, onCommandPaletteDismiss: {},
+                onLoadMore: {}, contextMenu: { _ in [] }, commandPalette: { _ in EmptyView() }).modelContainer(db))
+        }
+        let first = try cell("confidential")
+        let second = try cell("different")
+        #expect(first == second)
+        item.isSensitive = false
+        #expect(ImageAspectCache.gridAspect(for: item) == 2)
+        let visible = try cell("public")
+        #expect(first != visible)
+    }
+
+    @Test("Main controls share the traffic light row, without a second title bar")
+    func mainHeader() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let size = MainWindowView.defaultSize
+        let root = MainWindowView().environmentObject(ClipboardManager.shared).modelContainer(db)
+        let controller = SettingsRoot.controller(size: size, rootView: root)
+        let window = CallbackWindow(contentRect: .init(origin: .zero, size: size),
+                                    styleMask: SettingsRoot.windowStyle, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentViewController = controller
+        window.setContentSize(size)
+        MainWindowView.configure(window)
+        controller.view.layoutSubtreeIfNeeded()
+        await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        controller.view.layoutSubtreeIfNeeded()
+        func descendants(_ view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap(descendants)
+        }
+        let views = descendants(controller.view)
+        let headers = views.compactMap { $0 as? DraggableView }
+        try #require(headers.count == 3)
+        let split = try #require(views.first { $0 is NSSplitView })
+        for header in headers {
+            let rect = header.convert(header.bounds, to: split)
+            #expect(abs(split.isFlipped ? rect.minY : split.bounds.height - rect.maxY) <= 1)
+            #expect(abs(rect.height - 61) < 1)
+        }
+        let field = try #require(views.first { $0 is NSTextField })
+        let fieldY = field.convert(field.bounds, to: split).midY
+        #expect((split.isFlipped ? fieldY : split.bounds.height - fieldY) < 40)
+    }
+
+    @Test("A small saved main window cannot collapse the three columns")
+    func savedMainSize() {
+        _ = NSApplication.shared
+        let name = UUID().uuidString
+        defer { NSWindow.removeFrame(usingName: name) }
+        let window = CallbackWindow(contentRect: NSRect(x: 100, y: 200, width: 560, height: 365),
+                                    styleMask: SettingsRoot.windowStyle, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.saveFrame(usingName: name)
+        MainWindowView.configure(window)
+        window.setContentSize(MainWindowView.defaultSize)
+        window.restoreUserFrame(named: name)
+        #expect(window.frame.size == NSSize(width: 800, height: 500))
+    }
+
+    @Test("Saved sidebar and history widths survive rebuilding the split")
+    func columns() async throws {
+        _ = NSApplication.shared
+        let domain = "StudioColumns-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        func open() async throws -> (NSWindow, NSSplitView) {
+            let root = HSplitView {
+                Color.clear.frame(minWidth: 160, idealWidth: 191, maxWidth: 220)
+                Color.clear.frame(minWidth: 250, idealWidth: 318, maxWidth: 450)
+                    .background(MainSplitSizing(defaults: defaults))
+                Color.clear.frame(minWidth: 270, maxWidth: .infinity).layoutPriority(1)
+            }
+            let controller = SettingsRoot.controller(size: MainWindowView.defaultSize, rootView: root)
+            let window = NSWindow(contentRect: .init(origin: .zero, size: MainWindowView.defaultSize),
+                                  styleMask: SettingsRoot.windowStyle, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = controller
+            MainWindowView.configure(window)
+            controller.view.layoutSubtreeIfNeeded()
+            await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+            controller.view.layoutSubtreeIfNeeded()
+            func find(_ view: NSView) -> NSSplitView? {
+                if let split = view as? NSSplitView { return split }
+                return view.subviews.lazy.compactMap { find($0) }.first
+            }
+            return (window, try #require(find(controller.view)))
+        }
+        let (window, split) = try await open()
+        #expect(window.contentMinSize == NSSize(width: 800, height: 500))
+        split.setPosition(204, ofDividerAt: 0)
+        split.setPosition(562, ofDividerAt: 1)
+        split.layoutSubtreeIfNeeded()
+        let widths = split.arrangedSubviews.prefix(2).map { $0.frame.width }
+        #expect(widths != [191, 318])
+        window.close()
+        let (other, restored) = try await open()
+        defer { other.close() }
+        let actual = restored.arrangedSubviews.prefix(2).map { $0.frame.width }
+        #expect(actual == widths)
+    }
+
+    @Test("Legacy shelf selector fits the 34 pt header even at narrow widths")
+    func legacyShelf() {
+        _ = NSApplication.shared
+        let tabs = LegacyPanelTabs(filterItems: [(filter: 0, label: "Everything"), (filter: 1, label: "Pinned"),
+                                                (filter: 2, label: "Photographs and illustrations")],
+                                   selectedFilter: .constant(2), isShelf: true)
+        let view = NSHostingView(rootView: tabs.frame(width: 112))
+        let size = view.fittingSize
+        #expect(size.height <= 34)
+        #expect(size.width == 112)
+    }
+}

@@ -23,26 +23,17 @@ struct ClipDetailView: View {
     var body: some View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
-            if item.isSensitive, !isEditing {
-                SensitiveMask {
+            if item.isSensitive {
+                if isEditing {
                     contentArea
+                } else {
+                    SensitiveMask { details }
+                        .id(item.persistentModelID)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.016))
             } else {
-                contentArea
-                    .background(Color.primary.opacity(0.016))
+                details
             }
-
-            Divider().opacity(0.55).padding(.horizontal, 22)
-
-            if item.contentType == .image, ocrEnabled, !useRecognitionButton {
-                ocrCard
-                Divider().opacity(0.3)
-            }
-
-            propertiesCard
-            if item.contentType == .image { Spacer(minLength: 0) }
             actionBar
                 .padding(.horizontal, 22)
                 .frame(height: 68)
@@ -53,6 +44,20 @@ struct ClipDetailView: View {
             if isEditing { cancelEdit() }
         }
         } // isDeleted guard
+    }
+
+    // Keep the properties and OCR in the same reveal scope as the preview.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            contentArea.background(Color.primary.opacity(0.016))
+            Divider().opacity(0.55).padding(.horizontal, 22)
+            if item.contentType == .image, ocrEnabled, !useRecognitionButton {
+                ocrCard
+                Divider().opacity(0.3)
+            }
+            propertiesCard
+            if item.contentType == .image { Spacer(minLength: 0) }
+        }
     }
 
     // MARK: - Content Area

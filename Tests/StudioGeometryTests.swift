@@ -42,11 +42,14 @@ struct StudioGeometryTests {
     @Test("AppKit honors the three opening column widths without pinning either divider")
     func openingColumns() async throws {
         _ = NSApplication.shared
+        let domain = "StudioOpening-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
         let size = MainWindowView.defaultSize
         let root = HSplitView {
             Color.clear.frame(minWidth: 160, idealWidth: 191, maxWidth: 220)
-                .background(MainSplitSizing())
             Color.clear.frame(minWidth: 250, idealWidth: 318, maxWidth: 450)
+                .background(MainSplitSizing(defaults: defaults))
             Color.clear.frame(maxWidth: .infinity).layoutPriority(1)
         }
         let controller = SettingsRoot.controller(size: size, rootView: root)
@@ -57,7 +60,7 @@ struct StudioGeometryTests {
         window.contentViewController = controller
         window.setContentSize(size)
         controller.view.layoutSubtreeIfNeeded()
-        // Wait for the AppKit layout pass queued by the anchor's makeNSView.
+        // Wait for the AppKit layout pass queued by the anchor’s updateNSView.
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }

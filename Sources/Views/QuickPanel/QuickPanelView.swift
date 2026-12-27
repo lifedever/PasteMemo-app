@@ -133,7 +133,7 @@ struct QuickPanelView: View {
     /// 用户是否主动按过 `/` 键。只有在 keyMonitor 的 case 44 里置 true，
     /// 避免 searchText 被任何其他路径写成 `/` 时弹出建议浮层。面板每次开/关都重置。
     @State private var userTypedSlash = false
-    @State private var selectedItemIDs: Set<PersistentIdentifier> = []
+    @State private var picks = PanelSelection()
     @State private var selectedFilter: QuickFilter = .all
     /// 各筛选标签在 tabBar 坐标系里的 frame，由子视图上报。滑块定位和拖拽命中都查它。
     @State private var tabFrames: [QuickFilter: CGRect] = [:]
@@ -152,14 +152,11 @@ struct QuickPanelView: View {
     @State private var keyMonitor: Any?
     @State private var flagsMonitor: Any?
     @FocusState private var isSearchFocused: Bool
-    @State private var clicks = QuickPanelClicks()
     @State private var pointer = QuickPanelPointer()
     @State private var focusFromHover = false
     /// 输入法正在组字。此时拼音只存在于 field editor 的 marked text 里，SwiftUI 的
     /// `searchText` 还是空的，自定义 placeholder 会照常画出来、糊在拼音上。
     @State private var isIMEComposing = false
-    @State private var lastNavigatedID: PersistentIdentifier?
-    @State private var selectionAnchor: PersistentIdentifier?
     @State private var showAllShortcuts = false
     @State private var showCommandPalette = false
     @State private var targetApp: NSRunningApplication?
@@ -174,11 +171,6 @@ struct QuickPanelView: View {
     /// true = 焦点在图片（←→↑↓ 四向移动，顶行按 ↑ 退回标签级）。
     /// 没有这层状态时，→ 移到「图片」分类的瞬间方向键就被网格吞掉，分类切换"卡死"。
     @State private var isGridFocused = false
-    /// 勾选顺序（两种形态共用）：多选粘贴、合并都按这个顺序，而不是列表顺序
-    @State private var pickOrder: [PersistentIdentifier] = []
-    /// 贴边条的「挑选中」：空格或 ⌘ 点选过以后，←→ 只移动焦点，不动已勾选的条目
-    @State private var isPicking = false
-    @State private var toolbarPicking = false
     @State private var switchedPresentation = false
     /// 贴边条里按住 ⌘ 稍停，卡片底栏显示 ⌘1–9
     @State private var showsShortcutNumbers = false
@@ -264,15 +256,15 @@ struct QuickPanelView: View {
 
     private func selectDefaultHistoryItem() {
         focusFromHover = false
-        endPicking()
+        picks.endPicking()
         if let id = cachedDisplayOrder.first?.persistentModelID {
-            selectedItemIDs = [id]
-            lastNavigatedID = id
-            selectionAnchor = id
+            picks.ids = [id]
+            picks.focus = id
+            picks.anchor = id
         } else {
-            selectedItemIDs.removeAll()
-            lastNavigatedID = nil
-            selectionAnchor = nil
+            picks.ids.removeAll()
+            picks.focus = nil
+            picks.anchor = nil
         }
     }
 
@@ -289,10 +281,10 @@ struct QuickPanelView: View {
 
     /// Single selected ID for backward compat
     private var selectedItemID: PersistentIdentifier? {
-        selectedItemIDs.count == 1 ? selectedItemIDs.first : selectedItemIDs.first
+        picks.ids.first
     }
 
-    private var isMultiSelected: Bool { selectedItemIDs.count > 1 }
+    private var isMultiSelected: Bool { picks.ids.count > 1 }
 
     private var currentItems: [ClipItem] {
         guard !store.items.isEmpty else { return [] }
@@ -303,25 +295,13 @@ struct QuickPanelView: View {
 
     /// 选中条目的粘贴顺序：先按勾选的先后，没记录到顺序的（Shift 连选、键盘扩选）按列表顺序排在后面
     private var orderedSelectionIDs: [PersistentIdentifier] {
-        let picked = pickOrder.filter { selectedItemIDs.contains($0) }
-        let pickedSet = Set(picked)
-        let rest = cachedDisplayOrder.lazy
-            .map(\.persistentModelID)
-            .filter { selectedItemIDs.contains($0) && !pickedSet.contains($0) }
-        return picked + rest
+        picks.ordered(in: displayOrderItems.map(\.persistentModelID))
     }
 
     /// 多选时某一条是第几个粘贴（从 1 开始）；单选时不显示序号
     private func pickNumber(for item: ClipItem) -> Int? {
-        guard selectedItemIDs.count > 1 || isPicking else { return nil }
+        guard picks.isPicking else { return nil }
         return orderedSelectionIDs.firstIndex(of: item.persistentModelID).map { $0 + 1 }
-    }
-
-    /// 结束贴边条的挑选状态，清掉记录的勾选顺序
-    private func endPicking() {
-        isPicking = false
-        toolbarPicking = false
-        pickOrder = []
     }
 
     private var currentItem: ClipItem? {
@@ -329,7 +309,7 @@ struct QuickPanelView: View {
         // store.items is cleared by deleteAndNotify before deletion — this is the
         // only reliable signal; isDeleted is NOT safe on zombie SwiftData objects
         guard !store.items.isEmpty else { return nil }
-        guard let id = selectedItemIDs.first else { return defaultItem }
+        guard let id = picks.ids.first else { return defaultItem }
         guard let item = cachedItemMap[id], !item.isDeleted, item.modelContext != nil else { return nil }
         return item
     }
@@ -340,14 +320,11 @@ struct QuickPanelView: View {
     }
 
     private func selectItem(_ id: PersistentIdentifier) {
-        endPicking()
-        selectedItemIDs = [id]
-        lastNavigatedID = id
-        selectionAnchor = id
+        picks.select(id)
     }
 
     private func configurePointer() {
-        clicks = QuickPanelClicks()
+        picks.resetClicks()
         focusFromHover = false
         guard singleClickPaste, let window = QuickPanelWindowController.shared.panelWindow,
               window.isVisible else {
@@ -360,7 +337,7 @@ struct QuickPanelView: View {
     private func handleItemHover(_ id: PersistentIdentifier) {
         guard HotkeyManager.shared.isQuickPanelVisible, singleClickPaste, NSApp.modalWindow == nil,
               !isOnSecondaryPage, !showCommandPalette, !isShowingSuggestions,
-              QuickPanelPointer.allowsHover(multiSelected: isMultiSelected, picking: isPicking,
+              QuickPanelPointer.allowsHover(multiSelected: isMultiSelected, picking: picks.isPicking,
                                             flags: NSEvent.modifierFlags, pressedButtons: NSEvent.pressedMouseButtons),
               cachedItemMap[id]?.isGone == false else { return }
         // 悬停不会把边缘露出半截的记录强行滚进来，也不抢搜索框的键盘焦点。
@@ -368,7 +345,7 @@ struct QuickPanelView: View {
         if !focusFromHover { focusFromHover = true }
         if layoutState.isShelf, !showsShelfPeek { showsShelfPeek = true }
         if isImageGridActive, !isGridFocused { isGridFocused = true }
-        guard lastNavigatedID != id || !selectedItemIDs.contains(id) else { return }
+        guard picks.focus != id || !picks.ids.contains(id) else { return }
         selectItem(id)
     }
 
@@ -376,72 +353,20 @@ struct QuickPanelView: View {
         // 编辑 / 拆分时列表藏在页面底下，万一有点击漏下去也不响应
         guard !isOnSecondaryPage, cachedItemMap[id]?.isGone == false else { return }
         let event = NSApp.currentEvent
-        let action = clicks.action(for: id, singleClick: singleClickPaste,
-                                   flags: event?.modifierFlags ?? [], picking: toolbarPicking,
-                                   time: Date.timeIntervalSinceReferenceDate,
-                                   clickCount: event?.type == .leftMouseUp ? event?.clickCount ?? 1 : 1)
+        let action = picks.tap(id, flags: event?.modifierFlags ?? [], single: singleClickPaste,
+                               time: Date.timeIntervalSinceReferenceDate,
+                               count: event?.type == .leftMouseUp ? event?.clickCount ?? 1 : 1,
+                               order: displayOrderItems.map(\.persistentModelID))
         guard action != .ignore else { return }
         userInteractedSinceShow = true
         focusFromHover = false
         // 鼠标点选图片 = 直接进入网格焦点级，后续方向键在图片间移动
         if isImageGridActive { isGridFocused = true }
-        switch action {
-        case .paste(let respectAutoPaste):
-            selectItem(id)
+        if case .paste(let respectAutoPaste) = action {
             handlePaste(respectAutoPaste: respectAutoPaste)
-            return
-        case .toggle:
-            toggleItemInSelection(id)
-            if toolbarPicking { lastNavigatedID = id }
-        case .extend:
-            extendSelectionTo(id)
-        case .select:
-            selectItem(id)
-        case .ignore:
             return
         }
         isSearchFocused = true
-    }
-
-    private func toggleItemInSelection(_ id: PersistentIdentifier) {
-        pickOrder = orderedSelectionIDs
-        if selectedItemIDs.contains(id) {
-            pickOrder.removeAll { $0 == id }
-            selectedItemIDs.remove(id)
-            if selectionAnchor == id {
-                selectionAnchor = lastNavigatedID == id ? nil : lastNavigatedID
-            }
-        } else {
-            pickOrder.append(id)
-            selectedItemIDs.insert(id)
-            selectionAnchor = selectionAnchor ?? id
-        }
-        if layoutState.isShelf || toolbarPicking {
-            isPicking = !selectedItemIDs.isEmpty
-            lastNavigatedID = id
-            if selectedItemIDs.isEmpty { selectItem(id) }
-        }
-    }
-
-    private func extendSelectionTo(_ id: PersistentIdentifier) {
-        let items = displayOrderItems
-        let anchor = ClipHistorySelectionHelper.resolvedAnchor(
-            existingAnchor: selectionAnchor,
-            focusedID: lastNavigatedID == id ? nil : lastNavigatedID,
-            fallbackSelectedID: selectedItemIDs.first,
-            targetID: id
-        )
-        guard let selection = ClipHistorySelectionHelper.rangeSelection(
-            orderedIDs: items.map(\.persistentModelID),
-            anchorID: anchor,
-            targetID: id
-        ) else {
-            selectItem(id)
-            return
-        }
-        selectedItemIDs = selection
-        selectionAnchor = anchor
-        lastNavigatedID = id
     }
 
     var body: some View {
@@ -552,7 +477,7 @@ struct QuickPanelView: View {
             isSearchFocused = true
         }
         .onChange(of: showsShelfPeek) { syncShelfPeek() }
-        .onChange(of: lastNavigatedID) { if showsShelfPeek { syncShelfPeek() } }
+        .onChange(of: picks.focus) { if showsShelfPeek { syncShelfPeek() } }
         .onChange(of: isOnSecondaryPage) {
             // 进编辑 / 拆分页面就收起预览：编辑完回到条上时不该自己再弹出来
             if isOnSecondaryPage { showsShelfPeek = false }
@@ -640,7 +565,7 @@ struct QuickPanelView: View {
             userTypedSlash = false
             userInteractedSinceShow = false
             isGridFocused = false
-            endPicking()
+            picks.endPicking()
             commandHoldTask?.cancel()
             showsShortcutNumbers = false
             showsShelfPeek = false
@@ -750,16 +675,16 @@ struct QuickPanelView: View {
                 selectDefaultHistoryItem()
                 return
             }
-            guard selectedItemIDs.isEmpty || selectedItemIDs.isDisjoint(with: cachedIDSet) else { return }
+            guard picks.ids.isEmpty || picks.ids.isDisjoint(with: cachedIDSet) else { return }
             let firstID = defaultItem?.persistentModelID
             if let firstID {
-                selectedItemIDs = [firstID]
-                selectionAnchor = firstID
+                picks.ids = [firstID]
+                picks.anchor = firstID
             } else {
-                selectedItemIDs.removeAll()
-                selectionAnchor = nil
+                picks.ids.removeAll()
+                picks.anchor = nil
             }
-            lastNavigatedID = firstID
+            picks.focus = firstID
         }
         .localized()
     }
@@ -1113,7 +1038,7 @@ struct QuickPanelView: View {
                 Button {
                     searchText = ""
                     pill = nil
-                    if let id = defaultItem?.persistentModelID { selectedItemIDs = [id] }
+                    if let id = defaultItem?.persistentModelID { picks.ids = [id] }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 14))
@@ -1195,15 +1120,7 @@ struct QuickPanelView: View {
                 }
             }
         } else {
-            Picker(L10n.tr("filter.types"), selection: $selectedFilter) {
-                ForEach(filterItems, id: \.filter) { item in
-                    Text(item.label).tag(item.filter)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 18)
-            .padding(.bottom, 12)
+            LegacyPanelTabs(filterItems: filterItems, selectedFilter: $selectedFilter, isShelf: layoutState.isShelf)
         }
     }
 
@@ -1454,9 +1371,9 @@ struct QuickPanelView: View {
             rowIndexByItemID: cachedHistoryRowIndexByID,
             itemsByID: cachedItemMap,
             canLoadMore: store.hasMore,
-            selectedItemIDs: selectedItemIDs,
-            focusedItemID: lastNavigatedID ?? selectedItemIDs.first,
-            scrollTargetID: focusFromHover ? nil : lastNavigatedID,
+            selectedItemIDs: picks.ids,
+            focusedItemID: picks.focus ?? picks.ids.first,
+            scrollTargetID: focusFromHover ? nil : picks.focus,
             // 恒 false：palette 已改由 QuickPanelView 的右下角浮层承担，
             // 让列表/网格继续以为它开着会多触发一轮可见行重建。
             showCommandPalette: false,
@@ -1471,10 +1388,10 @@ struct QuickPanelView: View {
                 // 行上的右键靠全局事件监听（不走 SwiftUI 命中测试）：编辑框 / 拆分页里右键
                 // 也会落到藏在底下的那一行，不拦就会改选中、带着列表滚动
                 guard !isOnSecondaryPage else { return }
-                if !selectedItemIDs.contains(id) {
-                    selectedItemIDs = [id]
-                    lastNavigatedID = id
-                    selectionAnchor = id
+                if !picks.ids.contains(id) {
+                    picks.ids = [id]
+                    picks.focus = id
+                    picks.anchor = id
                 }
             },
             onCommandPaletteDismiss: {
@@ -1596,22 +1513,14 @@ struct QuickPanelView: View {
     }
 
     private func togglePickingMode() {
-        if toolbarPicking || isPicking || isMultiSelected {
-            let chosen = lastNavigatedID ?? selectedItemIDs.first
-            endPicking()
-            if let chosen { selectItem(chosen) }
-        } else {
-            toolbarPicking = true
-            isPicking = true
-            pickOrder = orderedSelectionIDs
-        }
+        picks.toolbar(order: displayOrderItems.map(\.persistentModelID))
     }
 
     private var panelTools: some View {
         HStack(spacing: 9) {
             HStack(spacing: 1) {
                 StudioIcon(symbol: "checklist", title: L10n.tr("studio.select"),
-                           active: isPicking || isMultiSelected, action: togglePickingMode)
+                           active: picks.isPicking, action: togglePickingMode)
                 StudioIcon(symbol: layoutState.isShelf ? "macwindow" : "rectangle.bottomthird.inset.filled",
                            title: L10n.tr(layoutState.isShelf ? "studio.toWindow" : "studio.toShelf")) {
                     showCommandPalette = false
@@ -1645,9 +1554,9 @@ struct QuickPanelView: View {
             groups: groupedItems,
             pointer: singleClickPaste ? pointer : nil,
             focusFromHover: focusFromHover,
-            focusedID: lastNavigatedID ?? selectedItemIDs.first,
-            selectedIDs: selectedItemIDs,
-            pickOrder: isPicking || selectedItemIDs.count > 1 ? orderedSelectionIDs : [],
+            focusedID: picks.focus ?? picks.ids.first,
+            selectedIDs: picks.ids,
+            pickOrder: picks.isPicking ? orderedSelectionIDs : [],
             showsShortcutNumbers: showsShortcutNumbers,
             shortcutIndex: { shortcutIndex(for: $0) },
             onTap: { handleItemClick($0) },
@@ -1656,7 +1565,7 @@ struct QuickPanelView: View {
             dragEnabled: !isOnSecondaryPage && !isShowingSuggestions,
             itemsForDrag: { id in
                 // 拖的是勾选过的卡片：带上全部勾选，按勾选顺序；否则只带这一张
-                if (isPicking || selectedItemIDs.count > 1), selectedItemIDs.contains(id) {
+                if picks.isPicking, picks.ids.contains(id) {
                     return currentItems
                 }
                 return cachedItemMap[id].map { [$0] } ?? []
@@ -1681,7 +1590,7 @@ struct QuickPanelView: View {
 
     /// 预览的是焦点所在的卡片（挑选中焦点和勾选可以不是同一张）
     private var shelfPeekItem: ClipItem? {
-        guard let id = lastNavigatedID ?? selectedItemIDs.first,
+        guard let id = picks.focus ?? picks.ids.first,
               let item = cachedItemMap[id], !item.isGone else { return nil }
         return item
     }
@@ -1739,26 +1648,14 @@ struct QuickPanelView: View {
         controller.dismiss(animated: true)
     }
 
-    /// 贴边条按空格：没在挑选时，把焦点卡片记为第 1 个；在挑选时，勾选 / 取消焦点卡片
-    private func shelfTogglePick() {
-        guard let focus = lastNavigatedID ?? selectedItemIDs.first else { return }
-        guard isPicking else {
-            isPicking = true
-            selectedItemIDs = [focus]
-            pickOrder = [focus]
-            return
-        }
-        toggleItemInSelection(focus)
-    }
-
     /// 贴边条按 ←→：挑选中只移动焦点，已勾选的不动；否则和列表一样单选移动
     private func shelfMove(_ delta: Int) {
-        guard isPicking else {
+        guard picks.isPicking else {
             moveSelection(delta)
             return
         }
         var items = displayOrderItems
-        let cursorID = lastNavigatedID ?? selectedItemIDs.first ?? items.first?.persistentModelID
+        let cursorID = picks.focus ?? picks.ids.first ?? items.first?.persistentModelID
         guard let index = items.firstIndex(where: { $0.persistentModelID == cursorID }) else { return }
         let next = index + delta
         guard next >= 0 else { return }
@@ -1767,7 +1664,7 @@ struct QuickPanelView: View {
             items = displayOrderItems
             guard next < items.count else { return }
         }
-        lastNavigatedID = items[next].persistentModelID
+        picks.focus = items[next].persistentModelID
     }
 
     /// 粘贴目标：「粘贴到 X」，没开自动粘贴时是「复制到剪贴板」。窗口形态和贴边条的底栏共用
@@ -1807,8 +1704,8 @@ struct QuickPanelView: View {
             columnWidth: imageGridColumnWidth,
             // 标签级焦点时隐藏选中/焦点描边（此时方向键切分类，不该看起来像在选图）；
             // 选中状态本身保留——回车仍能直接粘贴当前选中项。
-            selectedItemIDs: isGridFocused ? selectedItemIDs : [],
-            focusedItemID: isGridFocused ? (lastNavigatedID ?? selectedItemIDs.first) : nil,
+            selectedItemIDs: isGridFocused ? picks.ids : [],
+            focusedItemID: isGridFocused ? (picks.focus ?? picks.ids.first) : nil,
             // 恒 false：palette 已改由 QuickPanelView 的右下角浮层承担，
             // 让列表/网格继续以为它开着会多触发一轮可见行重建。
             showCommandPalette: false,
@@ -1883,7 +1780,7 @@ struct QuickPanelView: View {
             Image(systemName: "square.stack.3d.up")
                 .font(.system(size: 32, weight: .light))
                 .foregroundStyle(.tertiary)
-            Text(L10n.tr("quick.multiSelected", selectedItemIDs.count))
+            Text(L10n.tr("quick.multiSelected", picks.ids.count))
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.secondary)
             Text(L10n.tr("quick.batchPaste"))
@@ -2248,8 +2145,8 @@ struct QuickPanelView: View {
 
     private var studioFooterKeys: some View {
         HStack(spacing: 4) {
-            if isMultiSelected || isPicking {
-                Text(L10n.tr("quick.multiSelected", selectedItemIDs.count))
+            if picks.isPicking {
+                Text(L10n.tr("quick.multiSelected", picks.ids.count))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             if layoutState.shouldShowPreview && !isMultiSelected {
@@ -2330,7 +2227,7 @@ struct QuickPanelView: View {
         let itemID = item.persistentModelID
         var menu: [NativeMenuItem] = []
 
-        if isMultiSelected, selectedItemIDs.contains(itemID) {
+        if isMultiSelected, picks.ids.contains(itemID) {
             let items = currentItems
             // 复制置顶，与主窗口右键菜单一致
             menu.append(.item(L10n.tr("action.mergeCopy")) { copyItemsToClipboard(items) })
@@ -2409,7 +2306,7 @@ struct QuickPanelView: View {
     private func moveSelection(_ delta: Int, extendSelection: Bool = false) {
         var items = displayOrderItems
         guard !items.isEmpty else { return }
-        let cursorID = lastNavigatedID ?? selectedItemIDs.first ?? items.first?.persistentModelID
+        let cursorID = picks.focus ?? picks.ids.first ?? items.first?.persistentModelID
         guard let currentIdx = items.firstIndex(where: { $0.persistentModelID == cursorID }) else { return }
         let next = currentIdx + delta
         if next < 0 { return }
@@ -2419,27 +2316,23 @@ struct QuickPanelView: View {
             if next >= items.count { return }
         }
         let targetID = items[next].persistentModelID
-        lastNavigatedID = targetID
         if extendSelection {
-            let anchor = selectionAnchor ?? cursorID ?? targetID
-            selectionAnchor = anchor
-            guard let anchorIdx = items.firstIndex(where: { $0.persistentModelID == anchor }) else { return }
-            let range = min(anchorIdx, next)...max(anchorIdx, next)
-            selectedItemIDs = Set(items[range].map(\.persistentModelID))
+            picks.extend(to: targetID, from: picks.anchor ?? cursorID ?? targetID,
+                         rows: items.map(\.persistentModelID))
         } else {
-            selectedItemIDs = [targetID]
-            selectionAnchor = nil
+            selectItem(targetID)
+            picks.anchor = nil
         }
     }
 
     /// 瀑布流网格的四向键盘移动。用与渲染相同的 `imageGridColumnCount` 建布局，
-    /// 取目标方向上视觉最近的格子，更新焦点 + 单选（粘贴/复制照旧读 selectedItemIDs）。
+    /// 取目标方向上视觉最近的格子，更新焦点 + 单选（粘贴/复制照旧读 picks.ids）。
     /// - Returns: 是否真的移动了（边缘无相邻格时返回 false；↑ 用它判断"到顶了，该退回标签级"）。
     @discardableResult
     private func moveGrid(_ direction: MasonryLayout.Direction) -> Bool {
         let items = displayOrderItems
         guard !items.isEmpty else { return false }
-        let cursorID = lastNavigatedID ?? selectedItemIDs.first ?? items.first?.persistentModelID
+        let cursorID = picks.focus ?? picks.ids.first ?? items.first?.persistentModelID
         guard let cursorID else { return false }
         // 必须与渲染用同一对 (列数, 列宽)：列分配受常量间距影响，列宽不同会算出不同布局。
         let layout = MasonryLayout(
@@ -2449,16 +2342,13 @@ struct QuickPanelView: View {
             spacing: Self.imageGridSpacing
         )
         guard let targetID = layout.neighbor(of: cursorID, direction) else { return false }
-        lastNavigatedID = targetID
-        selectedItemIDs = [targetID]
-        selectionAnchor = nil
+        if picks.isPicking {
+            picks.focus = targetID
+        } else {
+            selectItem(targetID)
+            picks.anchor = nil
+        }
         return true
-    }
-
-    /// 网格里用 space 切换某项的多选（加入/移出），焦点不变。
-    private func toggleFocusedInSelection() {
-        guard let id = lastNavigatedID ?? selectedItemIDs.first else { return }
-        toggleItemInSelection(id)
     }
 
     private func installKeyMonitor() {
@@ -2604,8 +2494,6 @@ struct QuickPanelView: View {
                     let delta = event.keyCode == 123 ? -1 : 1
                     if hasShift {
                         moveSelection(delta, extendSelection: true)
-                        pickOrder = []
-                        isPicking = selectedItemIDs.count > 1
                     } else {
                         shelfMove(delta)
                     }
@@ -2623,12 +2511,12 @@ struct QuickPanelView: View {
                     if let textView = event.window?.firstResponder as? NSTextView, textView.hasMarkedText() {
                         return event
                     }
-                    shelfTogglePick()
+                    picks.space(order: displayOrderItems.map(\.persistentModelID))
                     return nil
-                case 53 where isPicking:
-                    let focus = lastNavigatedID ?? selectedItemIDs.first
-                    endPicking()
-                    selectedItemIDs = focus.map { [$0] } ?? []
+                case 53 where picks.isPicking:
+                    let focus = picks.focus ?? picks.ids.first
+                    picks.endPicking()
+                    picks.ids = focus.map { [$0] } ?? []
                     return nil
                 default:
                     break
@@ -2648,7 +2536,7 @@ struct QuickPanelView: View {
                     case 125: moveGrid(.down); return nil
                     case 123: moveGrid(.left); return nil
                     case 124: moveGrid(.right); return nil
-                    case 49: toggleFocusedInSelection(); return nil // Space
+                    case 49: picks.space(order: displayOrderItems.map(\.persistentModelID)); return nil // Space
                     default: break
                     }
                 } else {
@@ -2674,7 +2562,7 @@ struct QuickPanelView: View {
             case 53 where showAllShortcuts:
                 showAllShortcuts = false
                 return nil
-            case 53 where toolbarPicking:
+            case 53 where picks.isPicking:
                 togglePickingMode()
                 return nil
             case 126: moveSelection(-1, extendSelection: hasShift); return nil
@@ -3332,14 +3220,14 @@ struct QuickPanelView: View {
         if let idx = firstIdx, !remaining.isEmpty {
             let nextIdx = min(idx, remaining.count - 1)
             let nextID = remaining[nextIdx].persistentModelID
-            selectedItemIDs = [nextID]
-            lastNavigatedID = nextID
-            selectionAnchor = nextID
+            picks.ids = [nextID]
+            picks.focus = nextID
+            picks.anchor = nextID
         } else {
             let firstID = remaining.first?.persistentModelID
-            selectedItemIDs = firstID.map { [$0] } ?? []
-            lastNavigatedID = firstID
-            selectionAnchor = firstID
+            picks.ids = firstID.map { [$0] } ?? []
+            picks.focus = firstID
+            picks.anchor = firstID
         }
     }
 
@@ -3883,5 +3771,49 @@ private struct SuggestionsHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
+    }
+}
+
+/// Pre-Liquid Glass panels need a scrollable strip. A segmented picker
+/// compresses every label to fit, even when only one tab would be readable.
+struct LegacyPanelTabs<Filter: Hashable>: View {
+    let filterItems: [(filter: Filter, label: String)]
+    @Binding var selectedFilter: Filter
+    let isShelf: Bool
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 3) {
+                    ForEach(filterItems, id: \.filter) { item in
+                        let selected = selectedFilter == item.filter
+                        Button {
+                            selectedFilter = item.filter
+                        } label: {
+                            Text(item.label)
+                                .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                                .lineLimit(1).fixedSize()
+                                .padding(.horizontal, 10)
+                                .frame(height: 28)
+                                .contentShape(Capsule())
+                                .background(selected ? accent.color.opacity(0.18) : .clear, in: Capsule())
+                        }
+                        .buttonStyle(StudioPress())
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .id(item.filter)
+                    }
+                }
+                .padding(.horizontal, isShelf ? 0 : 14)
+            }
+            .frame(height: 30)
+            .onAppear { proxy.scrollTo(selectedFilter) }
+            .onChange(of: selectedFilter) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
+                    proxy.scrollTo(selectedFilter)
+                }
+            }
+        }
     }
 }

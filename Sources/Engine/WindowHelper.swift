@@ -21,12 +21,7 @@ func showMainManagerWindow() {
         rememberLiveResizeAs: "MainManagerWindow",
         controller: controller
     ) { window in
-        window.toolbarStyle = .unified
-        window.toolbar = NSToolbar(identifier: "MainTrafficLights")
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
-        window.titlebarSeparatorStyle = .none
-        window.level = UserDefaults.standard.bool(forKey: "alwaysOnTop") ? .floating : .normal
+        MainWindowView.configure(window)
     }
 }
 

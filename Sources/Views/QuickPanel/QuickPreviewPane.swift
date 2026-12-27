@@ -104,21 +104,23 @@ struct QuickPreviewPane: View {
         )
     }
 
+    private var details: some View {
+        VStack(spacing: 0) {
+            quickContentArea
+            Divider().opacity(0.4).padding(.horizontal, 18)
+            propertiesSection
+        }
+    }
+
     @ViewBuilder
     var body: some View {
         if item.isDeleted || item.modelContext == nil { EmptyView() } else {
-        VStack(spacing: 0) {
-            Group {
-                if item.isSensitive {
-                    SensitiveMask { quickContentArea }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    quickContentArea
-                }
+        Group {
+            if item.isSensitive {
+                SensitiveMask { details }.id(item.persistentModelID)
+            } else {
+                details
             }
-            Divider().opacity(0.4).padding(.horizontal, 18)
-
-            propertiesSection
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: item.persistentModelID) {
