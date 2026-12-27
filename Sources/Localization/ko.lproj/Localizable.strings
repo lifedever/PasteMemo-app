@@ -1254,7 +1254,9 @@
 "settings.tabs" = "탭 막대";
 
 "appearanceIntro.title" = "새로워진 PasteMemo";
-"appearanceIntro.detail" = "다섯 개의 윈도우에 같은 강조 색상과 Liquid Glass, 새로운 애니메이션을 적용했습니다.";
+"appearanceIntro.detail" = "마음에 드는 색상과 사용하기 편한 빠른 붙여넣기 레이아웃을 선택하세요.";
+"appearanceIntro.chooseColor" = "색상 선택";
+"appearanceIntro.chooseLayout" = "빠른 붙여넣기 레이아웃 선택";
 "appearanceIntro.recommended" = "추천";
 "appearanceIntro.confirm" = "이대로 사용";
 "appearanceIntro.later" = "나중에";

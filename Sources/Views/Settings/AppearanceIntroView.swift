@@ -27,34 +27,43 @@ struct AppearanceIntroView: View {
                     .lineSpacing(2).padding(.top, 6)
 
                 HStack(spacing: 9) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.tr("settings.accent"))
-                            .font(.system(size: 14, weight: .medium))
-                        HStack(spacing: 5) {
-                            Text(L10n.tr("settings.accent." + intro.selection.rawValue))
-                                .foregroundStyle(palette.muted)
-                            if intro.selection == .orange {
-                                Text(L10n.tr("appearanceIntro.recommended"))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .foregroundStyle(intro.selection.ink(dark: palette.dark))
-                                    .background(palette.accent.opacity(0.12), in: Capsule())
+                    HStack(alignment: .top, spacing: 8) {
+                        numberBadge(1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr("appearanceIntro.chooseColor"))
+                                .font(.system(size: 14, weight: .medium))
+                                .frame(minHeight: 20)
+                                .accessibilityAddTraits(.isHeader)
+                            HStack(spacing: 5) {
+                                Text(L10n.tr("settings.accent." + intro.selection.rawValue))
+                                    .foregroundStyle(palette.muted)
+                                if intro.selection == .orange {
+                                    Text(L10n.tr("appearanceIntro.recommended"))
+                                        .font(.system(size: 10, weight: .medium))
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .foregroundStyle(intro.selection.ink(dark: palette.dark))
+                                        .background(palette.accent.opacity(0.12), in: Capsule())
+                                }
                             }
+                            .font(.system(size: 12))
                         }
-                        .font(.system(size: 12))
                     }
                     .frame(maxWidth: .infinity, minHeight: 39, alignment: .leading)
                     HStack(spacing: 21) {
                         ForEach(SettingsAccent.allCases, id: \.self) { swatch($0) }
                     }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(L10n.tr("appearanceIntro.chooseColor"))
                 }
                 .padding(.horizontal, 6).padding(.top, 22)
-                HStack {
-                    Text(L10n.tr("settings.quickPanel"))
+                HStack(spacing: 8) {
+                    numberBadge(2)
+                    Text(L10n.tr("appearanceIntro.chooseLayout"))
                         .font(.system(size: 14, weight: .medium))
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                 }
-                .padding(.horizontal, 6).padding(.top, 16)
+                .padding(.horizontal, 6).padding(.top, 13)
                 layoutChooser.padding(.top, 8)
                 ZStack {
                     // Reserve enough space for the longest hint in this language, so switching
@@ -89,6 +98,15 @@ struct AppearanceIntroView: View {
         .tint(palette.accent)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: intro.selection)
         .animation(reduceMotion ? nil : .spring(duration: 0.39, bounce: 0.16), value: intro.presentation)
+    }
+
+    private func numberBadge(_ number: Int) -> some View {
+        Text(verbatim: String(number))
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .foregroundStyle(intro.selection.ink(dark: scheme == .dark))
+            .frame(width: 20, height: 20)
+            .background(intro.selection.color.opacity(scheme == .dark ? 0.18 : 0.11), in: Circle())
+            .accessibilityHidden(true)
     }
 
     private func actionButton(confirm: Bool) -> some View {
@@ -156,7 +174,7 @@ struct AppearanceIntroView: View {
         .padding(4)
         .background(.primary.opacity(0.047), in: Capsule())
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(L10n.tr("settings.quickPanel"))
+        .accessibilityLabel(L10n.tr("appearanceIntro.chooseLayout"))
     }
 
     private func swatch(_ choice: SettingsAccent) -> some View {

@@ -1226,7 +1226,9 @@ Gunakan %@ untuk menempel satu per satu.";
 "settings.tabs" = "Bar tab";
 
 "appearanceIntro.title" = "Tampilan baru PasteMemo";
-"appearanceIntro.detail" = "Kelima jendela kini menggunakan warna aksen, Liquid Glass, dan animasi yang sama.";
+"appearanceIntro.detail" = "Pilih warna favorit dan tata letak Tempel Cepat yang nyaman digunakan.";
+"appearanceIntro.chooseColor" = "Pilih warna";
+"appearanceIntro.chooseLayout" = "Pilih tata letak Tempel Cepat";
 "appearanceIntro.recommended" = "Disarankan";
 "appearanceIntro.confirm" = "Terapkan";
 "appearanceIntro.later" = "Nanti saja";

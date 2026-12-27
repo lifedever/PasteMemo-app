@@ -1200,7 +1200,9 @@
 "settings.tabs" = "Tab Bar";
 
 "appearanceIntro.title" = "A new look for PasteMemo";
-"appearanceIntro.detail" = "All five windows now share one accent color, Liquid Glass and new animations.";
+"appearanceIntro.detail" = "Pick a color you like and a Quick Paste layout that works for you.";
+"appearanceIntro.chooseColor" = "Choose a color";
+"appearanceIntro.chooseLayout" = "Choose a Quick Paste layout";
 "appearanceIntro.recommended" = "Recommended";
 "appearanceIntro.confirm" = "Use This Setup";
 "appearanceIntro.later" = "Not Now";

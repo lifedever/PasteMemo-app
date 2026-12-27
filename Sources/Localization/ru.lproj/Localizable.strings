@@ -1226,7 +1226,9 @@
 "settings.tabs" = "Панель вкладок";
 
 "appearanceIntro.title" = "Новый облик PasteMemo";
-"appearanceIntro.detail" = "Все пять окон объединяют общий цвет акцента, Liquid Glass и новая анимация.";
+"appearanceIntro.detail" = "Выберите цвет и удобный вид панели быстрой вставки.";
+"appearanceIntro.chooseColor" = "Выберите цвет";
+"appearanceIntro.chooseLayout" = "Выберите вид панели быстрой вставки";
 "appearanceIntro.recommended" = "Рекомендуем";
 "appearanceIntro.confirm" = "Применить";
 "appearanceIntro.later" = "Позже";

@@ -1252,7 +1252,9 @@
 "settings.tabs" = "タブバー";
 
 "appearanceIntro.title" = "新しくなった PasteMemo";
-"appearanceIntro.detail" = "5つのウインドウで配色、Liquid Glass、アニメーションが統一されました。";
+"appearanceIntro.detail" = "好きな配色と、使いやすいクイック貼り付けのレイアウトを選んでください。";
+"appearanceIntro.chooseColor" = "配色を選択";
+"appearanceIntro.chooseLayout" = "クイック貼り付けのレイアウトを選択";
 "appearanceIntro.recommended" = "おすすめ";
 "appearanceIntro.confirm" = "これを使う";
 "appearanceIntro.later" = "あとで";

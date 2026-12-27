@@ -1212,7 +1212,9 @@
 "settings.tabs" = "標籤列";
 
 "appearanceIntro.title" = "PasteMemo 的新外觀";
-"appearanceIntro.detail" = "五個視窗採用一致的配色、液態玻璃與動態效果。";
+"appearanceIntro.detail" = "選一個喜歡的配色，再挑一種順手的快捷面板佈局。";
+"appearanceIntro.chooseColor" = "選擇配色";
+"appearanceIntro.chooseLayout" = "選擇快捷面板佈局";
 "appearanceIntro.recommended" = "推薦";
 "appearanceIntro.confirm" = "就用這個";
 "appearanceIntro.later" = "以後再說";

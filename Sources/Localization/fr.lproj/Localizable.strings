@@ -1256,7 +1256,9 @@ Utilisez %@ pour coller un par un.";
 "settings.tabs" = "Barre d’onglets";
 
 "appearanceIntro.title" = "Un nouveau look pour PasteMemo";
-"appearanceIntro.detail" = "Les cinq fenêtres partagent la même couleur d’accentuation, Liquid Glass et de nouvelles animations.";
+"appearanceIntro.detail" = "Choisissez une couleur et une disposition pour Collage rapide.";
+"appearanceIntro.chooseColor" = "Choisir une couleur";
+"appearanceIntro.chooseLayout" = "Choisir la disposition de Collage rapide";
 "appearanceIntro.recommended" = "Recommandé";
 "appearanceIntro.confirm" = "Appliquer";
 "appearanceIntro.later" = "Plus tard";

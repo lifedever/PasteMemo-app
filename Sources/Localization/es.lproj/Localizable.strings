@@ -1256,7 +1256,9 @@ Usa %@ para pegar uno por uno.";
 "settings.tabs" = "Barra de pestañas";
 
 "appearanceIntro.title" = "Así luce ahora PasteMemo";
-"appearanceIntro.detail" = "Las cinco ventanas comparten el color de acento, Liquid Glass y las nuevas animaciones.";
+"appearanceIntro.detail" = "Elige el color que te guste y el diseño de Pegado rápido que te resulte más cómodo.";
+"appearanceIntro.chooseColor" = "Elige un color";
+"appearanceIntro.chooseLayout" = "Elige el diseño de Pegado rápido";
 "appearanceIntro.recommended" = "Recomendado";
 "appearanceIntro.confirm" = "Aplicar";
 "appearanceIntro.later" = "Ahora no";

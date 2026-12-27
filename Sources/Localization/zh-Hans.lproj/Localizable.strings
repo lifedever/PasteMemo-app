@@ -1200,7 +1200,9 @@
 "settings.tabs" = "标签栏";
 
 "appearanceIntro.title" = "PasteMemo 的新外观";
-"appearanceIntro.detail" = "五个窗口采用统一的配色、液态玻璃和动效。";
+"appearanceIntro.detail" = "选一个喜欢的配色，再挑一种顺手的快捷面板布局。";
+"appearanceIntro.chooseColor" = "选择配色";
+"appearanceIntro.chooseLayout" = "选择快捷面板布局";
 "appearanceIntro.recommended" = "推荐";
 "appearanceIntro.confirm" = "就用这个";
 "appearanceIntro.later" = "以后再说";

@@ -1238,7 +1238,9 @@ Verwenden Sie %@ zum Einfügen.";
 "settings.tabs" = "Tableiste";
 
 "appearanceIntro.title" = "PasteMemo im neuen Design";
-"appearanceIntro.detail" = "Alle fünf Fenster nutzen dieselbe Akzentfarbe, Liquid Glass und neue Animationen.";
+"appearanceIntro.detail" = "Wähle eine Farbe und ein passendes Layout für das Schnellpanel.";
+"appearanceIntro.chooseColor" = "Farbe auswählen";
+"appearanceIntro.chooseLayout" = "Layout für das Schnellpanel auswählen";
 "appearanceIntro.recommended" = "Empfohlen";
 "appearanceIntro.confirm" = "Übernehmen";
 "appearanceIntro.later" = "Später";

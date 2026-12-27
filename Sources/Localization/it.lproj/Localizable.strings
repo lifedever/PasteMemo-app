@@ -1216,7 +1216,9 @@ Usa %@ per incollare uno per uno.";
 "settings.tabs" = "Barra dei pannelli";
 
 "appearanceIntro.title" = "Un nuovo look per PasteMemo";
-"appearanceIntro.detail" = "Le cinque finestre condividono il colore di risalto, Liquid Glass e le nuove animazioni.";
+"appearanceIntro.detail" = "Scegli il colore che preferisci e il layout più comodo per Incolla Rapido.";
+"appearanceIntro.chooseColor" = "Scegli un colore";
+"appearanceIntro.chooseLayout" = "Scegli il layout di Incolla Rapido";
 "appearanceIntro.recommended" = "Consigliato";
 "appearanceIntro.confirm" = "Applica";
 "appearanceIntro.later" = "Più tardi";
