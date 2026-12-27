@@ -97,7 +97,7 @@ struct ShelfStripView: View {
             isFocused: id == focusedID,
             isPicked: selectedIDs.contains(id) && !pickOrder.isEmpty,
             pickOrder: order,
-            shortcutNumber: showsShortcutNumbers ? shortcutIndex(item) : nil
+            accessory: showsShortcutNumbers ? .shortcut(shortcutIndex(item)) : .time
         )
         .quickPanelHover(id, pointer: pointer)
         .id(id)

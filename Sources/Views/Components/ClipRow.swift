@@ -1,20 +1,25 @@
 import SwiftUI
 import AVFoundation
 
+/// The whole list enters shortcut mode together, even rows beyond ⌘9.
+enum ClipRowAccessory {
+    case time
+    case shortcut(Int?)
+}
+
 /// Shared clip row used by both QuickPanel and MainWindow
 struct ClipRow: View {
-    @Environment(\.studioAccent) private var accent
     @Environment(\.colorScheme) private var scheme
+    private static let badgeBackground = Color(white: 0.40)
     let item: ClipItem
     var isSelected: Bool = false
     var showThumbnail: Bool = true
     var groupIcon: String?
-    var showGroupLabel: Bool = true
+    enum Layout { case standard, quick, compact }
+    var layout: Layout = .standard
     var searchText: String = ""
-    /// Dense single-line layout for the no-preview (narrow) quick panel list:
-    /// smaller thumbnail, title-only (the date section headers carry time),
-    /// text badges suppressed. Defaults off so MainWindow stays untouched.
-    var compact: Bool = false
+    private var compact: Bool { layout == .compact }
+    var accessory: ClipRowAccessory = .time
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
     @AppStorage("imageLinkPreviewEnabled") private var imageLinkPreviewEnabled = true
     @AppStorage("offlineModeEnabled") private var offlineModeEnabled = false
@@ -27,38 +32,24 @@ struct ClipRow: View {
         if item.isGone {
             EmptyView()
         } else {
-            HStack(spacing: showGroupLabel ? 10 : 9) {
+            HStack(spacing: layout == .standard ? 10 : 12) {
                 if showThumbnail {
                     ZStack(alignment: .topLeading) {
                         thumbnail
                             .overlay(alignment: .bottomTrailing) {
-                                if item.agentSource != nil, !compact {
-                                    Text("AI")
+                                if !compact, item.agentSource != nil || item.smsMessageText != nil {
+                                    Text(verbatim: item.agentSource != nil ? "AI" : "OTP")
                                         .font(.system(size: 8, weight: .semibold, design: .rounded))
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 4)
                                         .padding(.vertical, 1)
-                                        .background(
-                                            Color(red: 0.55, green: 0.30, blue: 0.90),
-                                            in: Capsule()
-                                        )
-                                } else if item.smsMessageText != nil, !compact {
-                                    // 短信验证码角标(同 AI 角标的样式,文字胶囊比图标轻)
-                                    Text("OTP")
-                                        .font(.system(size: 8, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 1)
-                                        .background(
-                                            Color(red: 0.18, green: 0.60, blue: 0.38),
-                                            in: Capsule()
-                                        )
+                                        .background(Self.badgeBackground, in: Capsule())
                                 }
                             }
                         if item.isPinned && compact {
                             Image(systemName: "pin.fill")
                                 .font(.system(size: 9))
-                                .foregroundStyle(accent.ink(dark: scheme == .dark))
+                                .foregroundStyle(.secondary)
                                 .offset(x: -3, y: -3)
                         }
                     }
@@ -75,19 +66,37 @@ struct ClipRow: View {
                         }
 
                         Spacer(minLength: 0)
+                        if case let .shortcut(index?) = accessory {
+                            shortcutBadge(index)
+                        }
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: layout == .standard ? 3 : 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(displayTitle)
-                                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                                .font(.system(size: layout == .standard ? 13.5 : 14, weight: isSelected ? .semibold : .medium))
                                 .lineLimit(1)
 
                             if ocrEnabled, item.matchesOCROnly(searchText: searchText) {
                                 ocrBadge
                             }
 
-                            Spacer()
+                            Spacer(minLength: 2)
+                            if item.isPinned {
+                                Image(systemName: "pin.fill").font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            switch accessory {
+                            case .time:
+                                Text(formatTimeAgo(item.lastUsedAt))
+                                    .font(.system(size: 11).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize()
+                            case let .shortcut(index?):
+                                shortcutBadge(index)
+                            case .shortcut(nil):
+                                EmptyView()
+                            }
                         }
 
                         HStack(spacing: 4) {
@@ -96,9 +105,9 @@ struct ClipRow: View {
                             }
 
                             if let excerpt = textExcerpt {
-                        if item.sourceApp != nil { Text("·") }
-                        Text(excerpt).lineLimit(1)
-                    } else if let metricsText, item.sourceApp == nil || item.contentType == .text {
+                                if item.sourceApp != nil { Text("·") }
+                                Text(excerpt).lineLimit(1)
+                            } else if let metricsText, item.sourceApp == nil || item.contentType == .text {
                                 if item.sourceApp != nil { Text("·") }
                                 Text(metricsText)
                                     .font(.system(size: 11))
@@ -106,7 +115,7 @@ struct ClipRow: View {
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             }
-                            if showGroupLabel, let groupName = item.groupName, !groupName.isEmpty {
+                            if layout == .standard, let groupName = item.groupName, !groupName.isEmpty {
                                 Spacer().frame(width: 2)
                                 Image(systemName: groupIcon ?? "folder")
                                     .font(.system(size: 9))
@@ -116,21 +125,25 @@ struct ClipRow: View {
                                     .foregroundStyle(.tertiary)
                             }
                             Spacer(minLength: 2)
-                            Text(formatTimeAgo(item.lastUsedAt))
-                                .font(.system(size: 11).monospacedDigit()).fixedSize()
                         }
-                        .font(.system(size: 11.5))
+                        .font(.system(size: layout == .standard ? 11.5 : 12))
                         .lineLimit(1)
                         .foregroundStyle(.secondary)
-                    }
-                    if item.isPinned {
-                        Image(systemName: "pin.fill").font(.system(size: 11))
-                            .foregroundStyle(accent.ink(dark: scheme == .dark))
                     }
                 }
             }
             .task(id: metricsKey) { await loadMetrics() }
         }
+    }
+
+    private func shortcutBadge(_ index: Int) -> some View {
+        Text("⌘\(index)")
+            .font(.system(size: 10, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .fixedSize()
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
     }
 
     // MARK: - Row metrics
@@ -217,7 +230,16 @@ struct ClipRow: View {
     // MARK: - Thumbnail
 
     /// Thumbnail edge length — shrinks in compact so rows can pack tighter.
-    private var thumbSize: CGFloat { compact ? 24 : (showGroupLabel ? 36 : 33) }
+    private var thumbSize: CGFloat { compact ? 26 : 36 }
+
+    // Neutral type symbols share the text tile. Media and sampled colors bypass it.
+    private func typeTile(_ glyph: some View) -> some View {
+        glyph
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(.secondary)
+            .frame(width: thumbSize, height: thumbSize)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+    }
 
     @State private var videoThumb: NSImage?
 
@@ -320,25 +342,15 @@ struct ClipRow: View {
                 .shadow(color: .black.opacity(0.14), radius: 2, y: 1)
         } else if item.contentType.isFileBased, item.contentType != .image, !item.content.contains("\n") {
             let path = item.content.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if isDirectory(path), !path.hasSuffix(".app") {
-                Image(nsImage: NSWorkspace.shared.icon(for: .folder))
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: thumbSize, height: thumbSize)
-            } else {
-                Image(nsImage: ImageCache.shared.fileIcon(forPath: path))
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: thumbSize, height: thumbSize)
-            }
+            let icon = isDirectory(path) && !path.hasSuffix(".app")
+                ? NSWorkspace.shared.icon(for: .folder)
+                : ImageCache.shared.fileIcon(forPath: path)
+            fileThumbnail(icon)
         } else if isMultiFile {
             let paths = item.content.components(separatedBy: "\n").filter { !$0.isEmpty }
             let firstPath = paths.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             ZStack(alignment: .bottomTrailing) {
-                Image(nsImage: ImageCache.shared.fileIcon(forPath: firstPath))
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: thumbSize, height: thumbSize)
+                fileThumbnail(ImageCache.shared.fileIcon(forPath: firstPath))
                 if !compact {
                     multiFileCountBadge
                         .offset(x: 2, y: 2)
@@ -353,21 +365,12 @@ struct ClipRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(alignment: .bottomTrailing) { imageFormatBadge }
         } else if item.contentType == .code {
-            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                .font(.system(size: compact ? 12 : 16, weight: .medium))
-                .foregroundStyle(.purple)
-                .frame(width: thumbSize, height: thumbSize)
-                .background(Color.purple.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
+            typeTile(Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.system(size: compact ? 12 : 16, weight: .medium)))
                 .help(item.resolvedCodeLanguage?.displayName ?? item.contentType.label)
         } else if item.contentType == .text || item.contentType == .email {
-            Text(item.richTextData != nil ? "R" : "T")
-                .font(.system(size: compact ? 13 : 18, weight: .medium, design: .serif))
-                .foregroundStyle(.secondary)
-                .frame(width: thumbSize, height: thumbSize)
-                .background(
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(Color.primary.opacity(0.06))
-                )
+            typeTile(Text(item.richTextData != nil ? "R" : "T")
+                .font(.system(size: compact ? 13 : 18, weight: .medium, design: .serif)))
         } else {
             fileIconThumb(thumbnailIcon)
         }
@@ -407,17 +410,21 @@ struct ClipRow: View {
         return nil
     }
 
+    private func fileThumbnail(_ icon: NSImage) -> some View {
+        Image(nsImage: icon)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: thumbSize, height: thumbSize)
+            .grayscale(1)
+            // Keep white document icons visible on a light list, even in the compact layout.
+            .colorMultiply(scheme == .light ? Color(white: 0.82) : .white)
+    }
+
     @ViewBuilder
     private func fileIconThumb(_ icon: FileIconInfo) -> some View {
         ZStack(alignment: .bottom) {
-            Image(systemName: icon.symbol)
-                .font(.system(size: compact ? 12 : 14))
-                .foregroundStyle(icon.color)
-                .frame(width: thumbSize, height: thumbSize)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.primary.opacity(0.05))
-                )
+            typeTile(Image(systemName: icon.symbol)
+                .font(.system(size: compact ? 12 : 14)))
             if let badge = icon.badge, !compact {
                 Text(badge)
                     .font(.system(size: 7, weight: .bold, design: .rounded))
@@ -435,33 +442,23 @@ struct ClipRow: View {
         if let data = item.faviconData,
            let img = ImageCache.shared.favicon(for: data, key: item.content) {
             ZStack(alignment: .bottomTrailing) {
-                Image(nsImage: img)
+                typeTile(Image(nsImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: compact ? 15 : 20, height: compact ? 15 : 20)
-                    .frame(width: thumbSize, height: thumbSize)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.primary.opacity(0.05))
-                    )
+                    .grayscale(1))
                 if !compact {
                     Image(systemName: "globe")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 14, height: 14)
-                        .background(Color.blue, in: Circle())
+                        .background(Self.badgeBackground, in: Circle())
                         .offset(x: 2, y: 2)
                 }
             }
         } else {
-            Image(systemName: "link")
-                .font(.system(size: compact ? 12 : 14))
-                .foregroundStyle(.blue)
-                .frame(width: thumbSize, height: thumbSize)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.primary.opacity(0.05))
-                )
+            typeTile(Image(systemName: "link")
+                .font(.system(size: compact ? 12 : 14)))
         }
     }
 
@@ -527,18 +524,13 @@ struct ClipRow: View {
 
     private var sensitiveThumbnail: some View {
         ZStack(alignment: .bottomTrailing) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: compact ? 13 : 16))
-                .foregroundStyle(.orange)
-                .frame(width: thumbSize, height: thumbSize)
-                .background(
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(Color.orange.opacity(0.1))
-                )
+            typeTile(Image(systemName: "lock.shield.fill")
+                .font(.system(size: compact ? 13 : 16)))
             if let icon = appIcon(forBundleID: item.sourceAppBundleID, name: item.sourceApp) {
                 Image(nsImage: icon)
                     .resizable()
                     .frame(width: 14, height: 14)
+                    .grayscale(1)
                     .offset(x: 3, y: 3)
             }
         }
@@ -557,17 +549,17 @@ struct ClipRow: View {
         if item.contentType.isFileBased, item.contentType != .image {
             let firstPath = item.content.components(separatedBy: "\n").first ?? ""
             return isMultiFile
-                ? FileIconInfo(symbol: "square.stack.3d.up.fill", color: .cyan)
+                ? FileIconInfo(symbol: "square.stack.3d.up.fill", color: .secondary)
                 : fileIconInfo(firstPath)
         }
         if item.contentType == .image, item.content != "[Image]" {
             let firstPath = item.content.components(separatedBy: "\n").first ?? ""
             return isMultiFile
-                ? FileIconInfo(symbol: "square.stack.3d.up.fill", color: .cyan)
+                ? FileIconInfo(symbol: "square.stack.3d.up.fill", color: .secondary)
                 : fileIconInfo(firstPath)
         }
         if item.contentType == .mixed {
-            return FileIconInfo(symbol: "square.stack.3d.up.fill", color: .orange)
+            return FileIconInfo(symbol: "square.stack.3d.up.fill", color: .secondary)
         }
         return FileIconInfo(symbol: item.contentType.icon, color: .secondary)
     }
@@ -591,7 +583,7 @@ struct ClipRow: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 3)
             .padding(.vertical, 1)
-            .background(accent.color, in: Capsule())
+            .background(Self.badgeBackground, in: Capsule())
     }
 
 }

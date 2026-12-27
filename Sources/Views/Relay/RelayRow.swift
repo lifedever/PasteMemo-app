@@ -180,7 +180,7 @@ struct RelayThumbnail: View {
                                       maxPixelSize: 96, thumbnailSize: 80, contentMode: .fill)
             } else {
                 StudioGlyph(symbol: item.isFile ? "doc" : item.isImage ? "photo" : "textformat", size: size * 0.45)
-                    .foregroundStyle(Color.pm(0x7686a4))
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)

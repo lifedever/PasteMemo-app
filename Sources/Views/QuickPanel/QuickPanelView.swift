@@ -1379,8 +1379,8 @@ struct QuickPanelView: View {
             showCommandPalette: false,
             allowMultipleSelection: true,
             scrollAlignment: .nearest,
-            itemRowHeight: isCompactList ? 40 : 50,
-            headerRowHeight: 30,
+            itemRowHeight: QuickClipRow.rowHeight(compact: isCompactList),
+            headerRowHeight: QuickClipRow.headerHeight,
             onItemTap: { id in
                 handleItemClick(id)
             },
@@ -1405,7 +1405,7 @@ struct QuickPanelView: View {
                 QuickClipRow(
                     item: item,
                     isSelected: isSelected,
-                    shortcutIndex: showsShortcutNumbers ? shortcutIndex(for: item) : nil,
+                    accessory: showsShortcutNumbers ? .shortcut(shortcutIndex(for: item)) : .time,
                     searchText: searchText,
                     compact: isCompactList,
                     pickNumber: pickNumber(for: item)
@@ -1417,7 +1417,7 @@ struct QuickPanelView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
                     .padding(.top, 6)
                     .padding(.bottom, 2)
             },

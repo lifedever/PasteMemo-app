@@ -71,7 +71,7 @@ struct ShelfCardView: View {
     /// 勾选顺序，从 1 开始；粘贴按这个顺序
     let pickOrder: Int?
     /// 按住 ⌘ 时显示的 ⌘1–9 编号
-    let shortcutNumber: Int?
+    var accessory: ClipRowAccessory = .time
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioAccent) private var accent
@@ -249,10 +249,10 @@ struct ShelfCardView: View {
 
     // MARK: - 底栏
 
-    /// 来源和时间常驻，悬停可看补充信息。长按 ⌘ 时编号替换来源图标。
+    /// 长按 ⌘ 时隐藏时间，有编号的卡片用编号替换来源图标。
     private var metaLine: some View {
         HStack(spacing: 5) {
-            if let shortcutNumber {
+            if case let .shortcut(shortcutNumber?) = accessory {
                 Text("⌘\(shortcutNumber)")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
@@ -265,7 +265,9 @@ struct ShelfCardView: View {
             Text(item.sourceApp ?? item.contentType.label)
                 .lineLimit(1)
             Spacer(minLength: 2)
-            Text(formatTimeAgo(item.lastUsedAt)).lineLimit(1).monospacedDigit()
+            if case .time = accessory {
+                Text(formatTimeAgo(item.lastUsedAt)).lineLimit(1).monospacedDigit()
+            }
         }
         .font(.system(size: 11))
         .foregroundStyle(.secondary)

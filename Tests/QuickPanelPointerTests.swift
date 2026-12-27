@@ -134,7 +134,7 @@ struct QuickPanelPointerTests {
                 itemsByID: Dictionary(uniqueKeysWithValues: items.map { ($0.persistentModelID, $0) }),
                 canLoadMore: false, selectedItemIDs: [], focusedItemID: nil, scrollTargetID: nil,
                 showCommandPalette: false, allowMultipleSelection: true, scrollAlignment: .nearest,
-                itemRowHeight: compact ? 40 : 50, headerRowHeight: 30,
+                itemRowHeight: QuickClipRow.rowHeight(compact: compact), headerRowHeight: QuickClipRow.headerHeight,
                 onItemTap: { _ in }, onItemRightClick: { _ in }, onCommandPaletteDismiss: {}, onLoadMore: {},
                 rowContent: { item, selected in
                     QuickClipRow(item: item, isSelected: selected, compact: compact)

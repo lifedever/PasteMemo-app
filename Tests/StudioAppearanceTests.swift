@@ -75,7 +75,7 @@ struct StudioAppearanceTests {
                 ClipItemListRow(item: clip, isSelected: true)
                 QuickClipRow(item: clip, isSelected: true, compact: true, pickNumber: 1)
                 QuickClipRow(item: clip, isSelected: true, compact: false)
-                ShelfCardView(item: clip, isFocused: true, isPicked: true, pickOrder: 1, shortcutNumber: nil)
+                ShelfCardView(item: clip, isFocused: true, isPicked: true, pickOrder: 1)
                 RelayRow(item: relay, previewRule: nil)
             }
             .frame(width: 318)
