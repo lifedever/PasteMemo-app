@@ -6,6 +6,22 @@ import Testing
 @Suite("QuickPanel tab order")
 struct QuickPanelTabOrderTests {
 
+    @Test func pinnedIsOneStepLeftOfDefaultSelection() {
+        let tabs = QuickPanelSettings.resolvedTabItems(from: "")
+        let visible = QuickPanelSettings.displayTabs(tabs)
+        #expect(visible.prefix(2) == [.pinned, .all])
+        #expect(visible.dropFirst() == tabs[...])
+        #expect(QuickPanelSettings.adjacentTab(in: visible, from: .all, by: -1) == .pinned)
+        #expect(QuickPanelSettings.adjacentTab(in: visible, from: .pinned, by: 1) == .all)
+        #expect(QuickPanelSettings.adjacentTab(in: visible, from: .pinned, by: -1) == visible.last)
+        #expect(QuickPanelSettings.adjacentTab(in: [], from: QuickPanelTabItem.all, by: -1) == nil)
+        #expect(QuickPanelSettings.displayTabs(tabs, hidden: ["pinned"]) == tabs)
+        #expect(QuickPanelSettings.displayTabs(tabs, hidden: ["all"]).first == .pinned)
+        let reordered = QuickPanelSettings.resolvedTabItems(from: "image,all")
+        #expect(QuickPanelSettings.displayTabs(reordered).prefix(3) == [.pinned, .type(.image), .all])
+        #expect(QuickPanelSettings.displayTabs(reordered, hidden: ["image"]).prefix(2) == [.pinned, .all])
+    }
+
     @Test("空配置退回默认顺序")
     func emptyFallsBackToDefault() {
         #expect(QuickPanelSettings.resolvedTabOrderIDs(from: "") == QuickPanelSettings.defaultTabOrderIDs)

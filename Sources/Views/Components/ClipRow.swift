@@ -13,6 +13,7 @@ struct ClipRow: View {
     private static let badgeBackground = Color(white: 0.40)
     let item: ClipItem
     var isSelected: Bool = false
+    var titleWeight: Font.Weight?
     var showThumbnail: Bool = true
     var groupIcon: String?
     enum Layout { case standard, quick, compact }
@@ -74,7 +75,8 @@ struct ClipRow: View {
                     VStack(alignment: .leading, spacing: layout == .standard ? 3 : 5) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(displayTitle)
-                                .font(.system(size: layout == .standard ? 13.5 : 14, weight: isSelected ? .semibold : .medium))
+                                .font(.system(size: layout == .standard ? 13.5 : 14,
+                                              weight: titleWeight ?? (isSelected ? .semibold : .medium)))
                                 .lineLimit(1)
 
                             if ocrEnabled, item.matchesOCROnly(searchText: searchText) {

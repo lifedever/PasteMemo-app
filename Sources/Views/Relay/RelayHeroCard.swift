@@ -334,7 +334,7 @@ private struct RelayHistoryPicker: View {
                             if let index = choices.firstIndex(of: id) { choices.remove(at: index) }
                             else { choices.append(id) }
                         } label: {
-                            QuickClipRow(item: clip, isSelected: choices.contains(id),
+                            QuickClipRow(item: clip, isSelected: choices.contains(id), titleWeight: nil,
                                          pickNumber: choices.firstIndex(of: id).map { $0 + 1 })
                         }
                         .buttonStyle(StudioPress())

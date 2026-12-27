@@ -697,10 +697,8 @@ struct QuickPanelPane: View {
                 }
                 .buttonStyle(.plain)
                 if showTabs {
-                    if tabOrder.first != .all { pinnedTabRow }
-                    ForEach(tabOrder) { item in
-                        tabItemRow(item)
-                        if tabOrder.first == .all && item == .all { pinnedTabRow }
+                    ForEach(QuickPanelSettings.displayTabs(tabOrder)) { item in
+                        if item == .pinned { pinnedTabRow } else { tabItemRow(item) }
                     }
                 }
             } header: {
