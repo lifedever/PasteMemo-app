@@ -4,9 +4,16 @@ import AppKit
 
 struct QuickPreviewPane: View {
     @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
     let item: ClipItem
     var reveal = PreviewReveal()
     var searchText: String = ""
+    var expand: (() -> Void)?
+    enum Presentation { case inline, zoom, mainContent }
+    var presentation: Presentation = .inline
+    private var enlarged: Bool { presentation == .zoom }
+    private var mainContent: Bool { presentation == .mainContent }
+    var onOpenInFinder: () -> Void = { QuickPanelWindowController.shared.dismiss() }
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
     @AppStorage("richTextPreviewEnabled") private var richTextPreviewEnabled = true
     @AppStorage(QuickPanelSettings.previewFontSizeKey) private var previewFontSizeStored = QuickPanelPreviewFontSize.defaultPoints
@@ -17,7 +24,8 @@ struct QuickPreviewPane: View {
     @State private var ocrCardWidth: CGFloat = 0
 
     private var previewFontSize: CGFloat {
-        QuickPanelPreviewFontSize.resolvedPoints(previewFontSizeStored)
+        let configured = QuickPanelPreviewFontSize.resolvedPoints(previewFontSizeStored)
+        return enlarged ? max(16, configured) : configured
     }
 
     /// OCR 卡片略小于正文，避免抢图面；下限 10pt 保证可读。
@@ -35,23 +43,8 @@ struct QuickPreviewPane: View {
     }
 
     private var isContentImage: Bool {
-        // 多图文件条目虽然带（第一张的）缩略图，但必须落到 previewContent 的
-        // 文件列表分支，不能被这里的单图快速路径短路（否则预览只显示第一张，误导）。
-        item.contentType == .image && item.imageData != nil && !item.isMultiFileImage
-    }
-
-    private var isSingleFile: Bool {
-        item.contentType.isFileBased && item.contentType != .image && !item.content.contains("\n")
-    }
-
-    private var isSingleVideo: Bool {
-        item.contentType == .video && !item.content.contains("\n")
-    }
-
-    /// Absolute path when a `.text` clip is itself an existing filesystem path,
-    /// so the preview can render it as a revealable file (see `quickContentArea`).
-    private var recognizedTextPath: String? {
-        item.contentType == .text ? item.revealableFinderPath : nil
+        item.contentType == .image && !item.isMultiFileImage
+            && (item.content == "[Image]" || item.imageData != nil || item.sourceImageFileURL != nil)
     }
 
     private var heavyPreviewDelay: Duration {
@@ -105,31 +98,69 @@ struct QuickPreviewPane: View {
         )
     }
 
-    private var details: some View {
+    @ViewBuilder private var details: some View {
+        if presentation != .inline {
+            // 放大只改变容器。短信、链接、代码、OCR 等沿用右栏的内容和交互。
+            quickContentArea
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+        } else {
+            inlineDetails
+        }
+    }
+
+    private var inlineDetails: some View {
         VStack(spacing: 0) {
             quickContentArea
-            Divider().opacity(0.4).padding(.horizontal, 18)
+                .background(.primary.opacity(isContentImage || item.isSingleFileBackedImage ? 0 : 0.048))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            // 放大入口和信息按钮同排，避免遮住验证码、滚动文字和播放器控件。
+            if !isContentImage {
+                HStack(spacing: 4) {
+                    if !item.isSensitive {
+                        StudioPreviewCaption(item: item, compact: true)
+                    } else {
+                        Spacer()
+                    }
+                    if let expand {
+                        Button(action: expand) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 13)).frame(width: 28, height: 28)
+                                .background(.primary.opacity(0.07), in: Circle())
+                        }
+                        .buttonStyle(StudioPress())
+                        .accessibilityLabel(L10n.tr("quick.expandPreview"))
+                        .help(L10n.tr("quick.expandPreview"))
+                    }
+                }
+                .padding(.horizontal, 4).padding(.top, 10)
+            }
             propertiesSection
+                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
+                .padding(.top, 10)
         }
     }
 
     @ViewBuilder
     var body: some View {
-        if item.isDeleted || item.modelContext == nil { EmptyView() } else {
+        if !item.isGone {
         Group {
-            if item.isSensitive {
+            // 主窗口的遮罩还要保护 OCR 和属性区，统一由 ClipDetailView 包裹。
+            if !mainContent && item.isSensitive {
                 SensitiveMask(itemID: item.itemID, reveal: reveal) { details }.id(item.persistentModelID)
             } else {
                 details
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: enlarged ? nil : .infinity, alignment: enlarged ? .center : .top)
         .task(id: item.persistentModelID) {
+            guard !Task.isCancelled, !item.isGone else { return }
+            let delay = heavyPreviewDelay
             allowHeavyPreview = false
             webPreviewReady = false
             cachedCodeSummary = nil
             dataURIImageData = nil
-            retryLinkMetadataIfNeeded()
+            if !mainContent { retryLinkMetadataIfNeeded() }
 
             if item.contentType == .code {
                 let content = item.content
@@ -142,8 +173,8 @@ struct QuickPreviewPane: View {
                 }
             }
 
-            try? await Task.sleep(for: heavyPreviewDelay)
-            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, !item.isGone else { return }
             allowHeavyPreview = true
 
             if item.contentType == .link,
@@ -163,120 +194,89 @@ struct QuickPreviewPane: View {
         } // zombie-object guard: isDeleted alone is unsafe after deleteAndNotify — see QuickPanelView.swift
     }
 
+    /// 右栏、贴边预览和空格浮层共用这一个分派点。新增类型必须明确预览方式。
     @ViewBuilder
     private var quickContentArea: some View {
-        if isContentImage {
-            imagePreviewWithOCR
-        } else if isSingleVideo {
-            videoPreview
-                .padding(10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .audio, !item.content.contains("\n") {
-            AudioPlayerView(
-                path: item.content.trimmingCharacters(in: .whitespacesAndNewlines),
-                iconSize: 48,
-                nameFont: .system(size: 13, weight: .medium),
-                onOpenInFinder: { QuickPanelWindowController.shared.dismiss() }
-            )
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .code {
-            codePreview
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let textPath = recognizedTextPath {
-            // Plain-text clip whose content is an existing filesystem path → show it
-            // like a file so users can reveal it in Finder (⌘O), same as `.file` clips.
-            SingleFilePreview(
-                path: textPath,
-                iconSize: 48,
-                nameFont: .system(size: 13, weight: .medium),
-                shortcutHint: "⌘O",
-                onOpenInFinder: { QuickPanelWindowController.shared.dismiss() }
-            )
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let smsText = item.smsMessageText, item.contentType == .text {
-            // 短信验证码条目:大号显示码 + 短信原文,不走普通文本渲染
-            SMSCodePreview(code: item.content, message: smsText, messageFontSize: previewFontSize)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .text {
-            previewContent
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .color {
-            colorPreview
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .link {
-            linkPreview
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .phone {
-            phonePreview
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .image, item.isSingleFileBackedImage,
-                  ClipImagePreviewSource.resolve(from: item) != nil {
-            imagePreviewWithOCR
-        } else if isSingleFile {
-            SingleFilePreview(
-                path: item.content.trimmingCharacters(in: .whitespacesAndNewlines),
-                iconSize: 48,
-                nameFont: .system(size: 13, weight: .medium),
-                shortcutHint: "⌘O",
-                onOpenInFinder: { QuickPanelWindowController.shared.dismiss() }
-            )
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) { previewContent }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+        switch item.contentType {
+        case .text:
+            if let message = item.smsMessageText {
+                SMSCodePreview(code: item.content, message: message, messageFontSize: previewFontSize,
+                               fitsContent: enlarged)
+            } else if let path = item.revealableFinderPath {
+                singleFile(path)
+            } else {
+                textPreview
             }
+        case .code:
+            codePreview
+        case .link:
+            linkPreview
+        case .phone:
+            phonePreview
+                .fixedSize(horizontal: false, vertical: enlarged)
+                .padding(.bottom, enlarged ? 24 : 0)
+        case .color:
+            colorPreview.padding(14)
+                .fixedSize(horizontal: false, vertical: enlarged)
+                .padding(.bottom, enlarged ? 24 : 0)
+        case .image where isContentImage:
+            imagePreviewWithOCR
+        case .video where !item.content.contains("\n"):
+            videoPreview
+                .frame(maxHeight: mainContent ? 400 : .infinity)
+                .padding(mainContent ? 16 : 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .audio where !item.content.contains("\n"):
+            audioPreview.padding(mainContent ? 16 : 14)
+                .fixedSize(horizontal: false, vertical: enlarged)
+                .padding(.bottom, enlarged ? 24 : 0)
+        case .file, .document, .archive, .application, .image, .audio, .video:
+            filePreview
+        case .mixed where item.content.isEmpty || item.content == "[Image]" || item.content == "[Mixed]":
+            if !item.resolvedFilePaths.isEmpty {
+                filePreview
+            } else if let data = item.imageData {
+                ZoomablePreviewImageView(source: .inMemory(data: data, cacheKey: item.itemID),
+                                         maxPixelSize: enlarged ? 1860 : 900, cornerRadius: 13)
+            } else {
+                textPreview
+            }
+        case .mixed, .email:
+            textPreview
         }
     }
 
-    @ViewBuilder
-    private var previewContent: some View {
-        if item.contentType == .image {
-            if item.content != "[Image]", !item.isSingleFileBackedImage {
-                // 多张图片一次复制（Finder 多选）：与多文件条目一致，列出全部文件。
-                // 不走单图渲染——sourceImageFileURL 只会解析到第一张，预览会误导。
-                filePreview
-            } else if ClipImagePreviewSource.resolve(from: item) != nil {
-                imagePreview
-            } else if item.content != "[Image]", item.imageData == nil {
-                filePreview
-            } else {
-                imagePreview
+    @ViewBuilder private var textPreview: some View {
+        if enlarged, !item.hasRichText, searchText.isEmpty,
+           item.content.utf8.count <= NativeTextView.renderabilityScanLimit {
+            ViewThatFits(in: .vertical) {
+                Text(verbatim: item.content)
+                    .font(.system(size: previewFontSize))
+                    .lineSpacing(previewFontSize * 0.6)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+                    .fixedSize(horizontal: false, vertical: true)
+                nativeText.padding(20)
             }
         } else {
-            switch item.contentType {
-            case .video:
-                if isSingleVideo { videoPreview } else { filePreview }
-            case .audio:
-                if isSingleFile { audioPreview } else { filePreview }
-            case .file, .document, .archive, .application:
-                filePreview
-            case .color:
-                colorPreview
-            default:
-                NativeTextView(
-                    text: item.content,
-                    richTextData: item.richTextData,
-                    richTextType: item.richTextType,
-                    allowRichRender: richTextPreviewEnabled && allowHeavyPreview,
-                    itemID: item.itemID,
-                    // 仅对纯文本类型启用搜索高亮，避免在 code / link / mixed 等
-                    // 特殊渲染路径上意外染色（rich-text 分支本身已忽略 searchText）
-                    searchText: item.contentType == .text ? searchText : "",
-                    fontSize: previewFontSize,
-                    hidesScrollerTrack: true
-                )
-                    .id(item.persistentModelID)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            nativeText.padding(enlarged ? 20 : 14)
         }
+    }
+
+    private var nativeText: some View {
+        NativeTextView(
+            text: item.content,
+            richTextData: item.richTextData,
+            richTextType: item.richTextType,
+            allowRichRender: richTextPreviewEnabled && allowHeavyPreview,
+            itemID: item.itemID,
+            searchText: item.contentType == .text ? searchText : "",
+            fontSize: previewFontSize,
+            hidesScrollerTrack: true
+        )
+        .id(item.persistentModelID)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @State private var colorDisplayFormat: ColorFormat?
@@ -334,11 +334,14 @@ struct QuickPreviewPane: View {
     private var imagePreview: some View {
         ZoomableClipImagePreview(
             item: item, reveal: reveal,
-            maxPixelSize: 900,
+            maxPixelSize: enlarged ? 1860 : 900,
             thumbnailSize: 180,
             cornerRadius: 13,
             onDoubleClick: {
                 QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal)
+            },
+            onExpand: enlarged || item.isSensitive ? nil : expand ?? {
+                QuickLookHelper.shared.toggle(item: item, reveal: reveal)
             }
         )
         .pointerCursor()
@@ -346,22 +349,17 @@ struct QuickPreviewPane: View {
 
     private var imagePreviewWithOCR: some View {
         VStack(spacing: 10) {
-            imagePreview
-                .aspectRatio(520 / 285, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 13))
-                .modifier(StudioExpandImage(item: item))
+            ClipImageStage(item: item) { imagePreview }
             if !item.isSensitive && !item.isMultiFileImage {
-                StudioImageCaption(item: item, compact: true)
+                StudioPreviewCaption(item: item, compact: true)
             }
 
             if ocrEnabled, let ocrText = item.ocrText, !ocrText.isEmpty {
                 ocrSnippetCard(text: ocrText)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, 9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 
     private func ocrSnippetCard(text: String) -> some View {
@@ -369,10 +367,10 @@ struct QuickPreviewPane: View {
             HStack(spacing: 6) {
                 Text("OCR")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(accent.ink(dark: scheme == .dark))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.orange.opacity(0.12), in: Capsule())
+                    .background(accent.color.opacity(0.12), in: Capsule())
                 Text(L10n.tr("quick.ocrMatch"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -435,42 +433,43 @@ struct QuickPreviewPane: View {
     private var audioPreview: some View {
         AudioPlayerView(
             path: item.content.trimmingCharacters(in: .whitespacesAndNewlines),
-            iconSize: 48,
-            nameFont: .system(size: 13, weight: .medium),
-            onOpenInFinder: { QuickPanelWindowController.shared.dismiss() }
+            iconSize: mainContent ? 64 : 48,
+            nameFont: .system(size: mainContent ? 15 : 13, weight: .medium),
+            onOpenInFinder: onOpenInFinder
         )
     }
 
 
+    private func singleFile(_ path: String) -> some View {
+        SingleFilePreview(
+            path: path, iconSize: mainContent ? 64 : 48,
+            nameFont: .system(size: mainContent ? 15 : 13, weight: .medium),
+            shortcutHint: item.revealableFinderPath == nil ? nil : "⌘O",
+            onOpenInFinder: onOpenInFinder
+        )
+        .padding(14)
+        .fixedSize(horizontal: false, vertical: enlarged)
+        .padding(.bottom, enlarged ? 24 : 0)
+    }
+
     @ViewBuilder
     private var filePreview: some View {
-        let paths = item.content.components(separatedBy: "\n").filter { !$0.isEmpty }
-        if paths.count == 1,
-           item.contentType == .image,
-           ClipImagePreviewSource.resolve(from: item) != nil {
-            imagePreviewWithOCR
-        } else if paths.count == 1, let path = paths.first {
-            SingleFilePreview(
-                path: path,
-                iconSize: 48,
-                nameFont: .system(size: 13, weight: .medium),
-                onOpenInFinder: { QuickPanelWindowController.shared.dismiss() }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let paths = item.contentType == .mixed ? item.resolvedFilePaths
+            : item.content.components(separatedBy: "\n").filter { !$0.isEmpty }
+        if paths.count == 1, let path = paths.first {
+            singleFile(path)
         } else {
-            // Lazy on purpose: a Finder copy can carry thousands of paths (a 1,920-file
-            // copy froze the panel for seconds), and each FileRow does an icon lookup.
-            // The enclosing ScrollView only materialises the visible rows this way.
-            LazyVStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(paths.enumerated()), id: \.offset) { index, path in
-                    FileRow(
-                        path: path,
-                        listThumbnail: index == 0 ? item.listThumbnailOfFirstFile : nil,
-                        onOpenInFinder: { QuickPanelWindowController.shared.dismiss() }
-                    )
+            // 多图即使带首张缩略图，也必须列出全部路径。只查询可见文件的图标。
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(paths.enumerated()), id: \.offset) { index, path in
+                        FileRow(path: path, listThumbnail: index == 0 ? item.listThumbnailOfFirstFile : nil,
+                                onOpenInFinder: onOpenInFinder)
+                    }
                 }
+                .padding(.horizontal, 18).padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 
@@ -496,7 +495,7 @@ struct QuickPreviewPane: View {
 
                         Divider().opacity(0.25)
 
-                        WebPreviewView(url: url) { ready in
+                        WebPreviewView(url: url, isZoom: enlarged) { ready in
                             webPreviewReady = ready
                         }
                         .id(url)
@@ -516,7 +515,8 @@ struct QuickPreviewPane: View {
             } else {
                 linkStaticPreview(url: url)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 10)
+                    .padding(.top, 10)
+                    .padding(.bottom, enlarged ? 44 : 10)
             }
         } else {
             NativeTextView(
@@ -565,7 +565,10 @@ struct QuickPreviewPane: View {
     private var codePreview: some View {
         let summary = codeSummary
 
-        if allowHeavyPreview, summary.supportsExpandedPreview {
+        if enlarged, allowHeavyPreview, !summary.supportsExpandedPreview {
+            // 超长代码仍可滚动到全文，不强制走语法高亮。
+            nativeText.padding(14)
+        } else if allowHeavyPreview, summary.supportsExpandedPreview {
             CodePreviewView(
                 code: item.content,
                 language: item.resolvedCodeLanguage,
@@ -631,7 +634,7 @@ struct QuickPreviewPane: View {
                         .controlSize(.small)
                     }
 
-                    if let title = item.linkTitle, !title.isEmpty {
+                    if let title = item.linkTitle, !title.isEmpty, title != url.absoluteString {
                         Text(title)
                             .font(.system(size: 14, weight: .semibold))
                             .lineLimit(1)
@@ -679,7 +682,7 @@ struct QuickPreviewPane: View {
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
             }
 
-            if let title = item.linkTitle, !title.isEmpty {
+            if let title = item.linkTitle, !title.isEmpty, title != url.absoluteString {
                 Text(title)
                     .font(.system(size: 17, weight: .semibold))
                     .multilineTextAlignment(.center)
@@ -734,7 +737,7 @@ struct QuickPreviewPane: View {
             .onHover { isLinkButtonHovered = $0 }
         }
         .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .frame(maxWidth: .infinity, maxHeight: enlarged ? nil : .infinity, alignment: .center)
     }
 
     private func retryLinkMetadataIfNeeded() {
@@ -750,10 +753,11 @@ struct QuickPreviewPane: View {
         if UserDefaults.standard.bool(forKey: "offlineModeEnabled") { return }
         guard webPreviewEnabled, !showLinkURL else { return }
         let targetItem = item
+        let urlString = item.content
         Task {
-            let metadata = await LinkMetadataFetcher.shared.fetchMetadata(urlString: targetItem.content)
+            let metadata = await LinkMetadataFetcher.shared.fetchMetadata(urlString: urlString)
             await MainActor.run {
-                guard !targetItem.isDeleted else { return }
+                guard !targetItem.isGone, targetItem.content == urlString else { return }
                 if let title = metadata.title, !title.isEmpty { targetItem.linkTitle = title }
                 if let favicon = metadata.faviconData, targetItem.faviconData == nil { targetItem.faviconData = favicon }
                 ClipItemStore.saveAndNotifyContent(context)
@@ -889,11 +893,96 @@ struct QuickPreviewPane: View {
     // MARK: - Properties
 
     private var propertiesSection: some View {
-        ClipPropertiesView(item: item, fontSize: 11.5, studioImage: isContentImage || item.isSingleFileBackedImage) { path in
+        ClipPropertiesView(item: item, fontSize: 12.5, compactSummary: !item.isSensitive) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
-            QuickPanelWindowController.shared.dismiss()
+            onOpenInFinder()
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 7)
+    }
+}
+
+struct PanelZoomEntrance: ViewModifier {
+    let enabled: Bool
+    @State private var entered = false
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: CGFloat(1), trigger: entered) { view, scale in
+            view.scaleEffect(scale).opacity(min(1, max(0, (scale - 0.92) / 0.08)))
+        } keyframes: { _ in
+            MoveKeyframe(CGFloat(0.92))
+            LinearKeyframe(CGFloat(1.01), duration: 0.18,
+                           timingCurve: .bezier(startControlPoint: .init(x: 0.22, y: 0.76), endControlPoint: .init(x: 0.2, y: 1)))
+            LinearKeyframe(CGFloat(1), duration: 0.06, timingCurve: .easeOut)
+        }
+        .onAppear { if enabled { entered = true } }
+    }
+}
+
+/// 两个窗口共用放大层的按键分派。复制、选择文本等交给当前内容视图。
+enum ClipZoomKey {
+    case open, close, actions, consume, passthrough
+
+    init(_ event: NSEvent) {
+        let command = event.modifierFlags.contains(.command)
+        switch event.keyCode {
+        case 53:
+            self = event.isARepeat ? .consume : .close
+        case 49 where !command && !event.modifierFlags.contains(.control):
+            self = event.isARepeat ? .consume : .close
+        case 31 where command:
+            self = event.isARepeat ? .consume : .open
+        case 40 where command:
+            self = event.isARepeat ? .consume : .actions
+        case 36, 76:
+            self = command ? .passthrough : .consume
+        default:
+            self = .passthrough
+        }
+    }
+}
+
+struct ClipZoomOverlay: View {
+    let item: ClipItem
+    let previewReveal: PreviewReveal
+    let searchText: String
+    let closeZoom: () -> Void
+    var onOpenInFinder: () -> Void = { QuickPanelWindowController.shared.dismiss() }
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4)
+                .contentShape(Rectangle())
+                .onTapGesture { closeZoom() }
+            QuickPreviewPane(item: item, reveal: previewReveal, searchText: searchText, presentation: .zoom,
+                             onOpenInFinder: onOpenInFinder)
+                .padding(.trailing, item.contentType == .text && item.smsMessageText == nil ? 28 : 0)
+                .padding(.top, item.contentType == .text && !item.isSensitive ? 0 : 34)
+                .padding(12)
+                .frame(maxWidth: item.contentType == .image ? 930 : 624)
+                .foregroundStyle(colorScheme == .dark ? Color.pm(0xf5f4f5) : Color.pm(0x24232a))
+                .background {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.pm(0x2e2d32) : Color.pm(0xf2f1f2))
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.46 : 0.24), radius: 35, y: 15)
+                }
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(.white.opacity(0.24)).allowsHitTesting(false))
+                .overlay(alignment: .topTrailing) {
+                    Button(action: closeZoom) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14))
+                            .frame(width: 34, height: 34)
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel(L10n.tr("quick.close"))
+                    .buttonStyle(StudioPress()).padding(12)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 24)
+                .modifier(PanelZoomEntrance(enabled: !reduceMotion))
+        }
     }
 }

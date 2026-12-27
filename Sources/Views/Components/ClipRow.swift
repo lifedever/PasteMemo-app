@@ -10,6 +10,8 @@ enum ClipRowAccessory {
 /// Shared clip row used by both QuickPanel and MainWindow
 struct ClipRow: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let badgeBackground = Color(white: 0.40)
     let item: ClipItem
     var isSelected: Bool = false
@@ -21,6 +23,7 @@ struct ClipRow: View {
     var searchText: String = ""
     private var compact: Bool { layout == .compact }
     var accessory: ClipRowAccessory = .time
+    var showsInlineSource = false
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
     @AppStorage("imageLinkPreviewEnabled") private var imageLinkPreviewEnabled = true
     @AppStorage("offlineModeEnabled") private var offlineModeEnabled = false
@@ -33,10 +36,12 @@ struct ClipRow: View {
         if item.isGone {
             EmptyView()
         } else {
-            HStack(spacing: layout == .standard ? 10 : 12) {
+            HStack(spacing: compact ? 13 : 10) {
                 if showThumbnail {
                     ZStack(alignment: .topLeading) {
                         thumbnail
+                            .scaleEffect(isSelected && !reduceMotion ? 1.04 : 1)
+                            .animation(reduceMotion ? nil : .timingCurve(0.19, 0.96, 0.33, 1.42, duration: 0.27), value: isSelected)
                             .overlay(alignment: .bottomTrailing) {
                                 if !compact, item.agentSource != nil || item.smsMessageText != nil {
                                     Text(verbatim: item.agentSource != nil ? "AI" : "OTP")
@@ -47,35 +52,42 @@ struct ClipRow: View {
                                         .background(Self.badgeBackground, in: Capsule())
                                 }
                             }
-                        if item.isPinned && compact {
-                            Image(systemName: "pin.fill")
-                                .font(.system(size: 9))
-                                .foregroundStyle(.secondary)
-                                .offset(x: -3, y: -3)
-                        }
                     }
                 }
 
                 if compact {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 13) {
                         Text(displayTitle)
-                            .font(.system(size: 14))
+                            .font(.system(size: 15, weight: .regular))
+                            .tracking(0.075)
                             .lineLimit(1)
 
                         if ocrEnabled, item.matchesOCROnly(searchText: searchText) {
                             ocrBadge
                         }
 
+                        if showsInlineSource, let source = item.sourceApp {
+                            Text(source).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1)
+                        }
                         Spacer(minLength: 0)
-                        if case let .shortcut(index?) = accessory {
-                            shortcutBadge(index)
+                        if item.isPinned {
+                            Image(systemName: "pin.fill").font(.system(size: 12))
+                                .foregroundStyle(accent.ink(dark: scheme == .dark))
+                        }
+                        switch accessory {
+                        case .time:
+                            Text(formatTimeAgo(item.lastUsedAt))
+                                .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+                                .fixedSize()
+                        case let .shortcut(index?): shortcutBadge(index)
+                        case .shortcut(nil): EmptyView()
                         }
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: layout == .standard ? 3 : 5) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text(displayTitle)
-                                .font(.system(size: layout == .standard ? 13.5 : 14,
+                                .font(.system(size: 14,
                                               weight: titleWeight ?? (isSelected ? .semibold : .medium)))
                                 .lineLimit(1)
 
@@ -86,12 +98,12 @@ struct ClipRow: View {
                             Spacer(minLength: 2)
                             if item.isPinned {
                                 Image(systemName: "pin.fill").font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(accent.ink(dark: scheme == .dark))
                             }
                             switch accessory {
                             case .time:
                                 Text(formatTimeAgo(item.lastUsedAt))
-                                    .font(.system(size: 11).monospacedDigit())
+                                    .font(.system(size: 11.5).monospacedDigit())
                                     .foregroundStyle(.secondary)
                                     .fixedSize()
                             case let .shortcut(index?):
@@ -100,6 +112,7 @@ struct ClipRow: View {
                                 EmptyView()
                             }
                         }
+                        .frame(height: 20)
 
                         HStack(spacing: 4) {
                             if let app = item.sourceApp {
@@ -128,7 +141,8 @@ struct ClipRow: View {
                             }
                             Spacer(minLength: 2)
                         }
-                        .font(.system(size: layout == .standard ? 11.5 : 12))
+                        .frame(height: 17)
+                        .font(.system(size: 11.8))
                         .lineLimit(1)
                         .foregroundStyle(.secondary)
                     }
@@ -205,17 +219,8 @@ struct ClipRow: View {
     }
 
     private func measureImage() async -> String? {
-        // 主线程只读短字段。`imageData` 会 fault 出真实字节，所以只在确实需要
-        // legacy 兜底（raw 截图 + 没有原图缓存文件）时才碰它。
-        let content = item.content
-        let originalPath = item.originalImageFilePath
-        let legacyBytes = (content == "[Image]" && originalPath == nil) ? item.imageData : nil
         let title = item.displayTitle
-        guard let metrics = await ClipMetricsWorker.shared.measureImage(
-            content: content,
-            originalImagePath: originalPath,
-            legacyBytes: legacyBytes
-        ) else { return nil }
+        guard let metrics = await ClipRowMetrics.originalImage(for: item) else { return nil }
         // raw 截图的标题已经是 `Image (W×H)`，副行再报一遍尺寸是重复。
         let titleHasDims = title?.contains("\(metrics.width)×\(metrics.height)") ?? false
         return ClipRowMetrics.label(for: metrics, includeDimensions: !titleHasDims)
@@ -232,15 +237,14 @@ struct ClipRow: View {
     // MARK: - Thumbnail
 
     /// Thumbnail edge length — shrinks in compact so rows can pack tighter.
-    private var thumbSize: CGFloat { compact ? 26 : 36 }
+    private var thumbSize: CGFloat { compact ? 26 : 33 }
 
-    // Neutral type symbols share the text tile. Media and sampled colors bypass it.
+    // Keep the icon slot aligned with media, without a tile behind the glyph.
     private func typeTile(_ glyph: some View) -> some View {
         glyph
             .symbolRenderingMode(.monochrome)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(isSelected ? Color.primary : Color.secondary)
             .frame(width: thumbSize, height: thumbSize)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
     }
 
     @State private var videoThumb: NSImage?
@@ -336,11 +340,9 @@ struct ClipRow: View {
         } else if item.contentType == .link {
             linkFaviconThumbnail
         } else if item.contentType == .color, let parsed = ColorConverter.parse(item.content) {
-            RoundedRectangle(cornerRadius: compact ? 5 : 7)
+            RoundedRectangle(cornerRadius: compact ? 7 : 9)
                 .fill(Color(nsColor: parsed.nsColor))
-                .padding(4)
                 .frame(width: thumbSize, height: thumbSize)
-                .background(.background, in: RoundedRectangle(cornerRadius: 10))
                 .shadow(color: .black.opacity(0.14), radius: 2, y: 1)
         } else if item.contentType.isFileBased, item.contentType != .image, !item.content.contains("\n") {
             let path = item.content.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -368,11 +370,11 @@ struct ClipRow: View {
                 .overlay(alignment: .bottomTrailing) { imageFormatBadge }
         } else if item.contentType == .code {
             typeTile(Image(systemName: "chevron.left.forwardslash.chevron.right")
-                .font(.system(size: compact ? 12 : 16, weight: .medium)))
+                .font(.system(size: compact ? 16 : 15, weight: .regular)))
                 .help(item.resolvedCodeLanguage?.displayName ?? item.contentType.label)
         } else if item.contentType == .text || item.contentType == .email {
             typeTile(Text(item.richTextData != nil ? "R" : "T")
-                .font(.system(size: compact ? 13 : 18, weight: .medium, design: .serif)))
+                .font(.system(size: compact ? 20 : 18, weight: .regular, design: .serif)))
         } else {
             fileIconThumb(thumbnailIcon)
         }
@@ -441,27 +443,7 @@ struct ClipRow: View {
 
     @ViewBuilder
     private var linkFaviconThumbnail: some View {
-        if let data = item.faviconData,
-           let img = ImageCache.shared.favicon(for: data, key: item.content) {
-            ZStack(alignment: .bottomTrailing) {
-                typeTile(Image(nsImage: img)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: compact ? 15 : 20, height: compact ? 15 : 20)
-                    .grayscale(1))
-                if !compact {
-                    Image(systemName: "globe")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 14, height: 14)
-                        .background(Self.badgeBackground, in: Circle())
-                        .offset(x: 2, y: 2)
-                }
-            }
-        } else {
-            typeTile(Image(systemName: "link")
-                .font(.system(size: compact ? 12 : 14)))
-        }
+        typeTile(Image(systemName: "link").font(.system(size: compact ? 17 : 16)))
     }
 
     private var videoThumbnail: some View {

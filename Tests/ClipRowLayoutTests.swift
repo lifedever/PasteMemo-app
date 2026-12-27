@@ -83,9 +83,10 @@ struct ClipRowLayoutTests {
         // Measure just the title, normalizing out the selected row's tinted background.
         func ink(_ image: NSBitmapImageRep, lines: Range<Int>) throws -> Double {
             var total = 0.0
-            for y in lines {
-                let background = try #require(image.colorAt(x: 190, y: y)?.usingColorSpace(.sRGB))
-                for x in 54..<190 {
+            // The fill varies horizontally. Sample the empty strip above each column of glyphs.
+            for x in 54..<190 {
+                let background = try #require(image.colorAt(x: x, y: 2)?.usingColorSpace(.sRGB))
+                for y in lines {
                     let color = try #require(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
                     total += Double(1 - color.redComponent / background.redComponent)
                 }
@@ -93,16 +94,37 @@ struct ClipRowLayoutTests {
             return total
         }
 
-        let reference = try render(Text(item.content).font(.system(size: 14, weight: .regular))
-            .frame(width: 272, height: 30, alignment: .leading).padding(.leading, 68))
-        let regular = try ink(reference, lines: 0..<30)
-        #expect(regular > 0)
-        for selected in [false, true] {
-            for compact in [false, true] {
-                let image = try render(QuickClipRow(item: item, isSelected: selected, compact: compact).modelContainer(db))
+        let suite = UUID().uuidString
+        let prefs = try #require(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        for compact in [false, true] {
+            let reference = try render(Text(item.content).font(.system(size: compact ? 15 : 14, weight: .regular))
+                .frame(width: 272, height: 30, alignment: .leading).padding(.leading, 68))
+            let regular = try ink(reference, lines: 0..<30)
+            #expect(regular > 0)
+            for accent in [nil] + SettingsAccent.allCases.map(Optional.some) {
+                let selected = accent != nil
+                prefs.set(accent?.rawValue, forKey: "settingsAccent")
+                let image = try render(QuickClipRow(item: item, isSelected: selected, compact: compact)
+                    .modelContainer(db).defaultAppStorage(prefs))
                 let actual = try ink(image, lines: compact ? 4..<40 : 4..<30)
-                #expect(abs(actual - regular) < regular * 0.05, "selected=\(selected), compact=\(compact), ink=\(actual), regular=\(regular)")
+                #expect(abs(actual - regular) < regular * 0.05, "accent=\(String(describing: accent)), compact=\(compact), ink=\(actual), regular=\(regular)")
             }
+        }
+    }
+
+    @Test func typeGlyphHasNoTile() throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "Example", contentType: .text)
+        db.mainContext.insert(item)
+        for compact in [true, false] {
+            let image = try render(QuickClipRow(item: item, isSelected: false, compact: compact).modelContainer(db))
+            // 两个取样点位于字形左边，一个在旧底板内，一个在底板外。
+            let y = image.pixelsHigh / 2
+            let outside = try #require(image.colorAt(x: 4, y: y))
+            let inside = try #require(image.colorAt(x: compact ? 26 : 23, y: y))
+            #expect(inside == outside)
         }
     }
 
@@ -113,7 +135,7 @@ struct ClipRowLayoutTests {
         db.mainContext.insert(item)
         let regular = try render(QuickClipRow(item: item, isSelected: false).modelContainer(db))
         let compact = try render(QuickClipRow(item: item, isSelected: true, compact: true, pickNumber: 1).modelContainer(db))
-        #expect(regular.pixelsHigh == 60)
-        #expect(compact.pixelsHigh == 44)
+        #expect(regular.pixelsHigh == 54)
+        #expect(compact.pixelsHigh == 47)
     }
 }

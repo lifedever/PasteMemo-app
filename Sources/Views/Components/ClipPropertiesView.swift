@@ -25,7 +25,7 @@ struct ClipPropertiesView: View {
     @Environment(\.studioGroups) private var groups
     let item: ClipItem
     var fontSize: CGFloat = 12
-    var studioImage = false
+    var compactSummary = false
     var onLocationTap: ((String) -> Void)?
 
     struct TextStats: Equatable, Sendable {
@@ -52,7 +52,7 @@ struct ClipPropertiesView: View {
     var body: some View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
-            if studioImage, item.contentType == .image, !item.isSensitive, !item.isMultiFileImage {
+            if compactSummary {
                 if let app = item.sourceApp { appSourceRow(app) }
                 propRow(L10n.tr("detail.created"), formatTimeAgo(item.createdAt))
                     .help(formatDate(item.createdAt))
@@ -71,7 +71,11 @@ struct ClipPropertiesView: View {
         }
         .task(id: "\(item.itemID):\(item.content.count)") {
             textStats = nil
-            guard item.contentType == .text || item.contentType == .code else { return }
+            guard !Task.isCancelled, !item.isGone, !compactSummary else { return }
+            switch item.contentType {
+            case .text, .code, .mixed, .email, .phone: break
+            default: return
+            }
             let content = item.content
             let stats = await Task.detached(priority: .userInitiated) {
                 let lines = content.components(separatedBy: .newlines)
@@ -85,7 +89,7 @@ struct ClipPropertiesView: View {
         }
         .task(id: "\(item.itemID):dataimg") {
             dataImageDimensions = nil
-            guard item.contentType == .link,
+            guard !Task.isCancelled, !item.isGone, !compactSummary, item.contentType == .link,
                   DataImageURI.isBase64DataImageURI(item.content) else { return }
             let content = item.content
             let dims = await Task.detached(priority: .userInitiated) { () -> CGSize? in
@@ -101,8 +105,7 @@ struct ClipPropertiesView: View {
         // 1,920-file preview. Same pattern as `textStats` above.
         .task(id: "\(item.itemID):\(item.content.count):files") {
             fileStats = nil
-            guard needsFileStats else { return }
-            let content = item.content
+            guard !Task.isCancelled, !item.isGone, !compactSummary, let content = fileStatsContent else { return }
             let stats = await Task.detached(priority: .userInitiated) { () -> FileStats in
                 let paths = content.components(separatedBy: "\n").filter { !$0.isEmpty }
                 let fm = FileManager.default
@@ -170,7 +173,7 @@ struct ClipPropertiesView: View {
         HStack {
             Text(L10n.tr("detail.language"))
                 .font(.system(size: fontSize))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
             Picker("", selection: languageSelection) {
@@ -228,7 +231,7 @@ struct ClipPropertiesView: View {
 
     @ViewBuilder
     private var typeSpecificProperties: some View {
-        if item.contentType == .image, item.content != "[Image]", item.imageData == nil {
+        if fileStatsContent != nil {
             fileProperties
         } else {
             specificProperties
@@ -280,7 +283,8 @@ struct ClipPropertiesView: View {
                 propDivider
                 locationRow(location)
             }
-        } else if let data = item.imageData, let dimensions = ImageCache.shared.imageDimensions(for: data) {
+        } else if item.content == "[Image]", item.originalImageFilePath == nil,
+                  let data = item.imageData, let dimensions = ImageCache.shared.imageDimensions(for: data) {
             // Raw pasteboard image (screenshot etc.) — `imageData` holds the originals.
             propDivider
             propRow(L10n.tr("detail.dimensions"), "\(Int(dimensions.width))×\(Int(dimensions.height))")
@@ -315,14 +319,18 @@ struct ClipPropertiesView: View {
     /// Mirrors the two render paths that reach `fileProperties` (file-based types, and
     /// image clips that are really multi-file copies) so the stats task only runs when
     /// the rows will actually be shown.
-    private var needsFileStats: Bool {
+    /// 文件批次即使缓存了第一张缩略图，也要统计整个批次。
+    var fileStatsContent: String? {
         switch item.contentType {
         case .file, .video, .audio, .document, .archive, .application:
-            return true
+            return item.content
         case .image:
-            return item.content != "[Image]" && item.imageData == nil
+            return item.isMultiFileImage || (item.content != "[Image]" && item.imageData == nil)
+                ? item.content : nil
+        case .mixed:
+            return item.filePaths?.isEmpty == false ? item.filePaths : nil
         default:
-            return false
+            return nil
         }
     }
 
@@ -352,7 +360,7 @@ struct ClipPropertiesView: View {
         HStack {
             Text(L10n.tr("detail.fileStatus"))
                 .font(.system(size: fontSize))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
             HStack(spacing: 4) {
@@ -364,7 +372,7 @@ struct ClipPropertiesView: View {
                     .font(.system(size: fontSize))
                     .lineLimit(1)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.primary.opacity(0.84))
         }
         .padding(.vertical, fontSize <= 11 ? 3 : 4)
     }
@@ -454,7 +462,7 @@ struct ClipPropertiesView: View {
         HStack {
             Text(L10n.tr("detail.source"))
                 .font(.system(size: fontSize))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
             HStack(spacing: 4) {
@@ -465,7 +473,7 @@ struct ClipPropertiesView: View {
                 }
                 Text(appName)
                     .font(.system(size: fontSize))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.84))
                     .lineLimit(1)
             }
         }
@@ -476,7 +484,7 @@ struct ClipPropertiesView: View {
         HStack {
             Text(L10n.tr("detail.aiAgent"))
                 .font(.system(size: fontSize))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
             HStack(spacing: 5) {
@@ -485,7 +493,7 @@ struct ClipPropertiesView: View {
                     .frame(width: fontSize - 2, height: fontSize - 2)
                 Text(Self.agentDisplayName(for: agentSource))
                     .font(.system(size: fontSize))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.84))
                     .lineLimit(1)
             }
         }
@@ -520,17 +528,17 @@ struct ClipPropertiesView: View {
             HStack {
                 Text(L10n.tr("detail.location"))
                     .font(.system(size: fontSize))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
                 HStack(spacing: 2) {
                     Text(path)
                         .font(.system(size: fontSize))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.84))
                         .lineLimit(1)
                     Image(systemName: "arrow.up.right.square")
                         .font(.system(size: fontSize - 2))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(.vertical, fontSize <= 11 ? 3 : 4)
@@ -541,7 +549,7 @@ struct ClipPropertiesView: View {
     private func groupMenu(_ groups: StudioGroups) -> some View {
         let names = groups.store.sidebarCounts.byGroup.map(\.name)
         return HStack {
-            Text(L10n.tr("detail.group")).foregroundStyle(.secondary)
+            Text(L10n.tr("detail.group")).foregroundStyle(.primary.opacity(0.84))
             Spacer()
             if let name = item.groupName, let index = names.firstIndex(of: name) {
                 StudioGroupDot(index: index)
@@ -578,19 +586,19 @@ struct ClipPropertiesView: View {
         HStack {
             Text(label)
                 .font(.system(size: fontSize))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
             Text(value)
                 .font(.system(size: fontSize))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary.opacity(0.84))
                 .lineLimit(1)
         }
         .padding(.vertical, fontSize <= 11 ? 3 : 4)
     }
 
     private var propDivider: some View {
-        Divider().opacity(0.15)
+        Color.clear.frame(height: 1)
     }
 
     private func formatDate(_ date: Date) -> String {
@@ -622,67 +630,79 @@ struct ClipPropertiesView: View {
 
 /// Keep the full property inspector within reach without repeating the file
 /// format, dimensions and size as three extra rows below the image.
-struct StudioImageCaption: View {
+struct StudioPreviewCaption: View {
     let item: ClipItem
     var compact = false
     @State private var inspector = false
 
-    private var summary: String {
+    @State private var detail = ""
+
+    /// 文件名只显示一次，剪贴板截图的自动标题也不再和像素数重复。
+    private var title: String? {
+        if item.contentType != .image || item.isMultiFileImage { return nil }
+        if item.content == "[Image]",
+           item.displayTitle == nil || item.displayTitle == "[Image]" || item.displayTitle?.hasPrefix("Image (") == true {
+            return nil
+        }
+        return item.displayTitle ?? item.sourceImageFileURL?.lastPathComponent ?? item.contentType.label
+    }
+
+    func summary() async -> String {
+        if item.isMultiFileImage {
+            return "\(L10n.tr("detail.fileCount"))  ·  \(item.content.split(separator: "\n").count)"
+        }
+        if item.contentType != .image {
+            if item.smsMessageText != nil { return L10n.tr("filter.sms") }
+            if item.contentType == .link, let host = item.resolvedURL?.host() { return host }
+            return item.contentType.label
+        }
+        let path = item.originalImageFilePath ?? (item.content == "[Image]" ? nil : item.content)
+        let format = path.flatMap { imageFormatLabel(forPath: $0) }
+            ?? (path == nil ? item.imageData.flatMap { imageFormatLabel(fromData: $0) } : nil)
         var parts: [String] = []
-        if let size = ImageAspectCache.pixelSize(for: item) {
-            parts.append("\(Int(size.width)) × \(Int(size.height))")
+        let metrics = await ClipRowMetrics.originalImage(for: item)
+        if let metrics { parts.append("\(metrics.width) × \(metrics.height)") }
+        if let format { parts.append(format) }
+        if let bytes = metrics?.bytes {
+            parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
         }
-        if let file = item.sourceImageFileURL {
-            if let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
-            }
-        } else if let data = item.imageData {
-            parts.append(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
-        }
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? L10n.tr("type.image") : parts.joined(separator: "  ·  ")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.displayTitle ?? item.sourceImageFileURL?.lastPathComponent ?? item.contentType.label)
-                .font(.system(size: compact ? 15 : 17, weight: .semibold))
-                .lineLimit(1).truncationMode(.middle)
-            Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
-                .lineLimit(1)
+        Button { inspector.toggle() } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let title {
+                        Text(title)
+                            .font(.system(size: compact ? 14 : 15, weight: .medium))
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    Text(detail).font(.system(size: compact ? 12 : 12.5)).foregroundStyle(.primary.opacity(0.84))
+                        .monospacedDigit().lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "info.circle").font(.system(size: 14)).foregroundStyle(.primary.opacity(0.84))
+                    .frame(width: 28, height: 28)
+            }
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture { inspector.toggle() }
-        .accessibilityAddTraits(.isButton)
+        .buttonStyle(.plain)
+        .help(L10n.tr("detail.info"))
+        .accessibilityHint(L10n.tr("detail.info"))
+        .task(id: item.itemID) {
+            guard !Task.isCancelled, !item.isGone else { return }
+            detail = ""
+            let text = await summary()
+            if !Task.isCancelled { detail = text }
+        }
+        .onChange(of: item.itemID) { inspector = false }
         .popover(isPresented: $inspector) {
             ClipPropertiesView(item: item) { path in
                 NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
             }.padding().frame(width: 320)
-        }
-    }
-}
-
-extension EnvironmentValues {
-    @Entry var studioExpandButton = false
-}
-
-struct StudioExpandImage: ViewModifier {
-    let item: ClipItem
-    func body(content: Content) -> some View {
-        content.environment(\.studioExpandButton, !item.isSensitive).overlay(alignment: .bottomTrailing) {
-            if !item.isSensitive {
-                Button { QuickLookHelper.shared.toggle(item: item) } label: {
-                    Image(systemName: "viewfinder")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
-                        .background(.black.opacity(0.29), in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.7))
-                }
-                .buttonStyle(StudioPress())
-                .accessibilityLabel(L10n.tr("quick.preview"))
-                .padding(12)
-            }
         }
     }
 }

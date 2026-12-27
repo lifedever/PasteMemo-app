@@ -12,33 +12,16 @@ extension Notification.Name {
     static let quickPanelPasteTargetChanged = Notification.Name("quickPanelPasteTargetChanged")
 }
 
-private let DEFAULT_WIDTH: CGFloat = 790
-private let DEFAULT_HEIGHT: CGFloat = 536
+private let DEFAULT_WIDTH: CGFloat = 842
+private let DEFAULT_HEIGHT: CGFloat = 594
 private let MIN_WIDTH: CGFloat = 360
 private let MIN_HEIGHT: CGFloat = 420
-let PANEL_CORNER_RADIUS: CGFloat = 22
+let PANEL_CORNER_RADIUS: CGFloat = 27
 
-/// 面板染色层的不透明度：盖在 behindWindow 模糊之上，决定背后内容透进来多少。
-/// 取值参照 Raycast：黑底前面板本体跟背景几乎同色，彩色背景前能看到一点光晕。
-/// 浅色偏高，浅色内容前面板要安静，浮在上面的三块玻璃才是层次的来源。
-/// 深色实测（蓝色壁纸前，hudWindow 材质本身在深色下已偏实）：0.82 等于实心、
-/// 0.70 只剩一丝、0.60 能看到背后光晕而面板仍是深的、0.50 就太透。
-private let PANEL_LIGHT_TINT_ALPHA: CGFloat = 0.70
-private let PANEL_DARK_TINT_ALPHA: CGFloat = 0.60
-
-/// 染色层底色 = windowBackgroundColor 朝黑压一档，两种外观都要压、系数不同。
-/// 浅色：windowBackgroundColor 本身接近白，面板叠在浅色内容前会整个发白。
-/// 深色：windowBackgroundColor 停在中灰（约 #323232），浮起元素（tab 滑块、底栏
-/// 胶囊）跟它拉不开明度差；0.4 压到 #1e1e1e，叠在黑底模糊上落到 Raycast 那种
-/// #1c1c1e 的沉黑。
-private let PANEL_LIGHT_DARKEN: CGFloat = 0.05
+/// HUD 自带模糊和染色，这里只控制盖在材质之上的那一层。
+/// 浅色用定稿的暖白，避免窗口底色再混黑后发灰。深色保留原有的压暗比例。
+private let PANEL_TINT_ALPHA: CGFloat = 0.60
 private let PANEL_DARK_DARKEN: CGFloat = 0.40
-
-/// 面板四周 1px 细线。投影是自己画的散射（见 DiffuseShadow），没有系统投影那圈接触线，
-/// 轮廓要自己勾：深色白线、浅色黑线，都压得很淡。
-private let PANEL_DARK_BORDER_ALPHA: CGFloat = 0.12
-private let PANEL_LIGHT_BORDER_ALPHA: CGFloat = 0.25
-
 
 /// Below this width the preview pane is hidden and the list fills the full width.
 let QUICK_PANEL_PREVIEW_BREAKPOINT: CGFloat = 620
@@ -55,7 +38,13 @@ final class QuickPanelLayoutState: ObservableObject {
     @Published var shelfDock: ShelfPlacement.Dock = .bottom
     init(width: CGFloat) { self.width = width }
     var historyWidth: CGFloat { shouldShowPreview ? (width * 0.44).rounded() : width }
-    var shouldShowPreview: Bool { width >= QUICK_PANEL_PREVIEW_BREAKPOINT }
+    @Published var temporaryPreview = false
+    var shouldShowPreview: Bool {
+        width >= QUICK_PANEL_PREVIEW_BREAKPOINT && presentation == .window
+    }
+    var overlayPreview: Bool {
+        temporaryPreview && !isShelf
+    }
     var isShelf: Bool { presentation == .shelf }
 }
 private let TOP_INSET_RATIO: CGFloat = 0.15
@@ -107,8 +96,7 @@ final class KeyablePanel: NSPanel {
     }
 }
 
-/// 面板染色层：铺在 behindWindow 模糊之上、内容之下，把面板底色拉向
-/// windowBackgroundColor，使其跟随外观而非背后内容。
+/// 面板染色层铺在 behindWindow 模糊之上、内容之下，浅色用暖白，深色跟随窗口底色。
 /// 走 updateLayer 而不是一次性写 layer.backgroundColor —— CGColor 是解析过的静态
 /// 颜色，不会自己跟随深浅色切换，直接设一次会把面板永久留在切换前的底色上。
 class PanelTintView: NSView {
@@ -118,10 +106,11 @@ class PanelTintView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let base = NSColor.windowBackgroundColor
-            let darken = isDark ? PANEL_DARK_DARKEN : PANEL_LIGHT_DARKEN
-            let alpha = isDark ? PANEL_DARK_TINT_ALPHA : PANEL_LIGHT_TINT_ALPHA
-            let tuned = base.blended(withFraction: darken, of: .black) ?? base
-            layer?.backgroundColor = tuned.withAlphaComponent(alpha).cgColor
+            let tuned = isDark
+                ? (base.blended(withFraction: PANEL_DARK_DARKEN, of: .black) ?? base)
+                : NSColor(Color.pm(0xfaf9f9))
+            let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            layer?.backgroundColor = tuned.withAlphaComponent(opaque ? 1 : PANEL_TINT_ALPHA).cgColor
         }
     }
 }
@@ -131,13 +120,16 @@ class PanelTintView: NSView {
 /// updateLayer 跟随深浅色，理由见 PanelTintView。
 class PanelHostView: NSView {
     override var wantsUpdateLayer: Bool { true }
+    // 仅凭外观名无法识别增强对比度，AppKit 可能仍返回 Aqua。
+    var increaseContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let border: NSColor = isDark
-                ? .white.withAlphaComponent(PANEL_DARK_BORDER_ALPHA)
-                : .black.withAlphaComponent(PANEL_LIGHT_BORDER_ALPHA)
+            // 浅色用反光边缘，增强对比度时保留深色轮廓。
+            let border: NSColor = !isDark && increaseContrast
+                ? .black.withAlphaComponent(0.25)
+                : .white.withAlphaComponent(isDark ? 0.12 : 0.65)
             layer?.borderColor = border.cgColor
         }
     }
@@ -250,7 +242,7 @@ final class QuickPanelWindowController {
         return value?.isEmpty == true ? nil : value
     }
 
-    private var isLaunchAnimationEnabled: Bool {
+    var isLaunchAnimationEnabled: Bool {
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return false }
         guard UserDefaults.standard.object(forKey: QuickPanelSettings.launchAnimationEnabledKey) != nil else {
             return true
@@ -352,7 +344,7 @@ final class QuickPanelWindowController {
                 if shelfDock != nil {
                     // 先快后慢，像抽屉被推出来
                     ctx.duration = 0.32
-                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.19, 0.76, 0.32, 1.08)
                     panel.animator().setFrame(shelfTarget, display: true)
                 } else {
                     ctx.duration = 0.1
@@ -444,9 +436,10 @@ final class QuickPanelWindowController {
             return
         }
         removeMoveObserver()
+        CommandPalettePanel.shared.hide(animated: false)
         snapGuide?.orderOut(nil)
         // 贴边条的位置每次现算，记下来会覆盖窗口形态的「记住上次位置」
-        if presentation == .window { savePosition(panel) }
+        if presentation != .shelf { savePosition(panel) }
         // 命令面板是 SwiftUI `.popover`（NSPopover 子窗口）。下面 layoutSubtreeIfNeeded 会同步把
         // showCommandPalette=false 刷下去、触发 NSPopover.close() 的 ~200ms 关闭动画——粘贴瞬间完成、
         // 浮层还在淡出，就成了"先粘后关"。teardown 时先把子窗口无动画 orderOut，等会触发 close() 时
@@ -682,7 +675,7 @@ final class QuickPanelWindowController {
                 guard let panel else { return }
                 let size = panel.frame.size
                 // 贴边条的尺寸是按屏幕现算的，存下来会把窗口形态的大小冲掉
-                if self?.presentation == .window {
+                if let self, self.presentation != .shelf {
                     UserDefaults.standard.set(Double(size.width), forKey: "\(SIZE_KEY).width")
                     UserDefaults.standard.set(Double(size.height), forKey: "\(SIZE_KEY).height")
                 }
@@ -706,16 +699,20 @@ final class QuickPanelWindowController {
     /// 贴边条这次摆好的位置（入场动画的终点）
     private var shelfRestingFrame: CGRect = .zero
 
-    /// 两种形态共用一个窗口：贴边条不能拖动、不能改大小；切回窗口形态时恢复保存的大小。
-    /// Reuse the key panel. Reopening it here would change both the paste target and the search.
-    func switchPresentation() {
-        guard let panel, panel.isVisible, !isSlidingOut else { return }
-        let next: QuickPanelPresentation = presentation == .window ? .shelf : .window
-        if presentation == .window {
+    /// Keep the key panel, search and paste target. Only crossing the shelf boundary moves it.
+    func switchPresentation(to next: QuickPanelPresentation) {
+        guard let panel, panel.isVisible, !isSlidingOut, next != presentation else { return }
+        if presentation != .shelf && next == .shelf {
             savePosition(panel)
             removeMoveObserver()
         }
         UserDefaults.standard.set(next.rawValue, forKey: QuickPanelSettings.presentationKey)
+        if presentation != .shelf && next != .shelf {
+            presentation = next
+            layoutState?.temporaryPreview = false
+            layoutState?.presentation = next
+            return
+        }
         applyPresentation(next, to: panel)
         if next == .shelf {
             _ = positionShelf(panel, edge: QuickPanelSettings.shelfEdge, focus: .empty)
@@ -729,6 +726,7 @@ final class QuickPanelWindowController {
 
     private func applyPresentation(_ presentation: QuickPanelPresentation, to panel: NSPanel) {
         self.presentation = presentation
+        layoutState?.temporaryPreview = false
         layoutState?.presentation = presentation
         switch presentation {
         case .shelf:
@@ -738,7 +736,7 @@ final class QuickPanelWindowController {
             panel.styleMask.remove(.resizable)
             // KeyablePanel.setFrame 会按 minSize 撑高，先放开到条的高度
             panel.minSize = NSSize(width: MIN_WIDTH, height: ShelfPlacement.height)
-        case .window:
+        case .window, .list:
             (panel as? KeyablePanel)?.allowsOffscreenFrame = false
             panel.isMovable = true
             panel.isMovableByWindowBackground = true
@@ -949,7 +947,7 @@ final class QuickPanelWindowController {
         UserDefaults.standard.removeObject(forKey: "\(POSITION_KEY).rx")
         UserDefaults.standard.removeObject(forKey: "\(POSITION_KEY).ry")
         UserDefaults.standard.removeObject(forKey: POSITION_SCREEN_KEY)
-        guard let panel, panel.isVisible, presentation == .window else { return }
+        guard let panel, panel.isVisible, presentation != .shelf else { return }
         positionPanel(panel)
     }
 

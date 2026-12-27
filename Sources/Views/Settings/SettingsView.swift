@@ -579,15 +579,33 @@ struct QuickPanelPane: View {
     var body: some View {
         SettingsPage(top: 0) {
             QuickPanelPreview(shelf: isShelfPresentation,
+                              listOnly: quickPanelPresentation == .list,
                               top: quickPanelShelfEdge == .top,
                               animate: quickPanelLaunchAnimationEnabled)
             SettingsGroup {
-                HStack {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.tr("settings.quickPanelPresentation"))
-                    Spacer()
-                    SettingsSegments(selection: $quickPanelPresentation,
-                                     choices: QuickPanelPresentation.allCases) { option in
-                        Text(L10n.tr(option.titleKey))
+                    ForEach(QuickPanelPresentation.allCases, id: \.self) { option in
+                        Button {
+                            quickPanelPresentation = option
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: option.symbol).font(.system(size: 21)).frame(width: 35)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(L10n.tr(option.titleKey)).fontWeight(.medium)
+                                    Text(L10n.tr(option.titleKey + ".hint")).font(.callout).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: option == quickPanelPresentation ? "record.circle.fill" : "circle")
+                                    .foregroundStyle(option == quickPanelPresentation ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            }
+                            .padding(10)
+                            .background(.tint.opacity(option == quickPanelPresentation ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 14))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(StudioPress())
+                        .accessibilityAddTraits(option == quickPanelPresentation ? .isSelected : [])
                     }
                 }
                 if isShelfPresentation {

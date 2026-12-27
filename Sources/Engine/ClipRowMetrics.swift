@@ -63,6 +63,16 @@ enum ClipRowMetrics {
         let bytes: Int?
     }
 
+    /// 缩略图只参与布局。列表、图片说明和网格上的标签统一读取原始像素与字节数。
+    @MainActor static func originalImage(for item: ClipItem) async -> ImageMetrics? {
+        guard !item.isGone, item.contentType == .image else { return nil }
+        let path = item.originalImageFilePath
+        let legacy = item.content == "[Image]" && path == nil ? item.imageData : nil
+        return await ClipMetricsWorker.shared.measureImage(
+            content: item.content, originalImagePath: path, legacyBytes: legacy
+        )
+    }
+
     // MARK: - 测量（纯函数，可在后台线程跑）
 
     /// 文本/代码的字数与行数。

@@ -151,9 +151,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "選單列圖示";
 "settings.quickPanelPosition.windowCenter" = "目前視窗中心";
 "settings.quickPanelPosition.screenCenter" = "螢幕中央";
-"settings.quickPanelPresentation" = "快捷面板樣式";
-"settings.quickPanelPresentation.window" = "視窗";
-"settings.quickPanelPresentation.shelf" = "貼邊條";
+"settings.quickPanelPresentation" = "面板佈局";
+"settings.quickPanelPresentation.list" = "純列表";
+"settings.quickPanelPresentation.window" = "列表加預覽";
+"settings.quickPanelPresentation.shelf" = "懸浮貼邊";
+"settings.quickPanelPresentation.list.hint" = "按空白鍵預覽，再按一次收起。";
+"settings.quickPanelPresentation.window.hint" = "視窗夠寬時在右側預覽，按空白鍵放大。";
+"settings.quickPanelPresentation.shelf.hint" = "沿螢幕邊緣橫向排列，按空白鍵勾選。";
+"quick.expandPreview" = "放大預覽";
 "settings.quickPanelShelfEdge" = "貼邊條位置";
 "settings.quickPanelShelfEdge.auto" = "避開輸入位置";
 "settings.quickPanelShelfEdge.bottom" = "螢幕底部";
@@ -576,8 +581,11 @@
 
 // 接力模式
 // 命令面板
+"cmd.search" = "搜尋動作…";
 "cmd.title" = "快捷操作";
 "cmd.paste" = "貼上";
+"cmd.copyAndDelete" = "複製並刪除";
+"cmd.copyEntity" = "複製 %@";
 "cmd.pasteAndDestroy" = "貼上並銷毀";
 "cmd.pasteAsPlainText" = "純文字貼上";
 "cmd.copyAsPlainText" = "複製為純文字";

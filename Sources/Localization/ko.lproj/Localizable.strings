@@ -180,9 +180,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "메뉴 막대 아이콘";
 "settings.quickPanelPosition.windowCenter" = "활성 창 중앙";
 "settings.quickPanelPosition.screenCenter" = "화면 중앙";
-"settings.quickPanelPresentation" = "빠른 패널 스타일";
-"settings.quickPanelPresentation.window" = "창";
-"settings.quickPanelPresentation.shelf" = "가장자리 바";
+"settings.quickPanelPresentation" = "패널 레이아웃";
+"settings.quickPanelPresentation.list" = "목록만";
+"settings.quickPanelPresentation.window" = "목록 및 미리보기";
+"settings.quickPanelPresentation.shelf" = "플로팅 바";
+"settings.quickPanelPresentation.list.hint" = "스페이스 바를 눌러 미리보기를 표시하거나 숨깁니다.";
+"settings.quickPanelPresentation.window.hint" = "창이 넓으면 오른쪽에 미리보기가 표시됩니다. 스페이스 바로 확대합니다.";
+"settings.quickPanelPresentation.shelf.hint" = "화면 가장자리에 가로로 표시합니다. 스페이스 바로 선택합니다.";
+"quick.expandPreview" = "미리보기 확대";
 "settings.quickPanelShelfEdge" = "가장자리 바 위치";
 "settings.quickPanelShelfEdge.auto" = "입력 위치 피하기";
 "settings.quickPanelShelfEdge.bottom" = "화면 하단";
@@ -480,8 +485,11 @@
 
 // 릴레이 모드
 // 명령 팔레트
+"cmd.search" = "동작 검색…";
 "cmd.title" = "빠른 작업";
 "cmd.paste" = "붙여넣기";
+"cmd.copyAndDelete" = "복사 후 삭제";
+"cmd.copyEntity" = "%@ 복사";
 "cmd.pasteAndDestroy" = "붙여넣기 후 삭제";
 "cmd.pasteAsPlainText" = "일반 텍스트로 붙여넣기";
 "cmd.copyAsPlainText" = "일반 텍스트로 복사";

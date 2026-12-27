@@ -63,7 +63,7 @@ struct StudioReviewTests {
 
     private func detail(_ item: ClipItem) -> ClipDetailView {
         ClipDetailView(item: item, clipboardManager: .shared,
-                       showCommandPalette: .constant(false), onPinChange: {})
+                       showCommandPalette: .constant(false), editor: MainClipEditor(), onCommand: { _ in })
     }
 
     private func bitmap(_ content: some View) throws -> Data {
@@ -73,6 +73,157 @@ struct StudioReviewTests {
         let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
         return try #require(rep.representation(using: .png, properties: [:]))
+    }
+
+    @Test("空格放大文字只展示正文，自动标题不应再次绘制")
+    func textZoomShowsBodyOnce() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        for type: ClipContentType in [.text, .code, .link, .mixed] {
+            let item = ClipItem(content: "A title taken from the first line\nWith more lines", contentType: type)
+            item.linkTitle = "Offline fixture"
+            db.mainContext.insert(item)
+            func snapshot() throws -> Data {
+                try bitmap(QuickPreviewPane(item: item, presentation: .zoom).modelContainer(db))
+            }
+            let automatic = try snapshot()
+            item.displayTitle = "SECOND LINE MUST NOT APPEAR"
+            let changed = try snapshot()
+            #expect(automatic == changed, "Zoom caption for \(type)")
+        }
+        await Task.yield()
+        withExtendedLifetime(db) {}
+    }
+
+    @Test("右侧与空格预览都显示短信原文、站点图标和图片 OCR")
+    func previewHasRichContent() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let prefs = try #require(UserDefaults(suiteName: UUID().uuidString))
+        prefs.register(defaults: ["offlineModeEnabled": true, "webPreviewEnabled": false, OCRTaskCoordinator.enableOCRKey: true])
+        let art = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+            NSColor.orange.setFill()
+            rect.fill()
+            return true
+        }
+        let data = try #require(art.tiffRepresentation)
+        let sms = ClipItem(content: "1234")
+        sms.smsMessageText = "Example A"
+        let link = ClipItem(content: "https://example.invalid/demo", contentType: .link)
+        link.linkTitle = "Example"
+        let image = ClipItem(content: "[Image]", contentType: .image, imageData: data)
+        for item in [sms, link, image] { db.mainContext.insert(item) }
+        for enlarged in [true, false] {
+            func snapshot(_ item: ClipItem) throws -> Data {
+                try bitmap(QuickPreviewPane(item: item, presentation: enlarged ? .zoom : .inline).modelContainer(db).defaultAppStorage(prefs))
+            }
+            sms.smsMessageText = "Example A"
+            let beforeSMS = try snapshot(sms)
+            sms.smsMessageText = "Example B"
+            let afterSMS = try snapshot(sms)
+            #expect(beforeSMS != afterSMS, "SMS enlarged=\(enlarged)")
+            link.faviconData = nil
+            let beforeLink = try snapshot(link)
+            link.faviconData = data
+            let afterLink = try snapshot(link)
+            #expect(beforeLink != afterLink, "Link enlarged=\(enlarged)")
+            image.ocrText = nil
+            let beforeOCR = try snapshot(image)
+            image.ocrText = "Example OCR"
+            let afterOCR = try snapshot(image)
+            #expect(beforeOCR != afterOCR, "Image OCR enlarged=\(enlarged)")
+        }
+        await Task.yield()
+        withExtendedLifetime(db) {}
+    }
+
+    @Test("文件、号码、颜色放大层随内容收高，避免整张空白卡片")
+    func intrinsicZoom() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        for (type,value) in [(ClipContentType.file, "/tmp/Fixture.txt"), (.phone, "1234567"), (.color, "#448877")] {
+            let item = ClipItem(content: value, contentType: type)
+            db.mainContext.insert(item)
+            let view = QuickPreviewPane(item: item, presentation: .zoom).modelContainer(db)
+            let controller = NSHostingController(rootView: view)
+            let size = controller.sizeThatFits(in: CGSize(width: 460, height: 530))
+            #expect(size.height > 80 && size.height < 530, "Zoom \(type) unexpectedly measured \(size)")
+        }
+        await Task.yield()
+        withExtendedLifetime(db) {}
+    }
+
+    @Test("窄窗完整摆下八位验证码和带分隔符的验证码")
+    func narrowMessage() {
+        _ = NSApplication.shared
+        for code in ["12345678", "RKJ-YP6"] {
+            let view = SMSCodePreview(code: code, message: "Example", fitsContent: true)
+            let controller = NSHostingController(rootView: view)
+            let size = controller.sizeThatFits(in: CGSize(width: 240, height: 360))
+            #expect(size.width <= 240, "\(code), actual = \(size)")
+        }
+    }
+
+    @Test("多图属性取整批文件，不能把首张缩略图当作唯一原件")
+    func fileBatch() throws {
+        let item = ClipItem(content: "/tmp/first.png\n/tmp/second.png", contentType: .image)
+        item.imageData = Data([1,2,3])
+        #expect(ClipPropertiesView(item: item).fileStatsContent == item.content)
+        let mixed = ClipItem(content: "[Mixed]", contentType: .mixed, filePaths: "/tmp/A\n/tmp/B")
+        #expect(ClipPropertiesView(item: mixed).fileStatsContent == mixed.filePaths)
+        let screenshot = ClipItem(content: "[Image]", contentType: .image)
+        #expect(ClipPropertiesView(item: screenshot).fileStatsContent == nil)
+    }
+
+    @Test("只含附件的混合记录展示实际文件名，三个预览入口不显示占位符")
+    func mixedFiles() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "[Image]", contentType: .mixed)
+        db.mainContext.insert(item)
+        for presentation in [QuickPreviewPane.Presentation.inline, .zoom, .mainContent] {
+            func snapshot() throws -> Data {
+                try bitmap(QuickPreviewPane(item: item, presentation: presentation).modelContainer(db))
+            }
+            item.filePaths = "/tmp/first.txt\n/tmp/report-1.pdf"
+            let first = try snapshot()
+            item.filePaths = "/tmp/first.txt\n/tmp/report-2.pdf"
+            let second = try snapshot()
+            #expect(first != second, "Mixed attachments: \(presentation)")
+        }
+        await Task.yield()
+        withExtendedLifetime(db) {}
+    }
+
+    @Test("主窗混合与邮件记录、带路径的文本有可见内容，链接使用和右栏一致的站点卡片")
+    func mainPreviewContent() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let prefs = try #require(UserDefaults(suiteName: UUID().uuidString))
+        prefs.register(defaults: ["offlineModeEnabled": true, "webPreviewEnabled": false])
+        for kind: ClipContentType in [.email, .mixed] {
+            let item = ClipItem(content: "text@example.invalid", contentType: kind)
+            db.mainContext.insert(item)
+            let first = try bitmap(detail(item).modelContainer(db))
+            item.content = "next@example.invalid"
+            let next = try bitmap(detail(item).modelContainer(db))
+            #expect(first != next, "Visible text: \(kind)")
+        }
+        let link = ClipItem(content: "https://example.invalid/demo", contentType: .link)
+        link.linkTitle = "Example"
+        db.mainContext.insert(link)
+        let a = try bitmap(detail(link).defaultAppStorage(prefs).modelContainer(db))
+        let art = NSImage(size: NSSize(width: 48, height: 48), flipped: false) { rect in
+            NSColor.orange.setFill()
+            rect.fill()
+            return true
+        }
+        let icon = try #require(art.tiffRepresentation)
+        link.faviconData = icon
+        let b = try bitmap(detail(link).defaultAppStorage(prefs).modelContainer(db))
+        #expect(a != b)
+        await Task.yield()
+        withExtendedLifetime(db) {}
     }
 
     @Test("Hidden preview pixels are independent of OCR, link details and paths")
@@ -146,7 +297,7 @@ struct StudioReviewTests {
             Color.clear.frame(width: 191)
             Color.clear.frame(width: 318)
             ClipDetailView(item: item, clipboardManager: .shared,
-                           showCommandPalette: Binding(get: { opened }, set: { opened = $0 }), onPinChange: {})
+                           showCommandPalette: Binding(get: { opened }, set: { opened = $0 }), editor: MainClipEditor(), onCommand: { _ in })
                 .modelContainer(db)
                 .frame(minWidth: 270, maxWidth: .infinity, maxHeight: .infinity).layoutPriority(1)
                 .ignoresSafeArea(.container, edges: .top)

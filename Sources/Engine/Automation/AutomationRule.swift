@@ -139,6 +139,13 @@ final class AutomationRule {
         self.actions = actions
     }
 
+    /// 两个窗口的右键和操作菜单都按完整选择判断。异步动作仍只支持单条。
+    func canRunManually(on items: [ClipItem], targetAppBundleID: String? = nil) -> Bool {
+        triggerMode == .manual && !items.isEmpty
+            && (items.count == 1 || !actions.contains(where: \.isAsync))
+            && items.allSatisfy { matches(item: $0, targetAppBundleID: targetAppBundleID) }
+    }
+
     /// Whether this rule should surface as an option for `item` in ⌘K / right-
     /// click menus. Two gates:
     /// 1. The rule's own conditions must match the clip (empty = always match).

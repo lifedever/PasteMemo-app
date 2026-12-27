@@ -233,6 +233,11 @@ final class ClipItem {
         }
     }
 
+    /// Finder 路径和截图的内部占位符需要区分。后者不能用于复制路径或定位文件。
+    var hasFilePathContent: Bool {
+        contentType.isFileBased && !(contentType == .image && content == "[Image]")
+    }
+
     /// Parsed file paths from `filePaths` (newline-separated). Empty array if nil/empty.
     var resolvedFilePaths: [String] {
         guard let raw = filePaths, !raw.isEmpty else { return [] }

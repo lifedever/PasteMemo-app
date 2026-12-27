@@ -260,7 +260,8 @@ struct ZoomablePreviewImageView: View {
     @State private var isLoading = false
     @State private var layoutResetToken = UUID()
     @State private var layoutMode: ZoomLayoutMode = .fitWidth
-    @Environment(\.studioExpandButton) private var hasExpandButton
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var onExpand: (() -> Void)?
     @State private var isHovered = false
 
     var body: some View {
@@ -299,10 +300,9 @@ struct ZoomablePreviewImageView: View {
             if image != nil {
                 zoomToolbar
                     .padding(8)
-                    .padding(.trailing, hasExpandButton ? 40 : 0)
-                    .opacity(isHovered ? 1 : 0)
-                    .allowsHitTesting(isHovered)
-                    .animation(.easeInOut(duration: 0.18), value: isHovered)
+                    .opacity(isHovered || onExpand != nil ? 1 : 0)
+                    .allowsHitTesting(isHovered || onExpand != nil)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: isHovered)
                     .zIndex(1)
             }
         }
@@ -323,26 +323,30 @@ struct ZoomablePreviewImageView: View {
     }
 
     private var zoomToolbar: some View {
-        HStack(spacing: 4) {
-            zoomButton(title: toggleTitle, systemImage: toggleIcon) {
-                toggleFitOrActual()
-            }
-            if let onOpenInPreview {
-                zoomButton(title: L10n.tr("preview.image.openInPreview"), systemImage: "eye") {
-                    onOpenInPreview()
+        HStack(spacing: 0) {
+            if isHovered || onExpand == nil {
+                zoomButton(title: toggleTitle, systemImage: toggleIcon) {
+                    toggleFitOrActual()
+                }
+                if let onOpenInPreview {
+                    zoomButton(title: L10n.tr("preview.image.openInPreview"), systemImage: "arrow.up.forward.app",
+                               action: onOpenInPreview)
                 }
             }
+            if let onExpand {
+                zoomButton(title: L10n.tr("quick.expandPreview"), systemImage: "arrow.up.left.and.arrow.down.right",
+                           action: onExpand)
+            }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(.ultraThinMaterial, in: Capsule())
+        .padding(2)
+        .modifier(GlassSurface(shape: Capsule()))
         .help(L10n.tr("preview.image.zoomHint"))
     }
 
     // Icon shows the *target* mode the click will switch to, matching the
     // common toggle-button idiom.
     private var toggleIcon: String {
-        layoutMode == .fitWidth ? "1.magnifyingglass" : "arrow.up.left.and.arrow.down.right"
+        layoutMode == .fitWidth ? "1.magnifyingglass" : "arrow.down.right.and.arrow.up.left"
     }
 
     private var toggleTitle: String {
@@ -352,10 +356,12 @@ struct ZoomablePreviewImageView: View {
     private func zoomButton(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 22, height: 22)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StudioPress())
+        .accessibilityLabel(title)
         .help(title)
     }
 
@@ -469,6 +475,7 @@ struct ZoomableClipImagePreview: View {
     var thumbnailSize: CGFloat = 240
     var cornerRadius: CGFloat = 8
     var onDoubleClick: (() -> Void)? = nil
+    var onExpand: (() -> Void)? = nil
 
     var body: some View {
         ZoomablePreviewImageView(
@@ -477,7 +484,47 @@ struct ZoomableClipImagePreview: View {
             thumbnailSize: thumbnailSize,
             cornerRadius: cornerRadius,
             onDoubleClick: onDoubleClick,
-            onOpenInPreview: { QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal) }
+            onOpenInPreview: { QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal) },
+            onExpand: onExpand
         )
+    }
+}
+
+/// 只约束展示区。照片继续按比例完整适配，缩放、捏合和原图数据仍由原生滚动视图管理。
+struct ClipImageLayout: Layout {
+    let pixels: CGSize?
+
+    func height(width: CGFloat, available: CGFloat?) -> CGFloat {
+        let ratio: CGFloat
+        if let pixels, pixels.width > 0, pixels.height > 0 {
+            ratio = pixels.height / pixels.width
+        } else {
+            ratio = 0.55
+        }
+        // 横幅留出缩放工具的空间；竖图让出标题和属性所需高度。
+        let natural = max(116, min(width * ratio, width * 1.16))
+        return min(natural.rounded(.up), available ?? natural.rounded(.up))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? pixels?.width ?? 0
+        return CGSize(width: width, height: height(width: width, available: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+struct ClipImageStage<Content: View>: View {
+    let item: ClipItem
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ClipImageLayout(pixels: ImageAspectCache.pixelSize(for: item)) {
+            content().id(item.persistentModelID)
+        }
+        .background(.primary.opacity(0.042))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

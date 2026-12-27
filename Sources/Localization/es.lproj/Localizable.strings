@@ -180,9 +180,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "Icono de la barra de menús";
 "settings.quickPanelPosition.windowCenter" = "Centro de la ventana activa";
 "settings.quickPanelPosition.screenCenter" = "Centro de la pantalla";
-"settings.quickPanelPresentation" = "Estilo del panel rápido";
-"settings.quickPanelPresentation.window" = "Ventana";
-"settings.quickPanelPresentation.shelf" = "Barra de borde";
+"settings.quickPanelPresentation" = "Diseño del panel";
+"settings.quickPanelPresentation.list" = "Solo lista";
+"settings.quickPanelPresentation.window" = "Lista con vista previa";
+"settings.quickPanelPresentation.shelf" = "Barra flotante";
+"settings.quickPanelPresentation.list.hint" = "Pulsa Espacio para mostrar u ocultar la vista previa.";
+"settings.quickPanelPresentation.window.hint" = "Si hay espacio, la vista previa aparece a la derecha. Pulsa Espacio para ampliarla.";
+"settings.quickPanelPresentation.shelf.hint" = "Los elementos se muestran en fila en el borde de la pantalla. Espacio para seleccionar.";
+"quick.expandPreview" = "Ampliar";
 "settings.quickPanelShelfEdge" = "Posición de la barra de borde";
 "settings.quickPanelShelfEdge.auto" = "Lejos de la escritura";
 "settings.quickPanelShelfEdge.bottom" = "Parte inferior de la pantalla";
@@ -480,8 +485,11 @@
 
 // Modo relevo
 // Paleta de comandos
+"cmd.search" = "Buscar acciones…";
 "cmd.title" = "Acciones rápidas";
 "cmd.paste" = "Pegar";
+"cmd.copyAndDelete" = "Copiar y eliminar";
+"cmd.copyEntity" = "Copiar %@";
 "cmd.pasteAndDestroy" = "Pegar y destruir";
 "cmd.pasteAsPlainText" = "Pegar como texto";
 "cmd.copyAsPlainText" = "Copiar como texto";

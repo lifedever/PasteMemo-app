@@ -49,16 +49,15 @@ struct ShelfStripView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: ShelfCardMetrics.spacing) {
                     ForEach(groups, id: \.group) { group in
-                        ShelfGroupLabel(text: group.group.label)
                         ForEach(group.items, id: \.persistentModelID) { item in
                             card(item)
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 13)
                 // 顶上留一点：焦点卡片的描边和投影不被裁掉
                 .padding(.top, 6)
-                .padding(.bottom, 14)
+                .padding(.bottom, PanelChrome.clearance)
                 .background(VerticalWheelToHorizontal(pointer: pointer))
                 .background(
                     ShelfDragSource(
@@ -131,42 +130,6 @@ final class CardFrameStore {
     /// 卡片和整条列表的位置，SwiftUI `.global` 坐标（窗口内，原点左上）
     var cards: [PersistentIdentifier: CGRect] = [:]
     var strip: CGRect = .zero
-}
-
-/// 组之间的分隔：竖排标签 + 一条细线。中日韩文字逐字竖排，其他语言整体转 90°。
-private struct ShelfGroupLabel: View {
-    let text: String
-
-    private var isCJK: Bool {
-        text.unicodeScalars.allSatisfy { scalar in
-            (0x3040...0x30FF).contains(scalar.value)      // 日文假名
-                || (0x4E00...0x9FFF).contains(scalar.value)  // 中日韩汉字
-                || (0xAC00...0xD7AF).contains(scalar.value)  // 韩文
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            if isCJK {
-                VStack(spacing: 1) {
-                    ForEach(Array(text.enumerated()), id: \.offset) { _, character in
-                        Text(String(character))
-                    }
-                }
-            } else {
-                Text(text)
-                    .fixedSize()
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 14, height: 70)
-            }
-            Rectangle()
-                .fill(Color.primary.opacity(0.1))
-                .frame(width: 0.5)
-        }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.tertiary)
-        .frame(width: 14, height: ShelfCardMetrics.height)
-    }
 }
 
 /// 鼠标滚轮只有竖向，横向列表翻不动：把竖向滚动量换成横向。触控板竖着扫也一并换。

@@ -7,6 +7,7 @@ struct QuickPanelPreview: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: Sample = .photo
     let shelf: Bool
+    var listOnly = false
     let top: Bool
     let animate: Bool
     var includeSettings = false
@@ -76,7 +77,7 @@ struct QuickPanelPreview: View {
             .opacity(0.76)
             .padding(.horizontal, 16)
             .frame(height: 46)
-            .overlay(alignment: .bottom) { palette.hairline.frame(height: 1) }
+
             HStack(spacing: 0) {
                 VStack(spacing: 3.7) {
                     ForEach(Sample.allCases, id: \.self) { item in
@@ -89,9 +90,8 @@ struct QuickPanelPreview: View {
                     }
                 }
                 .padding(.horizontal, 6.7)
-                .frame(width: 198.3)
-                palette.hairline.frame(width: 1)
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity).padding(10)
+                .frame(width: listOnly ? 389 : 178)
+                if !listOnly { detail.frame(maxWidth: .infinity, maxHeight: .infinity).padding(10) }
             }
         }
         .padding(1)
@@ -107,7 +107,7 @@ struct QuickPanelPreview: View {
         }
         .padding(.horizontal, 7)
         .frame(height: 34.7)
-        .fontWeight(selection == item ? .semibold : .regular)
+        .fontWeight(.regular)
         .foregroundStyle(palette.ink)
         .background(selection == item ? palette.accent.opacity(0.18) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 6))

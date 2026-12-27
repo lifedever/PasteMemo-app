@@ -9,30 +9,41 @@ struct SMSCodePreview: View {
     let message: String
     var messageFontSize: CGFloat = 13
 
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                codeCells
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 12)
+    var fitsContent = false
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(L10n.tr("sms.preview.messageLabel"), systemImage: "message.fill")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text(message)
-                        .font(.system(size: messageFontSize))
-                        .foregroundStyle(.primary.opacity(0.85))
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(12)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+    var body: some View {
+        if fitsContent {
+            ViewThatFits(in: .vertical) {
+                messageCard.fixedSize(horizontal: false, vertical: true)
+                ScrollView { messageCard }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .top)
+        } else {
+            ScrollView { messageCard }
         }
+    }
+
+    private var messageCard: some View {
+        VStack(spacing: 20) {
+            codeCells
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Label(L10n.tr("sms.preview.messageLabel"), systemImage: "message.fill")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(message)
+                    .font(.system(size: messageFontSize))
+                    .foregroundStyle(.primary.opacity(0.85))
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(12)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 
     /// One rounded cell per character; separators (hyphens) render bare so
@@ -47,7 +58,8 @@ struct SMSCodePreview: View {
                 } else {
                     Text(String(character))
                         .font(.system(size: 24, weight: .semibold, design: .monospaced))
-                        .frame(width: 34, height: 44)
+                        .frame(maxWidth: 34)
+                        .frame(height: 44)
                         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                 }
             }

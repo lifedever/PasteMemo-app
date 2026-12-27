@@ -188,9 +188,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "メニューバーアイコン";
 "settings.quickPanelPosition.windowCenter" = "アクティブウィンドウの中央";
 "settings.quickPanelPosition.screenCenter" = "画面中央";
-"settings.quickPanelPresentation" = "クイックパネルのスタイル";
-"settings.quickPanelPresentation.window" = "ウィンドウ";
-"settings.quickPanelPresentation.shelf" = "エッジバー";
+"settings.quickPanelPresentation" = "パネルのレイアウト";
+"settings.quickPanelPresentation.list" = "リストのみ";
+"settings.quickPanelPresentation.window" = "プレビュー付きリスト";
+"settings.quickPanelPresentation.shelf" = "フローティングバー";
+"settings.quickPanelPresentation.list.hint" = "スペースキーでプレビューを表示または非表示にします。";
+"settings.quickPanelPresentation.window.hint" = "幅に余裕があると右側にプレビューを表示します。スペースキーで拡大します。";
+"settings.quickPanelPresentation.shelf.hint" = "画面の端に横一列で表示します。スペースキーで選択します。";
+"quick.expandPreview" = "拡大表示";
 "settings.quickPanelShelfEdge" = "エッジバーの位置";
 "settings.quickPanelShelfEdge.auto" = "入力位置を避ける";
 "settings.quickPanelShelfEdge.bottom" = "画面下部";
@@ -497,8 +502,11 @@
 
 // リレーモード
 // コマンドパレット
+"cmd.search" = "操作を検索…";
 "cmd.title" = "クイックアクション";
 "cmd.paste" = "ペースト";
+"cmd.copyAndDelete" = "コピーして削除";
+"cmd.copyEntity" = "%@ をコピー";
 "cmd.pasteAndDestroy" = "貼り付けて削除";
 "cmd.pasteAsPlainText" = "プレーンテキストでペースト";
 "cmd.copyAsPlainText" = "プレーンテキストとしてコピー";

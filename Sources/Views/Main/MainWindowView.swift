@@ -80,6 +80,8 @@ struct MainWindowView: View {
     @State private var clearProgressText = ""
     @State private var keyMonitor: Any?
     @State private var previewReveal = PreviewReveal()
+    @State private var zooming = false
+    @State private var editor = MainClipEditor()
     @State private var flagsMonitor: Any?
     @State private var scrollTarget: ClipItem.ID?
     @State private var showCommandPalette = false
@@ -133,7 +135,10 @@ struct MainWindowView: View {
                 .ignoresSafeArea(.container, edges: .top)
             VStack(spacing: 0) {
                 if selectedItem == nil {
-                    MainWindowControls(clipboardManager: clipboardManager)
+                    HStack(spacing: 8) {
+                        MainWindowControls(clipboardManager: clipboardManager)
+                        if selectedItems.count > 1 { MainPaletteButton(presented: $showCommandPalette) }
+                    }
                         .padding(.horizontal, 22)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .frame(height: 61)
@@ -146,9 +151,18 @@ struct MainWindowView: View {
             .layoutPriority(1)
             .ignoresSafeArea(.container, edges: .top)
         }
+        .blur(radius: zooming ? 10 : 0)
+        .allowsHitTesting(!zooming)
+        .accessibilityHidden(zooming)
+        .overlay {
+            if zooming, let item = selectedItem, !item.isGone {
+                ClipZoomOverlay(item: item, previewReveal: previewReveal, searchText: searchText,
+                                closeZoom: { zooming = false }, onOpenInFinder: {})
+            }
+        }
         .environment(\.studioAccent, accent)
         .tint(accent.color)
-        .modifier(StudioEntrance())
+        .modifier(StudioEntrance(elastic: true))
         .onChange(of: selectedFilter) {
             picking = false
             selectedItems.removeAll()
@@ -162,16 +176,28 @@ struct MainWindowView: View {
         }
         .onChange(of: store.items) {
             rebuildHistoryCache()
+            selectedItems.formIntersection(cachedHistoryItemMap.keys)
+        }
+        .onChange(of: showCommandPalette) { syncMainPalette() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { notice in
+            if showCommandPalette, (notice.object as? NSWindow)?.identifier?.rawValue == "main" {
+                syncMainPalette()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notice in
+            guard (notice.object as? NSWindow)?.identifier?.rawValue == "main" else { return }
+            showCommandPalette = false
+            zooming = false
+            CommandPalettePanel.mainWindow.hide(animated: false)
+        }
+        .onChange(of: selectedItems) {
+            zooming = false
+            showCommandPalette = false
+            if editor.itemID != selectedItem?.itemID { editor.cancel() }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("clearSelection"))) { _ in
             selectedItems.removeAll()
             selectionAnchor = nil
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("deleteSelectedFromDetail"))) { _ in
-            deleteSelectedItems()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("copyItemFromDetail"))) { _ in
-            ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
         }
         .onAppear {
             store.sortPinnedFirst = true
@@ -189,6 +215,19 @@ struct MainWindowView: View {
                 guard let window = event.window, window.identifier?.rawValue == "main", window.canBecomeMain,
                       !HotkeyManager.shared.isQuickPanelVisible else { return event }
 
+                if zooming {
+                    switch ClipZoomKey(event) {
+                    case .close: zooming = false
+                    case .open:
+                        if let item = selectedItem { openSelection(item) }
+                    case .actions:
+                        zooming = false
+                        showCommandPalette = true
+                    case .consume: break
+                    case .passthrough: return event
+                    }
+                    return nil
+                }
                 let firstResponder = window.firstResponder
                 let isSearchFieldEditing: Bool = {
                     guard let textView = firstResponder as? NSTextView else { return false }
@@ -209,6 +248,8 @@ struct MainWindowView: View {
                     }
                     return event
                 }
+
+                if editor.itemID != nil { return event }
 
                 // Arrow Down (125) / Arrow Up (126): list navigation
                 if event.keyCode == 125 || event.keyCode == 126, !isEditableTextViewActive {
@@ -261,11 +302,23 @@ struct MainWindowView: View {
                     deleteSelectedItems()
                     return nil
                 }
-                // Space: Quick Look
-                if event.keyCode == 49, selectedItems.count == 1,
-                   let item = store.items.first(where: { selectedItems.contains($0.persistentModelID) }) {
-                    QuickLookHelper.shared.toggle(item: item, reveal: previewReveal)
-                    return nil
+                if let item = selectedItem {
+                    let flags = event.modifierFlags.intersection([.command, .control, .shift])
+                    if event.keyCode == 49, flags.isEmpty {
+                        if !event.isARepeat { handleMainCommandAction(.zoom, item: item) }
+                        return nil
+                    }
+                    if flags == .command {
+                        switch event.keyCode {
+                        case 31:
+                            if !event.isARepeat { openSelection(item) }
+                            return nil
+                        case 14 where item.isEditableText && !hasTextSelection:
+                            if !event.isARepeat { editor.begin(item) }
+                            return nil
+                        default: break
+                        }
+                    }
                 }
                 // Cmd+A: select all
                 if event.keyCode == 0, event.modifierFlags.contains(.command) {
@@ -282,6 +335,10 @@ struct MainWindowView: View {
             }
         }
         .onDisappear {
+            zooming = false
+            showCommandPalette = false
+            CommandPalettePanel.mainWindow.hide(animated: false)
+            editor.cancel()
             if let monitor = keyMonitor {
                 NSEvent.removeMonitor(monitor)
                 keyMonitor = nil
@@ -352,32 +409,39 @@ struct MainWindowView: View {
                         }
                     }
                 }
-                .font(.system(size: 13))
-                .padding(.horizontal, 11)
-                .frame(height: 33)
-                .background(Color.primary.opacity(0.055), in: Capsule())
-                .overlay(Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.7))
+                .font(.system(size: 14))
+                .padding(.horizontal, 5)
+                .frame(height: 34)
                 sourceFilter
             }
             .padding(.horizontal, 14)
             .frame(height: 61)
             .background(WindowDragArea())
             clipListView
-            HStack(spacing: 3) {
-                Text("\(selectedFilter.title) · \(store.totalCount) \(L10n.tr("stats.clips"))")
-                    .lineLimit(1).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                StudioIcon(symbol: "checklist", title: L10n.tr("studio.select"), active: picking, size: 28) {
-                    picking.toggle()
-                    lastClickedID = nil
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 8) {
+                        Text("\(selectedFilter.title) · \(store.totalCount) \(L10n.tr("stats.clips"))")
+                            .lineLimit(1).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 12).frame(height: 36)
+                            .modifier(GlassSurface(shape: Capsule()))
+                        Spacer(minLength: 0)
+                        HStack(spacing: 2) {
+                            StudioIcon(symbol: "checklist", title: L10n.tr("studio.select"), active: picking, size: 30) {
+                                picking.toggle()
+                                lastClickedID = nil
+                            }
+                            StudioIcon(symbol: "trash", title: L10n.tr("action.clearAll"), size: 30) { showDeleteConfirm = true }
+                        }
+                        .padding(3)
+                        .modifier(GlassSurface(shape: Capsule()))
+                    }
+                    .padding(12)
                 }
-                StudioIcon(symbol: "trash", title: L10n.tr("action.clearAll"), size: 28) { showDeleteConfirm = true }
-            }
-            .padding(.leading, 18).padding(.trailing, 13)
-            .frame(height: 47)
-            .overlay(alignment: .top) { Divider().opacity(0.65) }
         }
-        .background(Color.pm(scheme == .dark ? 0x27272c : 0xf8f8fb))
+        .background {
+            SettingsBackdrop()
+            Color.pm(scheme == .dark ? 0x1a191d : 0xfaf9f9).opacity(0.84)
+        }
     }
 
     private var sourceFilter: some View {
@@ -584,7 +648,8 @@ struct MainWindowView: View {
             }
             .padding(.horizontal, 13)
             .frame(height: 52)
-            .overlay(alignment: .top) { Divider().padding(.horizontal, 11) }
+            .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 17))
+            .padding(8)
         }
     }
 
@@ -723,10 +788,10 @@ struct MainWindowView: View {
             selectedItemIDs: selectedItems,
             focusedItemID: navigationCursor ?? selectedItems.first,
             scrollTargetID: scrollTarget,
-            showCommandPalette: showCommandPalette,
+            showCommandPalette: false,
             allowMultipleSelection: true,
             scrollAlignment: .center,
-            itemRowHeight: 57,
+            itemRowHeight: 54,
             headerRowHeight: 28,
             onItemTap: { id in
                 guard let item = historyItemMap[id] else { return }
@@ -739,9 +804,7 @@ struct MainWindowView: View {
                     selectionAnchor = id
                 }
             },
-            onCommandPaletteDismiss: {
-                showCommandPalette = false
-            },
+            onCommandPaletteDismiss: {},
             onLoadMore: {
                 store.loadMore()
             },
@@ -760,16 +823,8 @@ struct MainWindowView: View {
             contextMenu: { item in
                 mainListMenuItems(item: item)
             },
-            commandPaletteContent: { item in
-                CommandPaletteContent(
-                    item: item, reveal: previewReveal,
-                    isMultiSelected: selectedItems.count > 1,
-                    manualRules: manualRulesForPalette(item: item),
-                    preservedGroupNames: SmartGroupRetention.preservedGroupNames(in: modelContext),
-                    onAction: { handleMainCommandAction($0, item: item) },
-                    onDismiss: { showCommandPalette = false }
-                )
-            }
+            commandPaletteContent: { _ in EmptyView() },
+            bottomClearance: PanelChrome.clearance
         )
         .onChange(of: scrollTarget) { _, target in
             guard target != nil else { return }
@@ -789,7 +844,7 @@ struct MainWindowView: View {
             searchText: searchText
         )
             .padding(.horizontal, 10)
-            .frame(height: 55)
+            .frame(height: 52)
             .background(HistorySelection(selected: isSelected))
             .padding(.horizontal, 9)
             .padding(.vertical, 1)
@@ -809,14 +864,16 @@ struct MainWindowView: View {
         menu.append(.item((multi ? hasPinned : item.isPinned) ? L10n.tr("action.unpin") : L10n.tr("action.pin")) {
             let pin = multi ? !hasPinned : !item.isPinned
             ActionExecutor.applyMetadata([pin ? .pin : .unpin], to: targetItems, context: modelContext)
-            selectedItems.removeAll()
         })
         let hasSensitive = targetItems.contains(where: \.isSensitive)
         menu.append(.item((multi ? hasSensitive : item.isSensitive) ? L10n.tr("sensitive.unmarkSensitive") : L10n.tr("sensitive.markSensitive")) {
             let mark = multi ? !hasSensitive : !item.isSensitive
             ActionExecutor.applyMetadata([mark ? .markSensitive : .unmarkSensitive], to: targetItems, context: modelContext)
         })
-        if multi, selectedClipItems.allSatisfy({ $0.contentType.isMergeable }) {
+        if !multi, item.isEditableText {
+            menu.append(.item(L10n.tr("action.edit")) { editor.begin(item) })
+        }
+        if multi, ClipMerge.canMerge(targetItems) {
             menu.append(.item(L10n.tr("action.merge")) { mergeSelectedItems() })
         }
         if !multi, ClipSplit.canSplit(item) {
@@ -824,7 +881,7 @@ struct MainWindowView: View {
         }
         if ProManager.AUTOMATION_ENABLED {
             let applicableRules = fetchEnabledAutomationRules()
-                .filter { $0.triggerMode == .manual && $0.matches(item: item) }
+                .filter { $0.canRunManually(on: targetItems) }
             if !applicableRules.isEmpty {
                 menu.append(.separator)
                 menu.append(.submenu(L10n.tr("cmd.automation"), applicableRules.map { rule in
@@ -999,17 +1056,37 @@ struct MainWindowView: View {
     }
 
     private func mergeSelectedItems() {
-        guard let newItem = ClipMerge.mergeTexts(selectedClipItems, in: modelContext) else { return }
+        guard let newItem = ClipMerge.merge(selectedClipItems, in: modelContext) else { return }
+        ClipItemStore.refreshAllStoresNow()
         let newID = newItem.persistentModelID
         selectedItems = [newID]
         navigationCursor = newID
         scrollTarget = newID
     }
 
+    private func openSelection(_ item: ClipItem) {
+        guard let route = QuickLookHelper.shared.openRoute(for: item, reveal: previewReveal) else { return }
+        switch route {
+        case .link(let url): NSWorkspace.shared.open(url)
+        case .finder(let path): NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
+        case .quickLook: QuickLookHelper.shared.toggle(item: item, reveal: previewReveal)
+        }
+    }
+
     private func handleMainCommandAction(_ action: CommandAction, item: ClipItem?) {
         showCommandPalette = false
-        guard let item = item ?? selectedClipItems.first else { return }
+        guard let item = item ?? selectedClipItems.first, !item.isGone else { return }
         switch action {
+        case .zoom:
+            if QuickLookHelper.shared.allowsPreview(item, reveal: previewReveal) {
+                searchFocused = false
+                zooming = true
+            }
+        case .pick:
+            picking.toggle()
+            lastClickedID = nil
+        case .panelSettings:
+            openSettings(category: .quickPanel)
         case .paste:
             copyToClipboard(item)
         case .pasteAndDestroy:
@@ -1095,12 +1172,11 @@ struct MainWindowView: View {
             pasteboard.setString(format, forType: .string)
             ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
         case .showInFinder:
-            let paths = item.content.components(separatedBy: "\n").filter { !$0.isEmpty }
-            if let first = paths.first {
-                NSWorkspace.shared.selectFile(first, inFileViewerRootedAtPath: "")
-            }
+            let path = item.revealableFinderPath ?? item.content.components(separatedBy: "\n")
+                .first { !$0.isEmpty }.map { ($0 as NSString).expandingTildeInPath }
+            if let path { NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "") }
         case .edit:
-            break // 主窗口的菜单不放出这一行（canEdit 默认 false），编辑走详情区按钮
+            editor.begin(item)
         case .merge:
             mergeSelectedItems()
         case .delete:
@@ -1115,18 +1191,35 @@ struct MainWindowView: View {
         }
     }
 
-    /// Manual-trigger rules surfaced inline in the ⌘K palette. Capped to 5.
-    private func manualRulesForPalette(item: ClipItem) -> [AutomationRule] {
-        guard ProManager.AUTOMATION_ENABLED else { return [] }
-        let descriptor = FetchDescriptor<AutomationRule>(
-            predicate: #Predicate { $0.enabled },
-            sortBy: [SortDescriptor(\.sortOrder)]
-        )
-        let enabled = (try? modelContext.fetch(descriptor)) ?? []
-        let filtered = enabled.filter {
-            $0.triggerMode == .manual && $0.matches(item: item)
+    /// ⌘K 和右上角的「更多」共用同一浮窗，不依赖某一条列表行是否仍可见。
+    private func syncMainPalette() {
+        let owner = CommandPalettePanel.mainWindow
+        guard showCommandPalette else {
+            owner.hide()
+            return
         }
-        return Array(filtered.prefix(5))
+        let items = selectedClipItems
+        guard let item = items.first, items.count == selectedItems.count,
+              let window = WindowManager.shared.window(for: "main"), window.isVisible else {
+            showCommandPalette = false
+            owner.hide(animated: false)
+            return
+        }
+        let rules = ProManager.AUTOMATION_ENABLED
+            ? fetchEnabledAutomationRules().filter { $0.canRunManually(on: items) } : []
+        let card = CommandPaletteContent(
+            item: item, reveal: previewReveal, isMultiSelected: items.count > 1, selection: items,
+            manualRules: Array(rules.prefix(5)),
+            preservedGroupNames: SmartGroupRetention.preservedGroupNames(in: modelContext),
+            onAction: { handleMainCommandAction($0, item: item) },
+            onDismiss: { showCommandPalette = false },
+            host: .main, opensDown: true, enlargedLabel: true
+        )
+        .modelContext(modelContext)
+        .environment(\.studioAccent, accent)
+        .tint(accent.color)
+        owner.show(content: card, width: CommandPaletteContent.cardWidth, parent: window, fromToolbar: true,
+                   shelfDock: nil, onDismiss: { showCommandPalette = false })
     }
 
     private func isItemInPreservedGroup(_ item: ClipItem) -> Bool {
@@ -1138,10 +1231,7 @@ struct MainWindowView: View {
     private func copySelectedToClipboard() {
         let items = selectedClipItems.sorted { $0.createdAt < $1.createdAt }
         guard !items.isEmpty else { return }
-        let merged = items.map(\.content).joined(separator: "\n")
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(merged, forType: .string)
+        clipboardManager.copySelection(items)
         ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
     }
 
@@ -1348,7 +1438,8 @@ struct MainWindowView: View {
     private var detailView: some View {
         if selectedItems.count == 1, let item = selectedItem {
             ClipDetailView(item: item, reveal: previewReveal, clipboardManager: clipboardManager,
-                           showCommandPalette: $showCommandPalette, onPinChange: { selectedItems.removeAll() })
+                           showCommandPalette: $showCommandPalette, editor: editor,
+                           onCommand: { handleMainCommandAction($0, item: item) }, searchText: searchText)
                 .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
                                                           remove: removeFromGroup, create: showNewGroupAlert))
         } else if selectedItems.count > 1 {
@@ -1405,7 +1496,7 @@ struct MainWindowView: View {
         let hasPinned = items.contains(where: \.isPinned)
         let hasSensitive = items.contains(where: \.isSensitive)
         let hasGrouped = items.contains(where: { $0.groupName != nil })
-        let allMergeable = items.allSatisfy { $0.contentType.isMergeable }
+        let allMergeable = ClipMerge.canMerge(items)
 
         VStack(spacing: 0) {
             Spacer()
@@ -1425,14 +1516,10 @@ struct MainWindowView: View {
                     copySelectedToClipboard()
                 }
                 multiActionRow(hasPinned ? L10n.tr("action.unpin") : L10n.tr("action.pin"), icon: hasPinned ? "pin.slash" : "pin") {
-                    let newValue = !hasPinned
-                    for item in items { item.isPinned = newValue }
-                    ClipItemStore.saveAndNotify(modelContext)
+                    ActionExecutor.applyMetadata([hasPinned ? .unpin : .pin], to: items, context: modelContext)
                 }
                 multiActionRow(hasSensitive ? L10n.tr("sensitive.unmarkSensitive") : L10n.tr("sensitive.markSensitive"), icon: hasSensitive ? "lock.open" : "lock.shield") {
-                    let newValue = !hasSensitive
-                    for item in items { item.isSensitive = newValue }
-                    ClipItemStore.saveAndNotify(modelContext)
+                    ActionExecutor.applyMetadata([hasSensitive ? .unmarkSensitive : .markSensitive], to: items, context: modelContext)
                 }
                 if allMergeable {
                     multiActionRow(L10n.tr("action.merge"), icon: "arrow.triangle.merge") {
@@ -1626,7 +1713,7 @@ struct ClipItemListRow: View {
     var searchText: String = ""
 
     var body: some View {
-        ClipRow(item: item, isSelected: isSelected, groupIcon: groupIcon, searchText: searchText)
+        ClipRow(item: item, isSelected: isSelected, titleWeight: .regular, groupIcon: groupIcon, searchText: searchText)
             .padding(.vertical, 2)
             .transaction { $0.animation = nil }
     }

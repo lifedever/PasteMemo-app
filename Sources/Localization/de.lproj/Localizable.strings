@@ -180,9 +180,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "Menüleistensymbol";
 "settings.quickPanelPosition.windowCenter" = "Mitte des aktiven Fensters";
 "settings.quickPanelPosition.screenCenter" = "Bildschirmmitte";
-"settings.quickPanelPresentation" = "Stil des Schnellpanels";
-"settings.quickPanelPresentation.window" = "Fenster";
-"settings.quickPanelPresentation.shelf" = "Randleiste";
+"settings.quickPanelPresentation" = "Panel-Layout";
+"settings.quickPanelPresentation.list" = "Nur Liste";
+"settings.quickPanelPresentation.window" = "Liste mit Vorschau";
+"settings.quickPanelPresentation.shelf" = "Schwebende Leiste";
+"settings.quickPanelPresentation.list.hint" = "Leertaste blendet die Vorschau ein oder aus.";
+"settings.quickPanelPresentation.window.hint" = "Bei genug Platz erscheint die Vorschau rechts. Leertaste vergrößert sie.";
+"settings.quickPanelPresentation.shelf.hint" = "Einträge am Bildschirmrand horizontal anzeigen. Leertaste zum Auswählen.";
+"quick.expandPreview" = "Vergrößern";
 "settings.quickPanelShelfEdge" = "Position der Randleiste";
 "settings.quickPanelShelfEdge.auto" = "Abseits der Eingabe";
 "settings.quickPanelShelfEdge.bottom" = "Bildschirm unten";
@@ -480,8 +485,11 @@
 
 // Relay-Modus
 // Befehlspalette
+"cmd.search" = "Aktionen suchen…";
 "cmd.title" = "Schnellaktionen";
 "cmd.paste" = "Einfügen";
+"cmd.copyAndDelete" = "Kopieren und löschen";
+"cmd.copyEntity" = "%@ kopieren";
 "cmd.pasteAndDestroy" = "Einfügen und löschen";
 "cmd.pasteAsPlainText" = "Als Text einfügen";
 "cmd.copyAsPlainText" = "Als Text kopieren";

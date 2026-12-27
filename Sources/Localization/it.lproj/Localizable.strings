@@ -152,9 +152,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "Icona barra menu";
 "settings.quickPanelPosition.windowCenter" = "Centro finestra attiva";
 "settings.quickPanelPosition.screenCenter" = "Centro schermo";
-"settings.quickPanelPresentation" = "Stile del pannello rapido";
-"settings.quickPanelPresentation.window" = "Finestra";
-"settings.quickPanelPresentation.shelf" = "Barra sul bordo";
+"settings.quickPanelPresentation" = "Layout pannello";
+"settings.quickPanelPresentation.list" = "Solo elenco";
+"settings.quickPanelPresentation.window" = "Elenco con anteprima";
+"settings.quickPanelPresentation.shelf" = "Barra mobile";
+"settings.quickPanelPresentation.list.hint" = "Premi Spazio per mostrare o nascondere l’anteprima.";
+"settings.quickPanelPresentation.window.hint" = "Se la finestra è larga, l’anteprima appare a destra. Premi Spazio per ingrandirla.";
+"settings.quickPanelPresentation.shelf.hint" = "Gli elementi appaiono in fila sul bordo dello schermo. Premi Spazio per selezionare.";
+"quick.expandPreview" = "Ingrandisci";
 "settings.quickPanelShelfEdge" = "Posizione della barra sul bordo";
 "settings.quickPanelShelfEdge.auto" = "Lontano dalla digitazione";
 "settings.quickPanelShelfEdge.bottom" = "Parte inferiore dello schermo";
@@ -576,8 +581,11 @@
 
 // Modalità staffetta
 // Tavolozza comandi
+"cmd.search" = "Cerca azioni…";
 "cmd.title" = "Azioni rapide";
 "cmd.paste" = "Incolla";
+"cmd.copyAndDelete" = "Copia ed elimina";
+"cmd.copyEntity" = "Copia %@";
 "cmd.pasteAndDestroy" = "Incolla ed elimina";
 "cmd.pasteAsPlainText" = "Incolla come testo";
 "cmd.copyAsPlainText" = "Copia come testo";

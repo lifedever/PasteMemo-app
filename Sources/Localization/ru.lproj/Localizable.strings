@@ -152,9 +152,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "Значок в строке меню";
 "settings.quickPanelPosition.windowCenter" = "Центр активного окна";
 "settings.quickPanelPosition.screenCenter" = "Центр экрана";
-"settings.quickPanelPresentation" = "Стиль быстрой панели";
-"settings.quickPanelPresentation.window" = "Окно";
-"settings.quickPanelPresentation.shelf" = "Полоса у края";
+"settings.quickPanelPresentation" = "Вид панели";
+"settings.quickPanelPresentation.list" = "Только список";
+"settings.quickPanelPresentation.window" = "Список с просмотром";
+"settings.quickPanelPresentation.shelf" = "Плавающая панель";
+"settings.quickPanelPresentation.list.hint" = "Пробел открывает и закрывает просмотр.";
+"settings.quickPanelPresentation.window.hint" = "В широком окне просмотр доступен справа. Пробел увеличивает его.";
+"settings.quickPanelPresentation.shelf.hint" = "Элементы в ряд у края экрана. Пробел отмечает элементы.";
+"quick.expandPreview" = "Увеличить";
 "settings.quickPanelShelfEdge" = "Положение полосы у края";
 "settings.quickPanelShelfEdge.auto" = "Подальше от ввода";
 "settings.quickPanelShelfEdge.bottom" = "Внизу экрана";
@@ -699,8 +704,11 @@
 "backup.nextBackup" = "Следующая копия";
 
 /* Missing Keys - Command Palette */
+"cmd.search" = "Поиск действий…";
 "cmd.title" = "Быстрые действия";
 "cmd.paste" = "Вставить";
+"cmd.copyAndDelete" = "Скопировать и удалить";
+"cmd.copyEntity" = "Скопировать %@";
 "cmd.pasteAndDestroy" = "Вставить и удалить";
 "cmd.pasteAsPlainText" = "Вставить как обычный текст";
 "cmd.copyAsPlainText" = "Скопировать как обычный текст";

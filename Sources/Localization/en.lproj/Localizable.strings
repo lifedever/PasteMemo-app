@@ -162,9 +162,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "Menu Bar Icon";
 "settings.quickPanelPosition.windowCenter" = "Active Window Center";
 "settings.quickPanelPosition.screenCenter" = "Screen Center";
-"settings.quickPanelPresentation" = "Quick Panel Style";
-"settings.quickPanelPresentation.window" = "Window";
-"settings.quickPanelPresentation.shelf" = "Edge Bar";
+"settings.quickPanelPresentation" = "Panel Layout";
+"settings.quickPanelPresentation.list" = "List Only";
+"settings.quickPanelPresentation.window" = "List with Preview";
+"settings.quickPanelPresentation.shelf" = "Floating Shelf";
+"settings.quickPanelPresentation.list.hint" = "Press Space to show or hide the preview.";
+"settings.quickPanelPresentation.window.hint" = "Wide windows show a preview on the right. Press Space to enlarge it.";
+"settings.quickPanelPresentation.shelf.hint" = "Browse horizontally along the screen edge. Press Space to select items.";
+"quick.expandPreview" = "Enlarge Preview";
 "settings.quickPanelShelfEdge" = "Edge Bar Position";
 "settings.quickPanelShelfEdge.auto" = "Away from Input";
 "settings.quickPanelShelfEdge.bottom" = "Screen Bottom";
@@ -813,8 +818,11 @@
 
 // Relay Mode
 // Command Palette
+"cmd.search" = "Search actions…";
 "cmd.title" = "Quick Actions";
 "cmd.paste" = "Paste";
+"cmd.copyAndDelete" = "Copy and Delete";
+"cmd.copyEntity" = "Copy %@";
 "cmd.pasteAndDestroy" = "Paste & Destroy";
 "cmd.pasteAsPlainText" = "Paste as Plain Text";
 "cmd.copyAsPlainText" = "Copy as Plain Text";

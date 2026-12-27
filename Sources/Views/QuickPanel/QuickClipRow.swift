@@ -8,26 +8,29 @@ struct QuickClipRow: View {
     var accessory: ClipRowAccessory = .time
     var searchText: String = ""
     var compact: Bool = false
+    var showsInlineSource = false
     /// 多选时这一行第几个粘贴（按勾选顺序）
     var pickNumber: Int? = nil
 
     static let headerHeight: CGFloat = 32
-    static func rowHeight(compact: Bool) -> CGFloat { compact ? 44 : 60 }
+    static func rowHeight(compact: Bool) -> CGFloat { compact ? 47 : 54 }
 
     var body: some View {
         HStack(spacing: 0) {
             ClipRow(item: item, isSelected: isSelected, titleWeight: titleWeight,
-                    layout: compact ? .compact : .quick, searchText: searchText, accessory: accessory)
+                    layout: compact ? .compact : .quick, searchText: searchText, accessory: accessory,
+                    showsInlineSource: showsInlineSource)
             if let pickNumber {
                 pickBadge(pickNumber)
                     .padding(.leading, 6)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: Self.rowHeight(compact: compact) - 4)
+        .padding(.leading, compact ? 14 : 12)
+        .padding(.trailing, compact ? 16 : 12)
+        .frame(height: Self.rowHeight(compact: compact))
         .background(HistorySelection(selected: isSelected))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 2)
+        .padding(.leading, 10)
+        .padding(.trailing, compact ? 10 : 8)
         .environment(\.studioAccent, accent)
     }
 

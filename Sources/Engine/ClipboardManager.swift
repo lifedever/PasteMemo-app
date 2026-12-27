@@ -1662,6 +1662,28 @@ final class ClipboardManager: ObservableObject {
         skipRelayMonitorIfActive()
     }
 
+    /// 主窗口和快捷面板的复制入口共用此规则。顺序由各窗口的现有选择模型决定。
+    func copySelection(_ items: [ClipItem]) {
+        guard !items.isEmpty else { return }
+        let board = NSPasteboard.general
+        board.clearContents()
+        fill(board, withSelection: items)
+        board.markAsPasteMemoWrite()
+        lastChangeCount = board.changeCount
+        skipRelayMonitorIfActive()
+    }
+
+    func fill(_ board: NSPasteboard, withSelection items: [ClipItem]) {
+        if items.count == 1 {
+            fill(board, with: items[0], targetApp: nil)
+        } else if items.allSatisfy(\.hasFilePathContent) {
+            let paths = items.flatMap { $0.content.components(separatedBy: "\n") }.filter { !$0.isEmpty }
+            writeFileURLsToPasteboard(board, paths: paths)
+        } else {
+            board.setString(items.map(\.content).joined(separator: "\n"), forType: .string)
+        }
+    }
+
     /// 贴边条把卡片拖到别的 App 时的拖拽内容：和粘贴走同一套写入规则，拖出去和粘贴出去的
     /// 内容一致。先写进一个临时私有剪贴板，再把每一项的所有格式原样搬进拖拽项。
     /// 拖拽开始时还不知道会落到哪个 App，按通用目标处理（不走纯文本 App 的分支）。

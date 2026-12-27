@@ -12,7 +12,7 @@ enum ShelfPlacement {
     /// 条离所贴那条边（程序坞上沿 / 菜单栏下沿）的距离
     static let edgeGap: CGFloat = 8
     /// 固定高度包含顶栏 53、卡片区 171（上 6、卡片 151、下 14）和底栏 40。
-    static let height: CGFloat = 264
+    static let height: CGFloat = 289
 
     /// 输入位置离条的上沿不到这么远，也算会被挡住：光标贴着条边很难看清
     static let coverMargin: CGFloat = 24
