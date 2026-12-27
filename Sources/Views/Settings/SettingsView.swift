@@ -336,9 +336,13 @@ struct AppearancePane: View {
     var body: some View {
         SettingsPage {
             VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.tr("settings.theme"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(minHeight: 20).padding(.leading, 5)
+                HStack {
+                    Text(L10n.tr("settings.theme"))
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    AppearanceGuideButton()
+                }
+                .frame(minHeight: 20).padding(.horizontal, 5)
                 HStack(alignment: .top, spacing: layout.small ? 10 : 16) {
                     ForEach(["system", "light", "dark"], id: \.self) { mode in
                         Button { appearanceMode = mode } label: {
@@ -584,7 +588,11 @@ struct QuickPanelPane: View {
                               animate: quickPanelLaunchAnimationEnabled)
             SettingsGroup {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.tr("settings.quickPanelPresentation"))
+                    HStack {
+                        Text(L10n.tr("settings.quickPanelPresentation"))
+                        Spacer()
+                        AppearanceGuideButton()
+                    }
                     ForEach(QuickPanelPresentation.allCases, id: \.self) { option in
                         Button {
                             quickPanelPresentation = option

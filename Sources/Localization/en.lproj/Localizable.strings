@@ -1200,11 +1200,15 @@
 "settings.tabs" = "Tab Bar";
 
 "appearanceIntro.title" = "A new look for PasteMemo";
-"appearanceIntro.detail" = "Settings, the main window, Quick Paste, the Edge Bar and the Relay Mode panel now share one design with Liquid Glass and new animations.";
+"appearanceIntro.detail" = "Pick a color you like and a Quick Paste layout that works for you.";
+"appearanceIntro.chooseColor" = "Choose a color";
+"appearanceIntro.chooseLayout" = "Choose a Quick Paste layout";
 "appearanceIntro.recommended" = "Recommended";
-"appearanceIntro.confirm" = "Use This Color";
+"appearanceIntro.confirm" = "Use This Setup";
 "appearanceIntro.later" = "Not Now";
-"appearanceIntro.hint" = "You can change the accent color in Settings under Appearance.";
+"appearanceIntro.hint" = "Change the color and Quick Paste layout anytime in Settings.";
+"appearanceIntro.new" = "New";
+"appearanceIntro.reopen" = "Color & Layout Tour…";
 "settings.search.sync" = "Sync";
 
 /* Studio */

@@ -255,6 +255,142 @@ struct AppearanceIntroTests {
         }
     }
 
+    @Test func confirmsEveryColorAndLayoutWithoutTouchingOtherPanelSettings() throws {
+        for color in SettingsAccent.allCases {
+            for mode in QuickPanelPresentation.allCases {
+                try isolated { defaults in
+                    defaults.set("top", forKey: QuickPanelSettings.shelfEdgeKey)
+                    defaults.set("image,text", forKey: QuickPanelSettings.tabOrderKey)
+                    let intro = AppearanceIntro(defaults: defaults)
+                    intro.prepare(preferenceKeys: [], hasStore: true)
+                    #expect(intro.includesShelfIntro)
+                    #expect(intro.takePresentation())
+                    #expect(intro.presentation == .window && intro.shelfAtTop)
+                    intro.selection = color
+                    intro.presentation = mode
+                    #expect(defaults.object(forKey: QuickPanelSettings.presentationKey) == nil)
+                    #expect(defaults.object(forKey: "settingsAccent") == nil)
+                    intro.finish(confirm: true)
+                    #expect(defaults.string(forKey: QuickPanelSettings.presentationKey) == mode.rawValue)
+                    #expect(defaults.string(forKey: "settingsAccent") == color.rawValue)
+                    #expect(defaults.string(forKey: QuickPanelSettings.shelfEdgeKey) == "top")
+                    #expect(defaults.string(forKey: QuickPanelSettings.tabOrderKey) == "image,text")
+                    #expect(!intro.includesShelfIntro)
+                }
+            }
+        }
+    }
+
+    @Test func delayedAndManualPreviewsReadCurrentPreferencesAndCancelCleanly() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: [], hasStore: true)
+            #expect(!intro.takePresentation(.init(quickPanelVisible: true)))
+            defaults.set("shelf", forKey: QuickPanelSettings.presentationKey)
+            #expect(intro.takePresentation(openingWindow: true))
+            #expect(intro.presentation == .shelf)
+            intro.presentation = .list
+            intro.selection = .pink
+            intro.finish(confirm: false)
+            #expect(defaults.string(forKey: QuickPanelSettings.presentationKey) == "shelf")
+            #expect(defaults.object(forKey: "settingsAccent") == nil)
+            defaults.set("teal", forKey: "settingsAccent")
+            intro.loadPreview()
+            #expect(intro.selection == .teal && intro.presentation == .shelf)
+            intro.presentation = .window
+            intro.selection = .blue
+            intro.finish(confirm: false)
+            intro.loadPreview()
+            #expect(intro.selection == .teal && intro.presentation == .shelf)
+        }
+    }
+
+    @Test func changingOneChoicePreservesUpdatesMadeOutsideTheGuide() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.loadPreview()
+            intro.selection = .purple
+            defaults.set("shelf", forKey: QuickPanelSettings.presentationKey)
+            intro.finish(confirm: true)
+            #expect(defaults.string(forKey: QuickPanelSettings.presentationKey) == "shelf")
+            #expect(defaults.string(forKey: "settingsAccent") == "purple")
+
+            intro.loadPreview()
+            intro.presentation = .list
+            defaults.set("pink", forKey: "settingsAccent")
+            intro.finish(confirm: true)
+            #expect(defaults.string(forKey: "settingsAccent") == "pink")
+            #expect(defaults.string(forKey: QuickPanelSettings.presentationKey) == "list")
+        }
+    }
+
+    @Test func oneGuideCoversTheOldShelfIntroduction() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: ["hasCompletedOnboarding"], hasStore: true)
+            #expect(ShelfIntro.launchAction(seen: false, hasCompletedOnboarding: true,
+                                            needsAccessibility: false, includedInGuide: intro.includesShelfIntro) == .nothing)
+            #expect(!intro.takePresentation(.init(needsAccessibility: true)))
+            #expect(defaults.object(forKey: ShelfIntro.seenKey) == nil)
+            #expect(intro.takePresentation(openingWindow: true))
+            #expect(defaults.bool(forKey: ShelfIntro.seenKey))
+            #expect(!intro.takePresentation(openingWindow: true))
+        }
+    }
+
+    @Test func titlebarDoesNotAddASecondTopMargin() throws {
+        _ = NSApplication.shared
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            let view = AppearanceIntroView(intro: intro, onFinish: { _ in })
+            let host = NSHostingController(rootView: AnyView(view))
+            let expected = host.view.fittingSize
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: expected),
+                                  styleMask: [.titled, .closable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentViewController = host
+            window.setContentSize(expected)
+            AppearanceIntro.configureWindow(window)
+            window.setFrameOrigin(CGPoint(x: -12_000, y: -12_000))
+            window.orderBack(nil)
+            defer { window.close() }
+            window.displayIfNeeded()
+            #expect(host.view.fittingSize.height == expected.height)
+        }
+    }
+
+    @Test func guideStartsWithTheSavedLayout() throws {
+        _ = NSApplication.shared
+        try isolated { defaults in
+            var images = Set<Data>()
+            for mode in QuickPanelPresentation.allCases {
+                defaults.removeObject(forKey: "appearanceIntroVersion")
+                defaults.set(mode.rawValue, forKey: QuickPanelSettings.presentationKey)
+                let intro = AppearanceIntro(defaults: defaults)
+                intro.prepare(preferenceKeys: [], hasStore: true)
+                #expect(intro.takePresentation())
+                let host = NSHostingView(rootView: AppearanceIntroView(intro: intro, onFinish: { _ in }))
+                #expect(intro.presentation == mode)
+                let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                                      styleMask: .borderless, backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.setFrameOrigin(CGPoint(x: -12_000, y: -12_000))
+                window.contentView = host
+                window.orderBack(nil)
+                defer { window.close() }
+                window.displayIfNeeded()
+                let sample = NSRect(x: 100, y: host.bounds.height - 180, width: host.bounds.width - 200, height: 150)
+                let rep = try #require(host.bitmapImageRepForCachingDisplay(in: sample))
+                host.cacheDisplay(in: sample, to: rep)
+                images.insert(try #require(rep.representation(using: .png, properties: [:])))
+                intro.finish(confirm: false)
+                #expect(defaults.string(forKey: QuickPanelSettings.presentationKey) == mode.rawValue)
+            }
+            #expect(images.count == QuickPanelPresentation.allCases.count)
+        }
+    }
+
     @Test func sixLivePreviewsDoNotChangePreferences() throws {
         _ = NSApplication.shared
         try isolated { defaults in

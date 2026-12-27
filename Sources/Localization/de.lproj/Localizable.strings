@@ -1238,11 +1238,15 @@ Verwenden Sie %@ zum Einfügen.";
 "settings.tabs" = "Tableiste";
 
 "appearanceIntro.title" = "PasteMemo im neuen Design";
-"appearanceIntro.detail" = "Einstellungen, Hauptfenster, Schnellpanel, Randleiste und Relay-Modus haben jetzt ein einheitliches Design mit Liquid Glass und neuen Animationen.";
+"appearanceIntro.detail" = "Wähle eine Farbe und ein passendes Layout für das Schnellpanel.";
+"appearanceIntro.chooseColor" = "Farbe auswählen";
+"appearanceIntro.chooseLayout" = "Layout für das Schnellpanel auswählen";
 "appearanceIntro.recommended" = "Empfohlen";
-"appearanceIntro.confirm" = "Diese Farbe verwenden";
+"appearanceIntro.confirm" = "Übernehmen";
 "appearanceIntro.later" = "Später";
-"appearanceIntro.hint" = "Die Akzentfarbe lässt sich jederzeit in den Einstellungen unter „Erscheinungsbild“ ändern.";
+"appearanceIntro.hint" = "Farbe und Layout des Schnellpanels lassen sich jederzeit in den Einstellungen ändern.";
+"appearanceIntro.new" = "Neu";
+"appearanceIntro.reopen" = "Farbe und Layout erkunden…";
 "settings.search.sync" = "Synchronisierung";
 
 /* Studio */

@@ -16,7 +16,16 @@ final class AppearanceIntro {
     private var phase = Phase.inactive
     private var earlierIntroductionsFinished = false
     private var interruptions: AnyCancellable?
-    var selection = SettingsAccent.orange
+    var selection = SettingsAccent.orange { didSet { pickedAccent = true } }
+    var presentation = QuickPanelPresentation.window { didSet { pickedLayout = true } }
+    @ObservationIgnored private var pickedAccent = false
+    @ObservationIgnored private var pickedLayout = false
+    private(set) var shelfAtTop = false
+
+    /// 旧版贴边条介绍和新版布局选择只展示其一，缺权限时先不消耗任一标记。
+    var includesShelfIntro: Bool {
+        phase != .inactive && defaults.object(forKey: "settingsAccent") == nil
+    }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -98,12 +107,36 @@ final class AppearanceIntro {
             return false
         }
         // Count showing the window, including a dismissal via the red close button.
-        markSeen()
+        loadPreview()
+        markGuideSeen()
         return true
     }
 
+    private func markGuideSeen() {
+        markSeen()
+        defaults.set(true, forKey: ShelfIntro.seenKey)
+    }
+
+    // Read on presentation, not during launch. Layout can change while the guide is queued.
+    func loadPreview() {
+        selection = defaults.string(forKey: "settingsAccent").flatMap(SettingsAccent.init(rawValue:)) ?? .orange
+        presentation = defaults.string(forKey: QuickPanelSettings.presentationKey)
+            .flatMap(QuickPanelPresentation.init(rawValue:)) ?? .window
+        shelfAtTop = defaults.string(forKey: QuickPanelSettings.shelfEdgeKey) == QuickPanelShelfEdge.top.rawValue
+        pickedAccent = false
+        pickedLayout = false
+    }
+
     func finish(confirm: Bool) {
-        if confirm { defaults.set(selection.rawValue, forKey: "settingsAccent") }
+        guard confirm else { return }
+        // The window is non-modal. Don't undo a change made in Settings or the live
+        // panel while the user was choosing only the other option here.
+        if pickedAccent || defaults.object(forKey: "settingsAccent") == nil {
+            defaults.set(selection.rawValue, forKey: "settingsAccent")
+        }
+        if pickedLayout || defaults.object(forKey: QuickPanelSettings.presentationKey) == nil {
+            defaults.set(presentation.rawValue, forKey: QuickPanelSettings.presentationKey)
+        }
     }
 
     /// Called once any earlier onboarding / shelf introduction has closed.
@@ -128,9 +161,22 @@ final class AppearanceIntro {
 
     private func presentIfNeeded(openingWindow: Bool) {
         guard phase != .inactive, takePresentation(.current, openingWindow: openingWindow) else { return }
+        show()
+    }
+
+    /// Explicit replay is available even after the one-time introduction has been dismissed.
+    func showFromSettings() {
+        if WindowManager.shared.window(for: Self.windowID)?.isVisible != true {
+            loadPreview()
+            if phase != .inactive && !Context.current.needsAccessibility { markGuideSeen() }
+        }
+        show()
+    }
+
+    private func show() {
         WindowManager.shared.show(
             id: Self.windowID, title: L10n.tr("appearanceIntro.title"),
-            size: NSSize(width: AppearanceIntroView.width, height: 490),
+            size: NSSize(width: AppearanceIntroView.width, height: 525),
             floating: false, styleMask: [.titled, .closable, .fullSizeContentView],
             autoResizesToContent: true,
             content: {
@@ -139,11 +185,15 @@ final class AppearanceIntro {
                     WindowManager.shared.close(id: Self.windowID)
                 }.localized()
             },
-            beforeShow: { window in
-                window.titleVisibility = .hidden
-                window.titlebarAppearsTransparent = true
-                window.isMovableByWindowBackground = true
-            }
+            beforeShow: Self.configureWindow
         )
+    }
+
+    static func configureWindow(_ window: NSWindow) {
+        // Only the illustration extends beneath the transparent title bar.
+        (window.contentViewController as? NSHostingController<AnyView>)?.safeAreaRegions = []
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
     }
 }

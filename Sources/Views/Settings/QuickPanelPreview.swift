@@ -10,9 +10,8 @@ struct QuickPanelPreview: View {
     var listOnly = false
     let top: Bool
     let animate: Bool
-    var includeSettings = false
 
-    private enum Sample: CaseIterable {
+    enum Sample: CaseIterable {
         case photo, text, link, color
 
         @MainActor var title: String {
@@ -41,12 +40,7 @@ struct QuickPanelPreview: View {
                     let art: SettingsArtwork = palette.dark ? .desktopDark : .desktop
                     art.image.overlay {
                         ZStack {
-                            if includeSettings {
-                                SettingsMiniature(mode: palette.dark ? "dark" : "light")
-                                    .frame(width: 322, height: 197)
-                                    .offset(x: -135, y: -13)
-                                window.scaleEffect(0.88).offset(x: 126, y: 14)
-                            } else if shelf {
+                            if shelf {
                                 strip
                                     .id(top)
                                     .transition(.move(edge: top ? .top : .bottom))
@@ -81,12 +75,8 @@ struct QuickPanelPreview: View {
             HStack(spacing: 0) {
                 VStack(spacing: 3.7) {
                     ForEach(Sample.allCases, id: \.self) { item in
-                        if includeSettings {
-                            sampleRow(item)
-                        } else {
-                            Button { selection = item } label: { sampleRow(item) }
-                                .accessibilityAddTraits(selection == item ? .isSelected : [])
-                        }
+                        Button { selection = item } label: { sampleRow(item) }
+                            .accessibilityAddTraits(selection == item ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 6.7)

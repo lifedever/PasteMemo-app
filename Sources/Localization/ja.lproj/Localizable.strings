@@ -1252,11 +1252,15 @@
 "settings.tabs" = "タブバー";
 
 "appearanceIntro.title" = "新しくなった PasteMemo";
-"appearanceIntro.detail" = "設定、メインウインドウ、クイック貼り付け、エッジバー、リレーパネルが、Liquid Glass と新しいアニメーションを取り入れた統一デザインになりました。";
+"appearanceIntro.detail" = "好きな配色と、使いやすいクイック貼り付けのレイアウトを選んでください。";
+"appearanceIntro.chooseColor" = "配色を選択";
+"appearanceIntro.chooseLayout" = "クイック貼り付けのレイアウトを選択";
 "appearanceIntro.recommended" = "おすすめ";
-"appearanceIntro.confirm" = "この色を使う";
+"appearanceIntro.confirm" = "これを使う";
 "appearanceIntro.later" = "あとで";
-"appearanceIntro.hint" = "アクセントカラーは「設定」の「外観」でいつでも変更できます。";
+"appearanceIntro.hint" = "配色とクイック貼り付けのレイアウトは「設定」でいつでも変更できます。";
+"appearanceIntro.new" = "新着";
+"appearanceIntro.reopen" = "配色とレイアウトのガイド…";
 "settings.search.sync" = "同期";
 
 /* Studio */
