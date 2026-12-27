@@ -1320,9 +1320,11 @@ struct QuickPanelView: View {
     private var filterItems: [(filter: QuickFilter, label: String)] {
         var items: [(filter: QuickFilter, label: String)] = []
         // 全部 / 各内容类型：顺序和显隐都来自设置
-        for tab in QuickPanelSettings.resolvedTabItems(from: tabOrderRaw) where isTabVisible(tab) {
+        let sortable = QuickPanelSettings.resolvedTabItems(from: tabOrderRaw)
+        let hidden = QuickPanelSettings.hiddenTabIDs(from: hiddenTabTypesRaw)
+        for tab in QuickPanelSettings.displayTabs(sortable, hidden: hidden) {
             switch tab {
-            case .pinned: break  // 下方按可见项插入
+            case .pinned: items.append((.pinned, tab.label))
             case .all: items.append((.all, tab.label))
             case .sms:
                 // 没开短信转发的用户一条都没有，标签不该占位
@@ -1332,10 +1334,6 @@ struct QuickPanelView: View {
                     items.append((.type(type), type.label))
                 }
             }
-        }
-        // Keep All at the leading edge when it is the first category.
-        if isTabVisible(.pinned) {
-            items.insert((.pinned, L10n.tr("filter.pinned")), at: items.first?.filter == .all ? 1 : 0)
         }
         // 分组和 AI 不参与自定义排序：分组随用户建删动态增减，没法预先排。
         if secondaryRow == .groups {
@@ -2748,12 +2746,8 @@ struct QuickPanelView: View {
     private func switchGroupFilter(_ delta: Int) { cycleTabFilter(delta) }
 
     private func cycleTabFilter(_ delta: Int) {
-        let all = filterItems.map(\.filter)
-        guard !all.isEmpty else { return }
-        if let idx = all.firstIndex(of: selectedFilter) {
-            selectedFilter = all[(idx + delta + all.count) % all.count]
-        } else {
-            selectedFilter = delta > 0 ? all[0] : all[all.count - 1]
+        if let next = QuickPanelSettings.adjacentTab(in: filterItems.map(\.filter), from: selectedFilter, by: delta) {
+            selectedFilter = next
         }
     }
 
