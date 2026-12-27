@@ -3,7 +3,9 @@ import AVFoundation
 import AppKit
 
 struct QuickPreviewPane: View {
+    @Environment(\.studioAccent) private var accent
     let item: ClipItem
+    var reveal = PreviewReveal()
     var searchText: String = ""
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
     @AppStorage("richTextPreviewEnabled") private var richTextPreviewEnabled = true
@@ -103,23 +105,23 @@ struct QuickPreviewPane: View {
         )
     }
 
+    private var details: some View {
+        VStack(spacing: 0) {
+            quickContentArea
+            Divider().opacity(0.4).padding(.horizontal, 18)
+            propertiesSection
+        }
+    }
+
     @ViewBuilder
     var body: some View {
         if item.isDeleted || item.modelContext == nil { EmptyView() } else {
-        VStack(spacing: 0) {
-            Group {
-                if item.isSensitive {
-                    SensitiveMask { quickContentArea }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    quickContentArea
-                }
+        Group {
+            if item.isSensitive {
+                SensitiveMask(itemID: item.itemID, reveal: reveal) { details }.id(item.persistentModelID)
+            } else {
+                details
             }
-            // 不铺底色：面板整体是一块 Liquid Glass，这里再压一层 4% 暗色会让预览区
-            // 比搜索框/标签区暗一档，看着像两块拼起来的背景。
-            Divider().opacity(0.3)
-
-            propertiesSection
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: item.persistentModelID) {
@@ -227,7 +229,7 @@ struct QuickPreviewPane: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) { previewContent }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
@@ -308,7 +310,7 @@ struct QuickPreviewPane: View {
                                 .padding(.vertical, 3)
                                 .background(
                                     displayFmt == fmt
-                                        ? Color.accentColor.opacity(0.15)
+                                        ? accent.color.opacity(0.15)
                                         : Color.primary.opacity(0.05),
                                     in: Capsule()
                                 )
@@ -331,27 +333,34 @@ struct QuickPreviewPane: View {
     @ViewBuilder
     private var imagePreview: some View {
         ZoomableClipImagePreview(
-            item: item,
+            item: item, reveal: reveal,
             maxPixelSize: 900,
             thumbnailSize: 180,
-            cornerRadius: 6,
+            cornerRadius: 13,
             onDoubleClick: {
-                QuickLookHelper.shared.openInPreviewApp(item: item)
+                QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal)
             }
         )
         .pointerCursor()
     }
 
     private var imagePreviewWithOCR: some View {
-        return VStack(spacing: 10) {
+        VStack(spacing: 10) {
             imagePreview
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .aspectRatio(520 / 285, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 13))
+                .modifier(StudioExpandImage(item: item))
+            if !item.isSensitive && !item.isMultiFileImage {
+                StudioImageCaption(item: item, compact: true)
+            }
 
             if ocrEnabled, let ocrText = item.ocrText, !ocrText.isEmpty {
                 ocrSnippetCard(text: ocrText)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -481,7 +490,7 @@ struct QuickPreviewPane: View {
                     // WebView 始终驻留，加载完成前透明
                     VStack(alignment: .leading, spacing: 0) {
                         linkSummaryHeader(url: url)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 18)
                             .padding(.top, 12)
                             .padding(.bottom, 10)
 
@@ -534,13 +543,13 @@ struct QuickPreviewPane: View {
 
     private var dataURIImagePreview: some View {
         ZoomableClipImagePreview(
-            item: item,
+            item: item, reveal: reveal,
             supplementalData: dataURIImageData,
             maxPixelSize: 900,
             thumbnailSize: 180,
-            cornerRadius: 6,
+            cornerRadius: 13,
             onDoubleClick: {
-                QuickLookHelper.shared.openInPreviewApp(item: item)
+                QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal)
             }
         )
         .padding(10)
@@ -573,7 +582,7 @@ struct QuickPreviewPane: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -631,7 +640,7 @@ struct QuickPreviewPane: View {
 
                     Text(url.absoluteString)
                         .font(.system(size: 11))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(accent.color)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
@@ -686,7 +695,7 @@ struct QuickPreviewPane: View {
 
             Text(url.absoluteString)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(accent.color)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
@@ -880,11 +889,11 @@ struct QuickPreviewPane: View {
     // MARK: - Properties
 
     private var propertiesSection: some View {
-        ClipPropertiesView(item: item, fontSize: 11) { path in
+        ClipPropertiesView(item: item, fontSize: 11.5, studioImage: isContentImage || item.isSingleFileBackedImage) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
             QuickPanelWindowController.shared.dismiss()
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
         .padding(.vertical, 6)
     }
 }

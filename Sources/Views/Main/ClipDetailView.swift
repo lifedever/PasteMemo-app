@@ -1,16 +1,43 @@
 import SwiftUI
+import SwiftData
 import AppKit
 import AVFoundation
 
+struct MainWindowControls: View {
+    @ObservedObject var clipboardManager: ClipboardManager
+
+    var body: some View {
+        HStack(spacing: 1) {
+            StudioIcon(symbol: clipboardManager.isPaused ? "play" : "pause",
+                       title: L10n.tr(clipboardManager.isPaused ? "menu.resume" : "menu.pause"),
+                       active: clipboardManager.isPaused) { clipboardManager.togglePause() }
+                .disabled(RelayManager.shared.isActive)
+            StudioIcon(symbol: "arrow.right.arrow.left",
+                       title: L10n.tr(RelayManager.shared.isActive ? "relay.exitRelay" : "relay.startRelay"),
+                       active: RelayManager.shared.isActive) {
+                if RelayManager.shared.isActive { RelayManager.shared.deactivate() }
+                else { RelayManager.shared.activate() }
+            }
+        }
+        .modifier(GlassSurface(shape: Capsule()))
+    }
+}
+
 struct ClipDetailView: View {
     let item: ClipItem
+    var reveal = PreviewReveal()
     let clipboardManager: ClipboardManager
+    @Binding var showCommandPalette: Bool
+    let onPinChange: () -> Void
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
 
     @State private var isEditing = false
     @State private var editingContent = ""
     @State private var decodedLinkImageData: Data?
     @State private var ocrCardWidth: CGFloat = 0
+    @State private var showsRecognition = false
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
 
     private var isEditableType: Bool { item.isEditableText }
@@ -19,35 +46,39 @@ struct ClipDetailView: View {
     var body: some View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
-            actionBar
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-            Divider()
-
-            if item.isSensitive, !isEditing {
-                SensitiveMask {
+            detailHeader
+            if item.isSensitive {
+                if isEditing {
                     contentArea
+                } else {
+                    SensitiveMask(itemID: item.itemID, reveal: reveal) { details }
+                        .id(item.persistentModelID)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.04))
             } else {
-                contentArea
-                    .background(Color.primary.opacity(0.04))
+                details
             }
-
-            Divider().opacity(0.3)
-
-            if item.contentType == .image, ocrEnabled {
-                ocrCard
-                Divider().opacity(0.3)
-            }
-
-            propertiesCard
         }
+        .background(Color.pm(scheme == .dark ? 0x232325 : 0xfcfcfd))
         .onChange(of: item.persistentModelID) {
+            showsRecognition = false
             if isEditing { cancelEdit() }
         }
         } // isDeleted guard
+    }
+
+    // Keep the properties and OCR in the same reveal scope as the preview.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            contentArea.background(Color.primary.opacity(0.016))
+            Divider().opacity(0.55).padding(.horizontal, 22)
+            if item.contentType == .image, ocrEnabled, !useRecognitionButton {
+                ocrCard
+                Divider().opacity(0.3)
+            }
+            propertiesCard
+            if item.contentType == .image { Spacer(minLength: 0) }
+        }
     }
 
     // MARK: - Content Area
@@ -67,10 +98,34 @@ struct ClipDetailView: View {
             .padding(.horizontal, 8)
             .padding(.top, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if item.contentType == .image, item.imageData != nil {
-            VStack { contentPreview }
-                .padding(16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if item.contentType == .image, item.imageData != nil || item.isSingleFileBackedImage {
+            VStack(alignment: .leading, spacing: 16) {
+                contentPreview
+                    .aspectRatio(520 / 285, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+                    .modifier(StudioExpandImage(item: item))
+                if !item.isSensitive && !item.isMultiFileImage {
+                    HStack {
+                        StudioImageCaption(item: item)
+                        if useRecognitionButton {
+                            Button { showsRecognition.toggle() } label: {
+                                Image(systemName: "text.viewfinder")
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 30, height: 30)
+                            }
+                            .buttonStyle(StudioPress())
+                            .accessibilityLabel(L10n.tr("detail.ocr"))
+                            .help(ocrStatusText)
+                            .popover(isPresented: $showsRecognition) {
+                                ocrCard.frame(width: 354)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         } else if item.contentType == .video, !item.content.contains("\n") {
             VStack { contentPreview }
                 .padding(16)
@@ -112,26 +167,107 @@ struct ClipDetailView: View {
         }
     }
 
-    // MARK: - Action Bar
+    // MARK: - Detail toolbar
 
-    private var actionBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(detailTitle, systemImage: item.contentType.icon)
-                .font(.headline)
-                .lineLimit(2)
-
-            HStack {
-                Spacer()
-                if isEditing {
-                    editButtons
-                } else {
-                    copyButton
-                    if isEditableType { editButtons }
-                    sensitiveButton
-                    pinButton
-                    if !item.content.isEmpty { relayButton }
-                    deleteButton
+    private var detailHeader: some View {
+        ViewThatFits(in: .horizontal) {
+            headerRow { primaryActions() }
+            if !isEditing && !item.content.isEmpty {
+                headerRow { primaryActions(compactQueue: true) }
+            }
+            headerRow { primaryActions().labelStyle(.iconOnly) }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    title
+                    Spacer(minLength: 0)
+                    MainWindowControls(clipboardManager: clipboardManager)
+                    itemTools.modifier(GlassSurface(shape: Capsule()))
                 }
+                .frame(height: 61)
+                HStack(spacing: 8) {
+                    if !isEditing {
+                        mutationTools.modifier(GlassSurface(shape: Capsule()))
+                    }
+                    Spacer(minLength: 0)
+                    ViewThatFits(in: .horizontal) {
+                        primaryActions().fixedSize()
+                        primaryActions().labelStyle(.iconOnly)
+                    }
+                }
+                .padding(.bottom, 12)
+            }
+        }
+        .padding(.horizontal, 22)
+        .background(WindowDragArea())
+    }
+
+    private var title: some View {
+        Text(item.contentType.label)
+            .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+    }
+
+    private func headerRow(@ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            title
+            Spacer(minLength: 0)
+            MainWindowControls(clipboardManager: clipboardManager)
+            HStack(spacing: 1) {
+                if !isEditing { mutationTools }
+                itemTools
+            }
+            .modifier(GlassSurface(shape: Capsule()))
+            trailing().fixedSize()
+        }
+        .frame(height: 61)
+    }
+
+    private var itemTools: some View {
+        HStack(spacing: 1) {
+            StudioIcon(symbol: item.isPinned ? "pin.fill" : "pin",
+                       title: L10n.tr(item.isPinned ? "action.unpin" : "action.pin"),
+                       active: item.isPinned) {
+                item.isPinned.toggle()
+                ClipItemStore.saveAndNotify(modelContext)
+                onPinChange()
+            }
+            StudioIcon(symbol: "eye", title: L10n.tr("quick.preview")) {
+                QuickLookHelper.shared.toggle(item: item, reveal: reveal)
+            }
+            .disabled(!QuickLookHelper.shared.allowsPreview(item, reveal: reveal))
+            StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: showCommandPalette) {
+                showCommandPalette.toggle()
+            }
+        }
+    }
+
+    private var mutationTools: some View {
+        HStack(spacing: 1) {
+            StudioIcon(symbol: "trash", title: L10n.tr("cmd.delete")) {
+                NotificationCenter.default.post(name: Notification.Name("deleteSelectedFromDetail"), object: nil)
+            }
+            if isEditableType {
+                StudioIcon(symbol: "pencil", title: L10n.tr("action.edit"), action: enterEditMode)
+            }
+            if item.isSensitive {
+                StudioIcon(symbol: "lock.shield.fill", title: L10n.tr("sensitive.unmarkSensitive"),
+                           active: true) {
+                    item.isSensitive = false
+                    ClipItemStore.saveAndNotify(modelContext)
+                }
+            }
+        }
+    }
+
+    private func primaryActions(compactQueue: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if isEditing {
+                editButtons
+            } else {
+                if !item.content.isEmpty {
+                    if compactQueue { relayButton.labelStyle(.iconOnly) }
+                    else { relayButton }
+                }
+                copyButton
             }
         }
     }
@@ -145,90 +281,43 @@ struct ClipDetailView: View {
             )
         } label: {
             Label(L10n.tr("action.copy"), systemImage: "doc.on.doc")
-                .font(.system(size: 12))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 13).frame(height: 33)
+                .background(accent.color.gradient, in: Capsule())
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-    }
-
-    private var sensitiveButton: some View {
-        Button {
-            item.isSensitive.toggle()
-            ClipItemStore.saveAndNotify(modelContext)
-        } label: {
-            Label(
-                item.isSensitive ? L10n.tr("sensitive.unmarkSensitive") : L10n.tr("sensitive.markSensitive"),
-                systemImage: item.isSensitive ? "lock.shield" : "lock.shield.fill"
-            )
-            .font(.system(size: 12))
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-    }
-
-    private var pinButton: some View {
-        Button {
-            item.isPinned.toggle()
-            ClipItemStore.saveAndNotify(modelContext)
-            NotificationCenter.default.post(name: Notification.Name("clearSelection"), object: nil)
-        } label: {
-            Label(
-                item.isPinned ? L10n.tr("action.unpin") : L10n.tr("action.pin"),
-                systemImage: item.isPinned ? "pin.slash" : "pin"
-            )
-            .font(.system(size: 12))
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .buttonStyle(StudioPress())
+        .help(L10n.tr("action.copy"))
     }
 
     private var relayButton: some View {
         Button {
             RelayManager.shared.addToQueue(clipItems: [item])
         } label: {
-            Label(L10n.tr("relay.addToQueue"), systemImage: "arrow.right.arrow.left")
-                .font(.system(size: 12))
+            Label(L10n.tr("relay.addToQueue"), systemImage: "text.badge.plus")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(scheme == .dark ? Color.white : .pm(0x25252b))
+                .padding(.horizontal, 12).frame(height: 33)
+                .modifier(GlassSurface(shape: Capsule()))
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-    }
-
-    private var deleteButton: some View {
-        Button(role: .destructive) {
-            NotificationCenter.default.post(name: Notification.Name("deleteSelectedFromDetail"), object: nil)
-        } label: {
-            Label(L10n.tr("cmd.delete"), systemImage: "trash")
-                .font(.system(size: 12))
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .buttonStyle(StudioPress())
+        .help(L10n.tr("relay.addToQueue"))
     }
 
     @ViewBuilder
     private var editButtons: some View {
-        if isEditing {
-            Button { saveEdit() } label: {
-                Label(L10n.tr("action.save"), systemImage: "square.and.arrow.down")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(editingContent.isEmpty)
-
-            Button { cancelEdit() } label: {
-                Label(L10n.tr("action.cancel"), systemImage: "arrow.uturn.backward")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        } else {
-            Button { enterEditMode() } label: {
-                Label(L10n.tr("action.edit"), systemImage: "pencil")
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+        Button { cancelEdit() } label: {
+            Label(L10n.tr("action.cancel"), systemImage: "arrow.uturn.backward")
         }
+        .modifier(StudioAction())
+        .help(L10n.tr("action.cancel"))
+
+        Button { saveEdit() } label: {
+            Label(L10n.tr("action.save"), systemImage: "square.and.arrow.down")
+        }
+        .modifier(StudioAction(prominent: true))
+        .disabled(editingContent.isEmpty)
+        .help(L10n.tr("action.save"))
     }
 
     private func enterEditMode() {
@@ -395,7 +484,7 @@ struct ClipDetailView: View {
                                 .padding(.vertical, 4)
                                 .background(
                                     displayFmt == fmt
-                                        ? Color.accentColor.opacity(0.15)
+                                        ? accent.color.opacity(0.15)
                                         : Color.primary.opacity(0.05),
                                     in: Capsule()
                                 )
@@ -418,10 +507,10 @@ struct ClipDetailView: View {
     @ViewBuilder
     private var zoomableImagePreview: some View {
         ZoomableClipImagePreview(
-            item: item,
+            item: item, reveal: reveal,
             supplementalData: decodedLinkImageData,
             maxPixelSize: 1400,
-            cornerRadius: 8
+            cornerRadius: 13
         )
     }
 
@@ -642,12 +731,20 @@ struct ClipDetailView: View {
     // MARK: - Properties Card
 
     private var propertiesCard: some View {
-        ClipPropertiesView(item: item, fontSize: 12) { path in
+        ClipPropertiesView(item: item, fontSize: 12.5, studioImage: item.imageData != nil || item.isSingleFileBackedImage) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Color.clear)
+        .padding(.horizontal, 22)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
+    }
+
+    // Keep recognition results inline. With no text yet, expose status and
+    // retry from the caption, leaving the original preview at full width.
+    private var useRecognitionButton: Bool {
+        ocrEnabled && !item.isSensitive && !item.isMultiFileImage &&
+        (item.imageData != nil || item.isSingleFileBackedImage) &&
+        (showsRecognition || item.ocrText?.isEmpty != false)
     }
 
     private var ocrCard: some View {
@@ -655,10 +752,10 @@ struct ClipDetailView: View {
             HStack(spacing: 6) {
                 Text("OCR")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(accent.ink(dark: scheme == .dark))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.orange.opacity(0.12), in: Capsule())
+                    .background(accent.color.opacity(0.12), in: Capsule())
                 Text(ocrStatusText)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)

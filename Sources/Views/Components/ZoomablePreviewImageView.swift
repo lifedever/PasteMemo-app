@@ -260,6 +260,7 @@ struct ZoomablePreviewImageView: View {
     @State private var isLoading = false
     @State private var layoutResetToken = UUID()
     @State private var layoutMode: ZoomLayoutMode = .fitWidth
+    @Environment(\.studioExpandButton) private var hasExpandButton
     @State private var isHovered = false
 
     var body: some View {
@@ -298,6 +299,7 @@ struct ZoomablePreviewImageView: View {
             if image != nil {
                 zoomToolbar
                     .padding(8)
+                    .padding(.trailing, hasExpandButton ? 40 : 0)
                     .opacity(isHovered ? 1 : 0)
                     .allowsHitTesting(isHovered)
                     .animation(.easeInOut(duration: 0.18), value: isHovered)
@@ -461,6 +463,7 @@ struct ZoomablePreviewImageView: View {
 
 struct ZoomableClipImagePreview: View {
     let item: ClipItem
+    var reveal: PreviewReveal?
     var supplementalData: Data? = nil
     var maxPixelSize: CGFloat = 1200
     var thumbnailSize: CGFloat = 240
@@ -474,7 +477,7 @@ struct ZoomableClipImagePreview: View {
             thumbnailSize: thumbnailSize,
             cornerRadius: cornerRadius,
             onDoubleClick: onDoubleClick,
-            onOpenInPreview: { QuickLookHelper.shared.openInPreviewApp(item: item) }
+            onOpenInPreview: { QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal) }
         )
     }
 }

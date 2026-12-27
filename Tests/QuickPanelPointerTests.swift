@@ -48,6 +48,50 @@ struct QuickPanelPointerTests {
 
     enum Layout: CaseIterable { case list, compact, grid, shelf }
 
+    @Test("Releasing the modifier before mouse-up must not paste", arguments: Layout.allCases)
+    func earlyRelease(_ layout: Layout) throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let items = (0..<2).map { ClipItem(content: "row-\($0)", contentType: layout == .grid ? .image : .text) }
+        items.forEach(db.mainContext.insert)
+        try db.mainContext.save()
+        let ids = items.map(\.persistentModelID)
+        let window = KeyablePanel(contentRect: NSRect(x: -10000, y: -10000, width: 420, height: 210),
+                                  styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        window.refuseKey = true
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        var picks = PanelSelection()
+        var actions: [QuickPanelClicks.Action] = []
+        let content = panel(layout, items: items, pointer: QuickPanelPointer()) { [unowned window] id in
+            actions.append(picks.tap(id, flags: window.takeClickModifiers(),
+                                     single: true, time: 1, count: 1, order: ids))
+        }
+        let host = NSHostingView(rootView: content.modelContainer(db))
+        host.sizingOptions = []
+        window.contentView = host
+        window.orderBack(nil)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        for modifier: NSEvent.ModifierFlags in [.command, .shift, []] {
+            picks = PanelSelection()
+            picks.select(ids[0])
+            actions.removeAll()
+            let point = layout == .grid || layout == .shelf ? NSPoint(x: 265, y: 155) : NSPoint(x: 90, y: 110)
+            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                let event = try #require(NSEvent.mouseEvent(with: type, location: point,
+                    modifierFlags: type == .leftMouseDown ? modifier : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+            let expected: QuickPanelClicks.Action = modifier == .command ? .toggle :
+                (modifier == .shift ? .extend : .paste(respectAutoPaste: false))
+            #expect(actions == [expected])
+            #expect(picks.ids == (modifier.isEmpty ? [ids[1]] : Set(ids)))
+        }
+    }
+
     /// 挂载真实行和卡片，窗口始终离屏。坐标用窗口内的点，不操作系统指针和剪贴板。
     @Test("四种布局都只跟随真实移动，离开条目保留预览", arguments: Layout.allCases)
     func hoverInPanel(_ layout: Layout) throws {
@@ -68,7 +112,11 @@ struct QuickPanelPointerTests {
         #expect(seen.isEmpty)
         pointer.moved(to: second)
         if layout == .grid { pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: 210, y: 155))) }
-        if layout == .shelf { pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: 175, y: 155))) }
+        if layout == .shelf {
+            let gap = 16 + 14 + ShelfCardMetrics.spacing * 1.5 + ShelfCardMetrics.width(for: items[0])
+            pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: gap, y: 155)))
+            #expect(seen == [items[1].persistentModelID])
+        }
         pointer.moved(to: first)
         pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: -10, y: 0)))
         #expect(seen == [items[1].persistentModelID, items[0].persistentModelID])
@@ -119,7 +167,8 @@ struct QuickPanelPointerTests {
     }
 
     @ViewBuilder
-    private func panel(_ layout: Layout, items: [ClipItem], pointer: QuickPanelPointer) -> some View {
+    private func panel(_ layout: Layout, items: [ClipItem], pointer: QuickPanelPointer,
+                       tap: @escaping (PersistentIdentifier) -> Void = { _ in }) -> some View {
         let groups = [GroupedItem(group: .today, items: items)]
         switch layout {
         case .list, .compact:
@@ -130,8 +179,8 @@ struct QuickPanelPointerTests {
                 itemsByID: Dictionary(uniqueKeysWithValues: items.map { ($0.persistentModelID, $0) }),
                 canLoadMore: false, selectedItemIDs: [], focusedItemID: nil, scrollTargetID: nil,
                 showCommandPalette: false, allowMultipleSelection: true, scrollAlignment: .nearest,
-                itemRowHeight: compact ? 40 : 48, headerRowHeight: 28,
-                onItemTap: { _ in }, onItemRightClick: { _ in }, onCommandPaletteDismiss: {}, onLoadMore: {},
+                itemRowHeight: QuickClipRow.rowHeight(compact: compact), headerRowHeight: QuickClipRow.headerHeight,
+                onItemTap: tap, onItemRightClick: { _ in }, onCommandPaletteDismiss: {}, onLoadMore: {},
                 rowContent: { item, selected in
                     QuickClipRow(item: item, isSelected: selected, compact: compact)
                         .quickPanelHover(item.persistentModelID, pointer: pointer)
@@ -140,14 +189,14 @@ struct QuickPanelPointerTests {
         case .grid:
             QuickImageGridView(
                 items: items, pointer: pointer, focusFromHover: true, columnCount: 2, columnWidth: 150,
-                selectedItemIDs: [], focusedItemID: nil, showCommandPalette: false, onTap: { _ in },
+                selectedItemIDs: [], focusedItemID: nil, showCommandPalette: false, onTap: tap,
                 onCommandPaletteDismiss: {}, onLoadMore: {}, contextMenu: { _ in [] }, commandPalette: { _ in EmptyView() }
             )
         case .shelf:
             ShelfStripView(
                 groups: groups, pointer: pointer, focusFromHover: true, focusedID: nil, selectedIDs: [],
                 pickOrder: [], showsShortcutNumbers: false, shortcutIndex: { _ in nil },
-                onTap: { _ in }, onLoadMore: {}, contextMenu: { _ in [] }, dragEnabled: true,
+                onTap: tap, onLoadMore: {}, contextMenu: { _ in [] }, dragEnabled: true,
                 itemsForDrag: { _ in [] }, onDragDelivered: { _ in }, onFocusedCardFrame: { _, _ in }
             )
         }

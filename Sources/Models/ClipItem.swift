@@ -36,7 +36,7 @@ enum ClipContentType: String, Codable, CaseIterable {
     }
 
     static let defaultVisibleCases: [ClipContentType] = [
-        .text, .code, .link, .image, .video, .audio, .document, .archive, .application, .color, .file
+        .text, .image, .link, .color, .code, .file, .document, .video, .audio, .archive, .application
     ]
 
     /// Content types shown in the automation rule editor's content-type picker.

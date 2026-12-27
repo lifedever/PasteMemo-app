@@ -1,9 +1,31 @@
 import SwiftUI
 import AppKit
 
+/// The preview borrows its owner's ordered groups and mutation handlers.
+struct StudioGroups {
+    let store: ClipItemStore
+    let assign: ([ClipItem], String) -> Void
+    let remove: ([ClipItem]) -> Void
+    let create: ([ClipItem]) -> Void
+}
+
+struct StudioGroupDot: View {
+    let index: Int
+    private static let colors: [Color] = [.pm(0xe79a4e), .pm(0x43a796), .pm(0x9380d2)]
+    var body: some View {
+        Circle().fill(Self.colors[index % Self.colors.count]).frame(width: 9, height: 9)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var studioGroups: StudioGroups?
+}
+
 struct ClipPropertiesView: View {
+    @Environment(\.studioGroups) private var groups
     let item: ClipItem
     var fontSize: CGFloat = 12
+    var studioImage = false
     var onLocationTap: ((String) -> Void)?
 
     struct TextStats: Equatable, Sendable {
@@ -30,10 +52,22 @@ struct ClipPropertiesView: View {
     var body: some View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
-            commonProperties
-            typeSpecificProperties
-            propDivider
-            propRow(L10n.tr("detail.created"), formatDate(item.createdAt))
+            if studioImage, item.contentType == .image, !item.isSensitive, !item.isMultiFileImage {
+                if let app = item.sourceApp { appSourceRow(app) }
+                propRow(L10n.tr("detail.created"), formatTimeAgo(item.createdAt))
+                    .help(formatDate(item.createdAt))
+                if let groups {
+                    groupMenu(groups)
+                } else if let name = item.groupName {
+                    propRow(L10n.tr("detail.group"), name)
+                }
+                if let agent = item.agentSource { aiAgentRow(agent) }
+            } else {
+                commonProperties
+                typeSpecificProperties
+                propDivider
+                propRow(L10n.tr("detail.created"), formatDate(item.createdAt))
+            }
         }
         .task(id: "\(item.itemID):\(item.content.count)") {
             textStats = nil
@@ -504,6 +538,42 @@ struct ClipPropertiesView: View {
         .buttonStyle(.plain)
     }
 
+    private func groupMenu(_ groups: StudioGroups) -> some View {
+        let names = groups.store.sidebarCounts.byGroup.map(\.name)
+        return HStack {
+            Text(L10n.tr("detail.group")).foregroundStyle(.secondary)
+            Spacer()
+            if let name = item.groupName, let index = names.firstIndex(of: name) {
+                StudioGroupDot(index: index)
+            }
+            Menu {
+                ForEach(names, id: \.self) { name in
+                    Button(name) {
+                        if !item.isGone, item.groupName != name { groups.assign([item], name) }
+                    }
+                }
+                if item.groupName != nil {
+                    Button(L10n.tr("action.removeFromGroup")) {
+                        if !item.isGone { groups.remove([item]) }
+                    }
+                }
+                Divider()
+                Button(L10n.tr("action.newGroup")) {
+                    if !item.isGone { groups.create([item]) }
+                }
+            } label: {
+                Label(item.groupName ?? L10n.tr("action.assignGroup"), systemImage: "chevron.up.chevron.down")
+                    .lineLimit(1)
+            }
+            .tint(.primary)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: fontSize))
+        .padding(.vertical, 4)
+    }
+
     private func propRow(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label)
@@ -547,5 +617,72 @@ struct ClipPropertiesView: View {
         if header[0] == 0x4D, header[1] == 0x4D { return "TIFF" }
         if header[0] == 0x52, header[1] == 0x49 { return "WebP" }
         return "Image"
+    }
+}
+
+/// Keep the full property inspector within reach without repeating the file
+/// format, dimensions and size as three extra rows below the image.
+struct StudioImageCaption: View {
+    let item: ClipItem
+    var compact = false
+    @State private var inspector = false
+
+    private var summary: String {
+        var parts: [String] = []
+        if let size = ImageAspectCache.pixelSize(for: item) {
+            parts.append("\(Int(size.width)) × \(Int(size.height))")
+        }
+        if let file = item.sourceImageFileURL {
+            if let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+            }
+        } else if let data = item.imageData {
+            parts.append(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.displayTitle ?? item.sourceImageFileURL?.lastPathComponent ?? item.contentType.label)
+                .font(.system(size: compact ? 15 : 17, weight: .semibold))
+                .lineLimit(1).truncationMode(.middle)
+            Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { inspector.toggle() }
+        .accessibilityAddTraits(.isButton)
+        .popover(isPresented: $inspector) {
+            ClipPropertiesView(item: item) { path in
+                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
+            }.padding().frame(width: 320)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var studioExpandButton = false
+}
+
+struct StudioExpandImage: ViewModifier {
+    let item: ClipItem
+    func body(content: Content) -> some View {
+        content.environment(\.studioExpandButton, !item.isSensitive).overlay(alignment: .bottomTrailing) {
+            if !item.isSensitive {
+                Button { QuickLookHelper.shared.toggle(item: item) } label: {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(.black.opacity(0.29), in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 0.7))
+                }
+                .buttonStyle(StudioPress())
+                .accessibilityLabel(L10n.tr("quick.preview"))
+                .padding(12)
+            }
+        }
     }
 }

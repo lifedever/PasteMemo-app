@@ -8,18 +8,20 @@ import SwiftUI
 /// 跟 onboarding / 更新窗口同一套路径,启动方式不影响可用性。
 @MainActor
 func showMainManagerWindow() {
-    WindowManager.shared.show(
+    defer { AppearanceIntro.shared.windowOpened() }
+    let size = MainWindowView.defaultSize
+    let controller = SettingsRoot.controller(size: size, rootView: MainWindowView()
+        .environmentObject(ClipboardManager.shared)
+        .modelContainer(PasteMemoApp.sharedModelContainer))
+    WindowManager.shared.showController(
         id: "main",
         title: L10n.tr("app.name"),
-        size: NSSize(width: 900, height: 560),
-        floating: UserDefaults.standard.bool(forKey: "alwaysOnTop"),
-        styleMask: [.titled, .closable, .miniaturizable, .resizable],
-        frameAutosaveName: "MainManagerWindow",
-        bridgeToolbar: true
-    ) {
-        MainWindowView()
-            .environmentObject(ClipboardManager.shared)
-            .modelContainer(PasteMemoApp.sharedModelContainer)
+        size: size,
+        styleMask: SettingsRoot.windowStyle,
+        rememberLiveResizeAs: "MainManagerWindow",
+        controller: controller
+    ) { window in
+        MainWindowView.configure(window)
     }
 }
 
@@ -27,22 +29,7 @@ func showMainManagerWindow() {
 /// `sendAction(showSettingsWindow:)` 返回 true 但窗口根本不创建(本机诊断日志实证,
 /// Apple 自 Sonoma 起收紧为只认 SettingsLink)。设置窗口同样改走 AppKit WindowManager;
 /// 系统菜单的「设置…」(Cmd+,)由 CommandGroup(replacing: .appSettings) 指到同一入口。issue #66。
-/// 设置窗口侧边栏改成固定宽度之前，AppKit 会把用户拖出来的宽度存进
-/// 「NSSplitView Subview Frames …」。恢复那份 frame 时它不校验 SwiftUI 给的
-/// min/ideal，于是老用户无论版本怎么更新，侧边栏都停在当年那个宽度上（本机实测存
-/// 的是 196pt，比当时的 min 200 还窄）。清一次，之后固定宽度不会再写回去。
-private func clearLegacySettingsSidebarWidth() {
-    let flag = "settingsSidebarWidthResetDone"
-    let defaults = UserDefaults.standard
-    guard !defaults.bool(forKey: flag) else { return }
-    for key in defaults.dictionaryRepresentation().keys
-    where key.hasPrefix("NSSplitView Subview Frames") && key.contains("Settings") {
-        defaults.removeObject(forKey: key)
-    }
-    defaults.set(true, forKey: flag)
-}
-
-/// The live settings navigation model, so other windows can jump to a page.
+/// 保留当前窗口的导航引用，其他窗口可直达指定分类。
 @MainActor private weak var currentSettingsNavigation: SettingsNavigationModel?
 
 /// Open Settings on `category` (rule editor's "去设置" link, etc).
@@ -54,6 +41,7 @@ func openSettings(category: SettingsCategory) {
 
 @MainActor
 func showSettingsWindowAppKit() {
+    defer { AppearanceIntro.shared.windowOpened() }
     // 窗口已经开着：只拿到前面。不能往下走——下面会新建一个导航模型顶掉
     // currentSettingsNavigation，而 showController 发现窗口已在就直接返回，新模型随即
     // 被释放，openSettings(category:) 就跳不到指定页了。
@@ -63,26 +51,27 @@ func showSettingsWindowAppKit() {
         NSApp.activate(ignoringOtherApps: true)
         return
     }
-    clearLegacySettingsSidebarWidth()
     let model = SettingsNavigationModel()
     currentSettingsNavigation = model
     model.onLocationChange = { title in
         WindowManager.shared.setTitle(title, for: "settings")
     }
-    let controller = SettingsSplitViewController(model: model, sidebarWidth: SETTINGS_SIDEBAR_WIDTH)
+    let size = NSScreen.main.map { SettingsRoot.initialSize(in: $0.visibleFrame.size) } ?? SettingsRoot.defaultSize
+    let controller = SettingsRoot.controller(size: size, rootView: SettingsRoot()
+        .environmentObject(model)
+        .environmentObject(ClipboardManager.shared)
+        .modelContainer(PasteMemoApp.sharedModelContainer)
+        .localized())
     WindowManager.shared.showController(
         id: "settings",
         title: model.title,
-        size: NSSize(width: 760, height: 520),
-        styleMask: [.titled, .closable, .miniaturizable, .resizable],
-        frameAutosaveName: "SettingsWindow",
+        size: size,
+        styleMask: SettingsRoot.windowStyle,
+        rememberLiveResizeAs: "SettingsUserResize",
         controller: controller,
-        beforeShow: { controller.installToolbar(on: $0) }
+        beforeShow: SettingsRoot.configure
     )
 }
-
-/// 设置窗口侧边栏宽度。照系统设置量的——中文分类名加上图标块和缩进，短于这个数就开始挤。
-let SETTINGS_SIDEBAR_WIDTH: CGFloat = 220
 
 /// 自动化管理器窗口。同上,走 AppKit 路径(issue #66)。
 @MainActor
@@ -118,7 +107,10 @@ func showOnboardingWindow() {
         size: NSSize(width: 480, height: 380),
         floating: false,
         content: { OnboardingView() },
-        onClose: { HotkeyManager.shared.register() }
+        onClose: {
+            HotkeyManager.shared.register()
+            AppearanceIntro.shared.schedule(needsAccessibility: !AXIsProcessTrusted())
+        }
     )
 }
 

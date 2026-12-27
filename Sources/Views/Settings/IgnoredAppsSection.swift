@@ -6,7 +6,7 @@ struct IgnoredAppsSection: View {
     @State private var isShowingAppPicker = false
 
     var body: some View {
-        Section {
+        SettingsGroup {
             sectionContent
         } header: {
             Text(L10n.tr("settings.ignoredApps"))

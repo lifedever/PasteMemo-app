@@ -9,28 +9,34 @@ struct ShortcutRecorder: View {
     @Binding var modifiers: Int
     var onChanged: (() -> Void)?
 
+    private let showKeyCaps: Bool
     @State private var isRecording = false
     @State private var localMonitor: Any?
     @Environment(\.isEnabled) private var isEnabled
 
-    init(keyCode: Binding<Int>, modifiers: Binding<Int>, onChanged: (() -> Void)? = nil) {
+    init(keyCode: Binding<Int>, modifiers: Binding<Int>, showKeyCaps: Bool = false, onChanged: (() -> Void)? = nil) {
         _keyCode = keyCode
         _modifiers = modifiers
         self.onChanged = onChanged
+        self.showKeyCaps = showKeyCaps
     }
 
     var body: some View {
         Button {
             isRecording ? stopRecording() : startRecording()
         } label: {
-            Text(displayText)
-                .font(.system(size: 12, weight: hasShortcut || isRecording ? .medium : .regular))
-                .foregroundStyle(textStyle)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .frame(minWidth: 64, maxWidth: .infinity, minHeight: 24, maxHeight: 24)
-                .background(Color.primary.opacity(isRecording ? 0.12 : 0.08), in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(RoundedRectangle(cornerRadius: 7))
+            if showKeyCaps && hasShortcut && !isRecording {
+                SettingsKeyCaps(keys: shortcutDisplayParts(keyCode: keyCode, modifiers: modifiers))
+            } else {
+                Text(displayText)
+                    .font(.system(size: 12, weight: hasShortcut || isRecording ? .medium : .regular))
+                    .foregroundStyle(textStyle)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 64, maxWidth: .infinity, minHeight: 24, maxHeight: 24)
+                    .background(Color.primary.opacity(isRecording ? 0.12 : 0.08), in: RoundedRectangle(cornerRadius: 7))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
+            }
         }
         .buttonStyle(.plain)
         .pointerCursor()

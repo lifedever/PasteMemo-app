@@ -12,11 +12,11 @@ extension Notification.Name {
     static let quickPanelPasteTargetChanged = Notification.Name("quickPanelPasteTargetChanged")
 }
 
-private let DEFAULT_WIDTH: CGFloat = 750
-private let DEFAULT_HEIGHT: CGFloat = 510
+private let DEFAULT_WIDTH: CGFloat = 790
+private let DEFAULT_HEIGHT: CGFloat = 536
 private let MIN_WIDTH: CGFloat = 360
 private let MIN_HEIGHT: CGFloat = 420
-let PANEL_CORNER_RADIUS: CGFloat = 16
+let PANEL_CORNER_RADIUS: CGFloat = 22
 
 /// 面板染色层的不透明度：盖在 behindWindow 模糊之上，决定背后内容透进来多少。
 /// 取值参照 Raycast：黑底前面板本体跟背景几乎同色，彩色背景前能看到一点光晕。
@@ -54,6 +54,7 @@ final class QuickPanelLayoutState: ObservableObject {
     /// 贴边条贴在哪条边，决定预览朝哪个方向展开
     @Published var shelfDock: ShelfPlacement.Dock = .bottom
     init(width: CGFloat) { self.width = width }
+    var historyWidth: CGFloat { shouldShowPreview ? (width * 0.44).rounded() : width }
     var shouldShowPreview: Bool { width >= QUICK_PANEL_PREVIEW_BREAKPOINT }
     var isShelf: Bool { presentation == .shelf }
 }
@@ -62,7 +63,25 @@ private let SIZE_KEY = "quickPanelSize"
 private let POSITION_KEY = "quickPanelPosition"
 private let POSITION_SCREEN_KEY = "quickPanelPosition.screenID"
 
-private class KeyablePanel: NSPanel {
+final class KeyablePanel: NSPanel {
+    // SwiftUI completes a tap on mouse-up. A modifier can have been released by then.
+    private var pressFlags: NSEvent.ModifierFlags = []
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { pressFlags = event.modifierFlags }
+        super.sendEvent(event)
+    }
+
+    func takeClickModifiers() -> NSEvent.ModifierFlags {
+        defer { pressFlags = [] }
+        return pressFlags.union(NSApp.currentEvent?.modifierFlags ?? [])
+    }
+
+    override func orderOut(_ sender: Any?) {
+        pressFlags = []
+        super.orderOut(sender)
+    }
+
     /// When true, the panel refuses to become key — used in pinned mode so the search
     /// field's FocusState can't drag keyboard focus back to the panel while the user
     /// types in another app.
@@ -241,6 +260,7 @@ final class QuickPanelWindowController {
     }
 
     private var isLaunchAnimationEnabled: Bool {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return false }
         guard UserDefaults.standard.object(forKey: QuickPanelSettings.launchAnimationEnabledKey) != nil else {
             return true
         }
@@ -294,6 +314,7 @@ final class QuickPanelWindowController {
 
         guard let panel else { return }
 
+        OptionKeyMonitor.shared.isOptionPressed = NSEvent.modifierFlags.contains(.option)
         applyPresentation(presentation, to: panel)
         let shelfDock: ShelfPlacement.Dock? = presentation == .shelf
             ? positionShelf(panel, edge: shelfEdge, focus: focus)
@@ -704,6 +725,26 @@ final class QuickPanelWindowController {
     private var shelfRestingFrame: CGRect = .zero
 
     /// 两种形态共用一个窗口：贴边条不能拖动、不能改大小；切回窗口形态时恢复保存的大小。
+    /// Reuse the key panel. Reopening it here would change both the paste target and the search.
+    func switchPresentation() {
+        guard let panel, panel.isVisible, !isSlidingOut else { return }
+        let next: QuickPanelPresentation = presentation == .window ? .shelf : .window
+        if presentation == .window {
+            savePosition(panel)
+            removeMoveObserver()
+        }
+        UserDefaults.standard.set(next.rawValue, forKey: QuickPanelSettings.presentationKey)
+        applyPresentation(next, to: panel)
+        if next == .shelf {
+            _ = positionShelf(panel, edge: QuickPanelSettings.shelfEdge, focus: .empty)
+        } else {
+            positionPanel(panel)
+            installMoveObserver()
+        }
+        layoutState?.width = panel.frame.width
+        syncShadow(to: panel)
+    }
+
     private func applyPresentation(_ presentation: QuickPanelPresentation, to panel: NSPanel) {
         self.presentation = presentation
         layoutState?.presentation = presentation

@@ -61,17 +61,17 @@
 "settings.language.restart_now" = "今すぐ再起動";
 "settings.language.restart_later" = "後で";
 "settings.launchAtLogin" = "ログイン時に起動";
-"settings.clipboardMonitoring" = "クリップボード監視を有効にする";
+"settings.clipboardMonitoring" = "クリップボードの監視";
 "settings.hideDockIcon" = "Dockアイコンを非表示";
 "settings.hideDockIcon.hint" = "有効にすると、メニューバーのアイコンからのみアプリにアクセスできます。";
 "settings.hideDockIcon.confirm.title" = "Dockアイコンを非表示にしますか？";
 "settings.hideDockIcon.confirm.message" = "すべてのウィンドウが閉じられます。メニューバーのアイコンから再度開くことができます。";
 "settings.hideDockIcon.confirm.ok" = "非表示にしてウィンドウを閉じる";
-"settings.menuBarIconStyle" = "メニューバーアイコン";
+"settings.menuBarIconStyle" = "アイコンのスタイル";
 "settings.menuBarIconStyle.outline" = "アウトライン";
 "settings.menuBarIconStyle.filled" = "塗りつぶし";
-"settings.menuBar.leftClickAction" = "ステータスバー左クリックの動作";
-"settings.menuBar.leftClickAction.help" = "ステータスバーアイコンを左クリックしたときの動作；右クリックは常にメニューを表示します";
+"settings.menuBar.leftClickAction" = "クリック時";
+"settings.menuBar.leftClickAction.help" = "右クリックで常にメニューが開きます。";
 "menuBar.leftClick.menu" = "メニューを表示";
 "menuBar.leftClick.openManager" = "マネージャーを開く";
 "menuBar.leftClick.quickPanel" = "クイック貼り付けを開く";
@@ -1221,3 +1221,47 @@
 "merge.undo.toast" = "%d 件を結合しました";
 "rule.undo.toast" = "「%@」を実行しました";
 "edit.undo.toast" = "保存しました";
+
+/* Settings window */
+"settings.search" = "設定を検索";
+"settings.aboutApp" = "PasteMemo について";
+"settings.startup" = "起動と表示";
+"settings.recording" = "記録中";
+"settings.paused" = "一時停止中";
+"settings.terminalApps.path" = "フルパスでペースト";
+"settings.terminalApps.count" = "%d 個のアプリ";
+"settings.accent" = "アクセントカラー";
+"settings.accent.orange" = "オレンジ";
+"settings.accent.blue" = "ブルー";
+"settings.accent.purple" = "アイリス";
+"settings.accent.pink" = "ベリー";
+"settings.accent.teal" = "ティール";
+"settings.accent.graphite" = "グラファイト";
+"settings.menuBar" = "メニューバー";
+"settings.sample.photo" = "夕暮れの山々";
+"settings.sample.text" = "また明日の午後に";
+"settings.sample.search" = "クリップボードの履歴を検索…";
+"settings.tabs" = "タブバー";
+
+"appearanceIntro.title" = "新しくなった PasteMemo";
+"appearanceIntro.detail" = "設定、メインウインドウ、クイック貼り付け、エッジバー、リレーパネルが、Liquid Glass と新しいアニメーションを取り入れた統一デザインになりました。";
+"appearanceIntro.recommended" = "おすすめ";
+"appearanceIntro.confirm" = "この色を使う";
+"appearanceIntro.later" = "あとで";
+"appearanceIntro.hint" = "アクセントカラーは「設定」の「外観」でいつでも変更できます。";
+"settings.search.sync" = "同期";
+
+/* Studio */
+"studio.select" = "複数選択";
+"studio.next" = "次の項目";
+"studio.pasteNext" = "次をペースト";
+"studio.autoExit" = "自動終了";
+"studio.again" = "もう一度";
+"studio.add" = "項目を追加";
+"studio.source" = "コピー元で絞り込む";
+"studio.expand" = "キューを展開";
+"studio.collapse" = "キューを折りたたむ";
+"studio.sidebar" = "サイドバーを表示／非表示";
+"studio.done" = "キューの最後です";
+"studio.toShelf" = "シェルフに切り替える";
+"studio.toWindow" = "ウインドウに切り替える";

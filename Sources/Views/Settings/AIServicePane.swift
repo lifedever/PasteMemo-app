@@ -41,19 +41,16 @@ struct AIServicePane: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                // Labelled rather than a bare segmented strip: without the label the
-                // highlight reads as "the tab you're looking at" when it actually means
-                // "the one AI 改写 calls".
-                Picker(L10n.tr("settings.aiService.mode"), selection: Binding(
-                    get: { mode },
-                    set: { modeRaw = $0.rawValue; testState = .idle }
-                )) {
-                    Text(L10n.tr("settings.aiService.mode.remote")).tag(AIServiceMode.remote)
-                    Text(L10n.tr("settings.aiService.mode.local")).tag(AIServiceMode.local)
+        SettingsPage {
+            SettingsGroup {
+                HStack {
+                    Text(L10n.tr("settings.aiService.mode"))
+                    Spacer()
+                    SettingsSegments(selection: Binding(get: { mode }, set: { modeRaw = $0.rawValue; testState = .idle }),
+                                     choices: AIServiceMode.allCases) { mode in
+                        Text(L10n.tr("settings.aiService.mode." + mode.rawValue))
+                    }
                 }
-                .pickerStyle(.segmented)
             }
 
             if mode == .local {
@@ -62,7 +59,7 @@ struct AIServicePane: View {
                 remoteSections
             }
 
-            Section {
+            SettingsGroup {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.tr("settings.aiService.usageHint"))
                         .font(.callout)
@@ -76,7 +73,7 @@ struct AIServicePane: View {
                 .padding(.vertical, 2)
             }
 
-            Section {
+            SettingsGroup {
                 HStack(spacing: 12) {
                     Button(L10n.tr("settings.aiService.test")) { runTest() }
                         .disabled(testState == .running || !AIProviderSettings.isConfigured)
@@ -98,7 +95,6 @@ struct AIServicePane: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .onAppear { refreshCLIPath() }
         .onChange(of: cliExecutable) { _, _ in refreshCLIPath(); testState = .idle }
         .onChange(of: cliExecutableOverride) { _, _ in refreshCLIPath(); testState = .idle }
@@ -109,28 +105,32 @@ struct AIServicePane: View {
     @ViewBuilder
     private var remoteSections: some View {
         Group {
-            Section {
-                Picker(L10n.tr("settings.aiService.provider"), selection: Binding(
+            SettingsGroup {
+                SettingsPicker("settings.aiService.provider", selection: Binding(
                     get: { preset },
                     set: { applyPreset($0) }
-                )) {
-                    ForEach(AIProviderPreset.allCases) { p in
-                        Text(p.displayName).tag(p)
-                    }
+                ), choices: AIProviderPreset.allCases) { $0.displayName }
+                HStack {
+                    Text("Base URL")
+                    Spacer()
+                    TextField("", text: $baseURL, prompt: Text("https://api.openai.com/v1"))
+                        .accessibilityLabel("Base URL")
+                        .textContentType(nil)
+                        .autocorrectionDisabled()
+                        .onChange(of: baseURL) { _, _ in testState = .idle }
+                        .frame(maxWidth: 330)
                 }
-                TextField("Base URL", text: $baseURL, prompt: Text("https://api.openai.com/v1"))
-                    .textContentType(nil)
-                    .autocorrectionDisabled()
-                    .onChange(of: baseURL) { _, _ in testState = .idle }
                 HStack(spacing: 6) {
+                    Text("API Key")
+                    Spacer()
                     if revealKey {
                         // Plain field: select-all + ⌘C is the way to copy the key out.
-                        TextField("API Key", text: $apiKey)
+                        TextField("", text: $apiKey).frame(maxWidth: 302).accessibilityLabel("API Key")
                             .autocorrectionDisabled()
                             .textSelection(.enabled)
                             .font(.system(.body, design: .monospaced))
                     } else {
-                        SecureField("API Key", text: $apiKey)
+                        SecureField("", text: $apiKey).frame(maxWidth: 302).accessibilityLabel("API Key")
                     }
                     Button {
                         revealKey.toggle()
@@ -141,32 +141,37 @@ struct AIServicePane: View {
                     .help(L10n.tr(revealKey ? "settings.aiService.hideKey" : "settings.aiService.showKey"))
                 }
                 .onChange(of: apiKey) { _, _ in testState = .idle }
-                TextField(L10n.tr("settings.aiService.model"), text: $model, prompt: Text("gpt-4o-mini"))
-                    .autocorrectionDisabled()
-                    .onChange(of: model) { _, _ in testState = .idle }
+                HStack {
+                    Text(L10n.tr("settings.aiService.model"))
+                    Spacer()
+                    TextField("", text: $model, prompt: Text("gpt-4o-mini"))
+                        .accessibilityLabel(L10n.tr("settings.aiService.model"))
+                        .autocorrectionDisabled()
+                        .onChange(of: model) { _, _ in testState = .idle }
+                        .frame(maxWidth: 330)
+                }
             } footer: {
                 Text(L10n.tr("settings.aiService.privacyHint"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section {
+            SettingsGroup {
                 Stepper(value: $timeout, in: 10...180, step: 10) {
                     LabeledContent(L10n.tr("settings.aiService.timeout")) {
                         Text(L10n.tr("settings.aiService.timeout.seconds", Int(timeout)))
                     }
                 }
-                Picker(L10n.tr("settings.aiService.thinking"), selection: Binding(
+                SettingsPicker("settings.aiService.thinking", selection: Binding(
                     get: { AIThinkingMode(rawValue: thinkingRaw) ?? .auto },
                     set: { thinkingRaw = $0.rawValue; testState = .idle }
-                )) {
-                    Text(L10n.tr("settings.aiService.thinking.auto")).tag(AIThinkingMode.auto)
-                    Text(L10n.tr("settings.aiService.thinking.off")).tag(AIThinkingMode.off)
-                    Text(L10n.tr("settings.aiService.thinking.on")).tag(AIThinkingMode.on)
-                }
-                LabeledContent(L10n.tr("settings.aiService.temperature")) {
+                ), choices: AIThinkingMode.allCases) { L10n.tr("settings.aiService.thinking." + $0.rawValue) }
+                HStack {
+                    Text(L10n.tr("settings.aiService.temperature"))
+                    Spacer()
                     HStack {
                         Slider(value: $temperature, in: 0...1, step: 0.1)
+                            .accessibilityLabel(L10n.tr("settings.aiService.temperature"))
                             .frame(width: 160)
                         Text(String(format: "%.1f", temperature))
                             .monospacedDigit()
@@ -182,36 +187,50 @@ struct AIServicePane: View {
     @ViewBuilder
     private var localSections: some View {
         Group {
-            Section {
-                Picker(L10n.tr("settings.aiService.cli.preset"), selection: Binding(
+            SettingsGroup {
+                SettingsPicker("settings.aiService.cli.preset", selection: Binding(
                     get: { cliPreset },
                     set: { applyCLIPreset($0) }
-                )) {
-                    ForEach(AICLIPreset.allCases) { p in
-                        Text(p.displayName).tag(p)
-                    }
-                }
+                ), choices: AICLIPreset.allCases) { $0.displayName }
                 if cliPreset == .custom {
                     customCLIFields
                 } else {
                     detectionRow
-                    TextField(L10n.tr("settings.aiService.model"), text: $cliModel,
-                              prompt: Text(L10n.tr("settings.aiService.cli.model.placeholder")))
-                        .autocorrectionDisabled()
-                        .onChange(of: cliModel) { _, _ in testState = .idle }
-                    TextField(L10n.tr("settings.aiService.cli.extraArgs"), text: $cliExtraArgs,
-                              prompt: Text(cliPreset.extraArgumentsExample))
-                        .autocorrectionDisabled()
-                        .font(.system(.body, design: .monospaced))
-                        .onChange(of: cliExtraArgs) { _, _ in testState = .idle }
+                    HStack {
+                        Text(L10n.tr("settings.aiService.model"))
+                        Spacer()
+                        TextField("", text: $cliModel,
+                                  prompt: Text(L10n.tr("settings.aiService.cli.model.placeholder")))
+                            .accessibilityLabel(L10n.tr("settings.aiService.model"))
+                            .autocorrectionDisabled()
+                            .onChange(of: cliModel) { _, _ in testState = .idle }
+                            .frame(maxWidth: 330)
+                    }
+                    HStack {
+                        Text(L10n.tr("settings.aiService.cli.extraArgs"))
+                        Spacer()
+                        TextField("", text: $cliExtraArgs,
+                                  prompt: Text(cliPreset.extraArgumentsExample))
+                            .accessibilityLabel(L10n.tr("settings.aiService.cli.extraArgs"))
+                            .autocorrectionDisabled()
+                            .font(.system(.body, design: .monospaced))
+                            .onChange(of: cliExtraArgs) { _, _ in testState = .idle }
+                            .frame(maxWidth: 330)
+                    }
                     // The command line for a known agent is ours to get right, so it stays
                     // hidden — except when we can't find the binary, where the only thing
                     // that helps is the user pointing at it.
                     if resolvedCLIPath == nil {
-                        TextField(L10n.tr("settings.aiService.cli.executable"), text: $cliExecutableOverride,
-                                  prompt: Text("/usr/local/bin/\(cliPreset.executable)"))
-                            .autocorrectionDisabled()
-                            .font(.system(.body, design: .monospaced))
+                        HStack {
+                            Text(L10n.tr("settings.aiService.cli.executable"))
+                            Spacer()
+                            TextField("", text: $cliExecutableOverride,
+                                      prompt: Text("/usr/local/bin/\(cliPreset.executable)"))
+                                .accessibilityLabel(L10n.tr("settings.aiService.cli.executable"))
+                                .autocorrectionDisabled()
+                                .font(.system(.body, design: .monospaced))
+                                .frame(maxWidth: 330)
+                        }
                     }
                 }
             } footer: {
@@ -228,7 +247,7 @@ struct AIServicePane: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
-            Section {
+            SettingsGroup {
                 Stepper(value: $cliTimeout, in: 30...600, step: 30) {
                     LabeledContent(L10n.tr("settings.aiService.timeout")) {
                         Text(L10n.tr("settings.aiService.timeout.seconds", Int(cliTimeout)))
@@ -247,21 +266,39 @@ struct AIServicePane: View {
     /// these are filled in from the preset and would just be noise.
     @ViewBuilder
     private var customCLIFields: some View {
-        TextField(L10n.tr("settings.aiService.cli.executable"), text: $cliExecutable,
-                  prompt: Text("claude"))
-            .autocorrectionDisabled()
-            .font(.system(.body, design: .monospaced))
+        HStack {
+            Text(L10n.tr("settings.aiService.cli.executable"))
+            Spacer()
+            TextField("", text: $cliExecutable,
+                      prompt: Text("claude"))
+                .accessibilityLabel(L10n.tr("settings.aiService.cli.executable"))
+                .autocorrectionDisabled()
+                .font(.system(.body, design: .monospaced))
+                .frame(maxWidth: 330)
+        }
         detectionRow
-        TextField(L10n.tr("settings.aiService.cli.arguments"), text: $cliArguments,
-                  prompt: Text("-p \(AICLIConfig.promptToken)"))
-            .autocorrectionDisabled()
-            .font(.system(.body, design: .monospaced))
-            .onChange(of: cliArguments) { _, _ in testState = .idle }
-        TextField(L10n.tr("settings.aiService.cli.outputKey"), text: $cliOutputKey,
-                  prompt: Text(L10n.tr("settings.aiService.cli.outputKey.placeholder")))
-            .autocorrectionDisabled()
-            .font(.system(.body, design: .monospaced))
-            .onChange(of: cliOutputKey) { _, _ in testState = .idle }
+        HStack {
+            Text(L10n.tr("settings.aiService.cli.arguments"))
+            Spacer()
+            TextField("", text: $cliArguments,
+                      prompt: Text("-p \(AICLIConfig.promptToken)"))
+                .accessibilityLabel(L10n.tr("settings.aiService.cli.arguments"))
+                .autocorrectionDisabled()
+                .font(.system(.body, design: .monospaced))
+                .onChange(of: cliArguments) { _, _ in testState = .idle }
+                .frame(maxWidth: 330)
+        }
+        HStack {
+            Text(L10n.tr("settings.aiService.cli.outputKey"))
+            Spacer()
+            TextField("", text: $cliOutputKey,
+                      prompt: Text(L10n.tr("settings.aiService.cli.outputKey.placeholder")))
+                .accessibilityLabel(L10n.tr("settings.aiService.cli.outputKey"))
+                .autocorrectionDisabled()
+                .font(.system(.body, design: .monospaced))
+                .onChange(of: cliOutputKey) { _, _ in testState = .idle }
+                .frame(maxWidth: 330)
+        }
     }
 
     /// Whether the command resolves on this Mac — the one thing that can't be told from

@@ -95,7 +95,7 @@ enum QuickPanelSettings {
 
     /// 可排序项的默认顺序：全部，然后跟着主窗口侧边栏的类型顺序走。
     ///
-    /// 不含「置顶」——它固定在标签栏第一位，不参与排序（但仍可整个关掉）。
+    /// 不含「置顶」——默认紧随「全部」，不参与排序（但仍可整个关掉）。
     static var defaultTabOrderIDs: [String] {
         // 短信放末尾：它是小众维度（要开短信转发才有），排在内容类型前面会挤掉高频标签。
         // 也和「存过顺序的老用户那里它被补在末尾」保持一致。
@@ -125,7 +125,7 @@ enum QuickPanelSettings {
 
 /// 快捷面板标签栏里的一项。
 ///
-/// `.pinned` 只用于设置页那个开关和显隐判断，不进 `tabOrder`：它固定在第一位。
+/// `.pinned` 只用于设置页那个开关和显隐判断，不进 `tabOrder`：它不参与拖动排序。
 /// 分组标签压根不在其中——它们随用户建的分组动态增减，没法预先排。
 enum QuickPanelTabItem: Hashable, Identifiable {
     case pinned

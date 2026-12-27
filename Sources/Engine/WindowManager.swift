@@ -117,15 +117,13 @@ final class WindowManager {
 
     func window(for id: String) -> NSWindow? { windows[id] }
 
-    /// 用现成的 `NSViewController` 当窗口内容——设置窗口走这条：它的骨架是
-    /// AppKit 的 `NSSplitViewController`，不是 SwiftUI 视图（见
-    /// `SettingsSplitViewController` 里那段原委）。
+    /// 设置窗口在显示前配置自定义标题栏和内容布局。
     func showController(
         id: String,
         title: String = "",
         size: NSSize,
         styleMask: NSWindow.StyleMask = [.titled, .closable],
-        frameAutosaveName: String? = nil,
+        rememberLiveResizeAs frameName: String,
         controller: NSViewController,
         /// 窗口建好、还没显示时调用。会影响 safe area 的事（挂 toolbar）必须在这里做，
         /// 放到显示之后会让内容当着用户的面挪一次位置。
@@ -148,22 +146,14 @@ final class WindowManager {
         window.identifier = NSUserInterfaceItemIdentifier(id)
         window.contentViewController = controller
         window.setContentSize(size)
-        // 侧边栏要通顶到标题栏下（同 bridgeToolbar 那条路径的理由）
-        window.styleMask.insert(.fullSizeContentView)
-        window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
-        if let frameAutosaveName {
-            window.setFrameAutosaveName(frameAutosaveName)
-            if !window.setFrameUsingName(frameAutosaveName) { window.center() }
-        } else {
-            window.center()
-        }
         window.onCloseCallback = { [weak self] in
             self?.windows.removeValue(forKey: id)
             onClose?()
         }
         windows[id] = window
         beforeShow?(window)
+        window.restoreUserFrame(named: frameName)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -232,8 +222,39 @@ private struct WindowContentHeightSizer: ViewModifier {
     }
 }
 
-private class CallbackWindow: NSWindow, NSWindowDelegate {
+final class CallbackWindow: NSWindow, NSWindowDelegate {
     var onCloseCallback: (() -> Void)?
+    private var userFrameName: String?
+    private var movingByUser = false
+    var editorShortcuts: Set<String> = []
+    var beginDividerDrag: ((NSPoint) -> (() -> Void)?)?
+    private var endDividerDrag: (() -> Void)?
+    private var draggedDivider = false
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown {
+            endDividerDrag = beginDividerDrag?(event.locationInWindow)
+            draggedDivider = false
+        } else if event.type == .leftMouseDragged, endDividerDrag != nil {
+            draggedDivider = true
+        }
+        super.sendEvent(event)
+        if event.type == .leftMouseUp {
+            if draggedDivider { endDividerDrag?() }
+            endDividerDrag = nil
+            draggedDivider = false
+        }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // Let the normal text editing responder chain handle these commands.
+        if !editorShortcuts.isEmpty, let editor = firstResponder as? NSTextView, editor.isEditable,
+           event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command,
+           let key = event.charactersIgnoringModifiers?.lowercased(), editorShortcuts.contains(key) {
+            return false
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 
     override init(contentRect: NSRect, styleMask: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
@@ -242,5 +263,36 @@ private class CallbackWindow: NSWindow, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         onCloseCallback?()
+    }
+
+    // Restore before tracking user gestures. Centering and programmatic
+    // layout must not overwrite a previously saved position or size.
+    func restoreUserFrame(named name: String) {
+        defer { userFrameName = name }
+        if setFrameUsingName(name) {
+            let size = NSSize(width: max(minSize.width, frame.width), height: max(minSize.height, frame.height))
+            if frame.size != size {
+                let origin = NSPoint(x: frame.minX, y: frame.maxY - size.height)
+                setFrame(constrainFrameRect(NSRect(origin: origin, size: size), to: screen), display: false)
+            }
+            return
+        }
+        guard let area = (NSScreen.main ?? screen)?.visibleFrame else { return }
+        setFrameOrigin(NSPoint(x: (area.midX - frame.width / 2).rounded(),
+                               y: (area.midY - frame.height / 2).rounded()))
+    }
+
+    func windowWillMove(_ notification: Notification) {
+        movingByUser = userFrameName != nil
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard movingByUser, !inLiveResize, let userFrameName else { return }
+        saveFrame(usingName: userFrameName)
+        movingByUser = NSEvent.pressedMouseButtons & 1 != 0
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        if let userFrameName { saveFrame(usingName: userFrameName) }
     }
 }

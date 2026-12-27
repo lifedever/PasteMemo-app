@@ -17,8 +17,9 @@ struct UpdatePane: View {
     }
 
     var body: some View {
-        Form {
-            Section {
+        SettingsPage {
+            SettingsIntro(subtitle: L10n.tr("settings.update"))
+            SettingsGroup {
                 statusRow
                 if let issue = updater.lastIssue {
                     issueRow(issue)
@@ -26,7 +27,7 @@ struct UpdatePane: View {
             }
 
             if hasPendingUpdate, let notes = updater.releaseNotes, !notes.isEmpty {
-                Section(L10n.tr("update.section.notes")) {
+                SettingsGroup(L10n.tr("update.section.notes")) {
                     if updater.isBetaUpdate {
                         betaWarning
                     }
@@ -34,22 +35,16 @@ struct UpdatePane: View {
                 }
             }
 
-            Section {
+            SettingsGroup {
                 preferences
             }
         }
-        .formStyle(.grouped)
     }
 
     // MARK: - Status
 
     private var statusRow: some View {
         HStack(alignment: .center, spacing: 12) {
-            if let icon = NSApp.applicationIconImage {
-                Image(nsImage: icon)
-                    .resizable()
-                    .frame(width: 44, height: 44)
-            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(title).font(.headline)
@@ -219,36 +214,23 @@ struct UpdatePane: View {
                 updater.autoInstallSettingChanged()
             }
         if autoCheckUpdates {
-            Picker(L10n.tr("settings.updateCheckInterval"), selection: $updateCheckInterval) {
-                Text(L10n.tr("settings.updateCheckInterval.6h")).tag(6)
-                Text(L10n.tr("settings.updateCheckInterval.12h")).tag(12)
-                Text(L10n.tr("settings.updateCheckInterval.24h")).tag(24)
-                Text(L10n.tr("settings.updateCheckInterval.72h")).tag(72)
-            }
+            SettingsPicker("settings.updateCheckInterval", selection: $updateCheckInterval,
+                           choices: [6, 12, 24, 72]) { L10n.tr("settings.updateCheckInterval.\($0)h") }
             .onChange(of: updateCheckInterval) {
                 updater.startPeriodicChecks()
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle(L10n.tr("settings.autoInstallUpdates"), isOn: $autoInstallUpdates)
-                    .onChange(of: autoInstallUpdates) {
-                        updater.autoInstallSettingChanged()
-                    }
-                Text(L10n.tr("settings.autoInstallUpdates.hint"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            Toggle(isOn: $autoInstallUpdates) {
+                SettingsLabel("settings.autoInstallUpdates", "settings.autoInstallUpdates.hint")
+            }
+            .onChange(of: autoInstallUpdates) {
+                updater.autoInstallSettingChanged()
             }
         }
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(L10n.tr("settings.includeBetaChannel"), isOn: $includeBetaChannel)
-                .onChange(of: includeBetaChannel) {
-                    // 切换通道马上查一次，结果就显示在本页上
-                    Task { await updater.checkForUpdates(userInitiated: true) }
-                }
-            Text(L10n.tr("settings.includeBetaChannel.hint"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        Toggle(isOn: $includeBetaChannel) {
+            SettingsLabel("settings.includeBetaChannel", "settings.includeBetaChannel.hint")
+        }
+        .onChange(of: includeBetaChannel) {
+            Task { await updater.checkForUpdates(userInitiated: true) }
         }
     }
 

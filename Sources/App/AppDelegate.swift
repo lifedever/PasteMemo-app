@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
         let needsAccessibility = !AXIsProcessTrusted()
 
+        AppearanceIntro.shared.observeInterruptions()
         HotkeyManager.shared.register()
 
         // Wire Relay Mode protocols
@@ -112,7 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showAccessibilityPrompt()
         }
         // 贴边条上线后给老用户弹一次介绍；全新安装的用户走上面的新手引导
-        ShelfIntro.handleLaunch(hasCompletedOnboarding: hasCompletedOnboarding, needsAccessibility: needsAccessibility)
+        ShelfIntro.handleLaunch(hasCompletedOnboarding: hasCompletedOnboarding, needsAccessibility: needsAccessibility) {
+            if hasCompletedOnboarding {
+                AppearanceIntro.shared.schedule(needsAccessibility: needsAccessibility)
+            }
+        }
 
         // 后台发现新版本改发系统通知（不再弹窗抢前台），点通知要能打开更新窗口
         UpdateNotifier.shared.install()
@@ -141,6 +146,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 modelContainer: PasteMemoApp.sharedModelContainer
             )
         }
+
+        #if DEBUG
+        // Open the real settings window for visual checks without synthesizing a global shortcut.
+        if DevDataImporter.isDevBuild && CommandLine.arguments.contains("--show-settings") {
+            AppAction.shared.openSettings?()
+        }
+        #endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {

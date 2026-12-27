@@ -26,6 +26,10 @@ enum ImageAspectCache {
         return size.width > 0 ? size : nil
     }
 
+    static func gridAspect(for item: ClipItem) -> CGFloat {
+        item.isSensitive ? 1 : aspect(for: item)
+    }
+
     /// 宽高比 width/height，做了夹紧避免极端长/宽图把单元格撑得没法看。
     static func aspect(for item: ClipItem) -> CGFloat {
         guard let s = pixelSize(for: item), s.height > 0 else { return 1 }
@@ -55,7 +59,7 @@ struct MasonryLayout {
             // 放进当前最矮的一列（贪心，标准瀑布流打包）。
             var c = 0
             for i in 1..<n where heights[i] < heights[c] - 0.5 { c = i }
-            let h = columnWidth / ImageAspectCache.aspect(for: item)
+            let h = columnWidth / ImageAspectCache.gridAspect(for: item)
             pos[item.persistentModelID] = (c, cols[c].count, heights[c] + h / 2)
             cols[c].append(item)
             heights[c] += h + spacing
@@ -174,6 +178,7 @@ struct QuickImageGridView<Palette: View>: View {
 // MARK: - 单元格（hover 局部化，避免鼠标划过时整张网格重算/重渲染，省 CPU）
 
 private struct ImageGridCell<Palette: View>: View {
+    @Environment(\.studioAccent) private var accent
     let item: ClipItem
     let width: CGFloat
     let isFocused: Bool
@@ -194,38 +199,49 @@ private struct ImageGridCell<Palette: View>: View {
     }
 
     var body: some View {
-        let aspect = ImageAspectCache.aspect(for: item)
+        let aspect = ImageAspectCache.gridAspect(for: item)
         let height = width / aspect
-        let showName = isHovered || isFocused
-
-        AsyncPreviewImageView(
-            data: item.imageData,
-            cacheKey: item.itemID,
-            // downsample 内部还会 ×2（retina）。这里传 width 即可得到 ≈width×2 的解码尺寸，
-            // 正好覆盖 2x 屏；之前传 width×2 会再 ×2 = 4 倍过采样，单张位图浪费 4 倍内存。
-            maxPixelSize: max(width, 160),
-            cornerRadius: 0,
-            thumbnailSize: max(width, 160),
-            // 多图文件条目（imageData 为 nil 的老数据）从磁盘读第一张兜底，不再显示灰块
-            fallbackFileURL: item.imageData == nil ? item.sourceImageFileURL : nil
-        )
+        let masked = item.isSensitive && !OptionKeyMonitor.shared.isOptionPressed
+        Group {
+            if masked {
+                Rectangle().fill(accent.color.opacity(0.09))
+                    .overlay {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.title2)
+                            .foregroundStyle(accent.color)
+                            .accessibilityLabel(L10n.tr("sensitive.masked"))
+                    }
+            } else {
+                AsyncPreviewImageView(
+                    data: item.imageData,
+                    cacheKey: item.itemID,
+                    // downsample 内部还会 ×2（retina）。这里传 width 即可得到 ≈width×2 的解码尺寸，
+                    // 正好覆盖 2x 屏；之前传 width×2 会再 ×2 = 4 倍过采样，单张位图浪费 4 倍内存。
+                    maxPixelSize: max(width, 160),
+                    cornerRadius: 0,
+                    thumbnailSize: max(width, 160),
+                    // 多图文件条目（imageData 为 nil 的老数据）从磁盘读第一张兜底，不再显示灰块
+                    fallbackFileURL: item.imageData == nil ? item.sourceImageFileURL : nil
+                )
+            }
+        }
         .frame(width: width, height: height)
         .clipped()
         // 图片自身不接收点击：否则 AsyncPreviewImageView 内部的 count:2 手势会吞掉第二次
         // 点击，外层 handleItemClick 的「双击=粘贴」就触发不了。让点击全部落到外层单一手势。
         .allowsHitTesting(false)
         .overlay(alignment: .bottom) {
-            if showName { nameOverlay.allowsHitTesting(false) }
+            if !item.isSensitive && (isHovered || isFocused) { nameOverlay.allowsHitTesting(false) }
         }
         .overlay(alignment: .topTrailing) {
             // 多图条目角标：样式与列表行图标的数量角标一致
-            if fileCount > 1 {
+            if !item.isSensitive && fileCount > 1 {
                 Text("\(fileCount)")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1.5)
-                    .background(Color.accentColor, in: Capsule())
+                    .background(accent.color, in: Capsule())
                     .padding(5)
                     .allowsHitTesting(false)
             }
@@ -235,7 +251,7 @@ private struct ImageGridCell<Palette: View>: View {
             // 焦点 = 粗高亮边框；多选项 = 细高亮边框（不再叠对勾角标）。
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(
-                    isFocused || isSelected ? Color.accentColor : Color.black.opacity(0.06),
+                    isFocused || isSelected ? accent.color : Color.black.opacity(0.06),
                     lineWidth: isFocused ? 3 : (isSelected ? 2 : 0.5)
                 )
         )

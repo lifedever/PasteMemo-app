@@ -39,6 +39,7 @@ struct UnifiedToastView: View {
         )
         .overlay(Capsule().stroke(panelStroke, lineWidth: 0.5))
         .fixedSize()
+        .modifier(StudioEntrance(kind: .popup))
     }
 
     private func actionButton(_ action: ToastAction) -> some View {

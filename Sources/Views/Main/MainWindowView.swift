@@ -30,8 +30,36 @@ enum SidebarFilter: Equatable {
 
 struct MainWindowView: View {
     @EnvironmentObject var clipboardManager: ClipboardManager
+    @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
+    @Environment(\.colorScheme) private var scheme
+
+    private var activeInk: Color { accent.ink(dark: scheme == .dark) }
+    private var sidebarInk: Color { .pm(scheme == .dark ? 0xbdbcc3 : 0x65656e) }
+
     @Environment(\.modelContext) private var modelContext
     @State private var store = ClipItemStore()
+    static let defaultSize = NSSize(width: 1024, height: 624)
+    static let minimumSize = NSSize(width: 800, height: 500)
+
+    static func configure(_ window: NSWindow) {
+        window.toolbarStyle = .unified
+        // This toolbar only positions the traffic lights. Automatic mode can reserve
+        // 66 pt for labels, swallowing clicks on the entire 61 pt split-view header.
+        let toolbar = NSToolbar(identifier: "MainTrafficLights")
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.level = UserDefaults.standard.bool(forKey: "alwaysOnTop") ? .floating : .normal
+        window.contentMinSize = minimumSize
+    }
+
+    @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsSidebar = true
+    @Namespace private var sidebarSelection
+    @State private var picking = false
     @State private var searchText = ""
     @State private var selectedFilter: SidebarFilter = .all
     @State private var selectedItems: Set<ClipItem.ID> = []
@@ -51,6 +79,7 @@ struct MainWindowView: View {
     @State private var clearProgress: Double = 0
     @State private var clearProgressText = ""
     @State private var keyMonitor: Any?
+    @State private var previewReveal = PreviewReveal()
     @State private var flagsMonitor: Any?
     @State private var scrollTarget: ClipItem.ID?
     @State private var showCommandPalette = false
@@ -81,15 +110,47 @@ struct MainWindowView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-        } content: {
-            clipListView
-        } detail: {
-            detailView
+        // Each HSplitView column has its own hosting view and inherits the
+        // title bar inset again. Our 61 pt headers already clear the traffic lights.
+        HSplitView {
+            if showsSidebar {
+                sidebar
+                    .frame(minWidth: 160, idealWidth: 191, maxWidth: 220)
+                    .background {
+                        SettingsBackdrop()
+                        LinearGradient(colors: [
+                            accent.color.opacity(scheme == .dark ? 0.09 : 0.055),
+                            .clear,
+                            accent.color.opacity(0.035)
+                        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .background(Color.pm(scheme == .dark ? 0x212127 : 0xf5f5fc).opacity(0.64))
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+            historyColumn
+                .frame(minWidth: 250, idealWidth: 318, maxWidth: 450)
+                .background(MainSplitSizing(showsSidebar: showsSidebar))
+                .ignoresSafeArea(.container, edges: .top)
+            VStack(spacing: 0) {
+                if selectedItem == nil {
+                    MainWindowControls(clipboardManager: clipboardManager)
+                        .padding(.horizontal, 22)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .frame(height: 61)
+                        .background(WindowDragArea())
+                }
+                detailView
+            }
+            .frame(minWidth: 270, maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.pm(scheme == .dark ? 0x232325 : 0xfcfcfd))
+            .layoutPriority(1)
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .searchable(text: $searchText, prompt: L10n.tr("search.placeholder"))
+        .environment(\.studioAccent, accent)
+        .tint(accent.color)
+        .modifier(StudioEntrance())
         .onChange(of: selectedFilter) {
+            picking = false
             selectedItems.removeAll()
             selectionAnchor = nil
             syncStoreFilter()
@@ -125,7 +186,7 @@ struct MainWindowView: View {
                 }
             }
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                guard let window = event.window, window.canBecomeMain,
+                guard let window = event.window, window.identifier?.rawValue == "main", window.canBecomeMain,
                       !HotkeyManager.shared.isQuickPanelVisible else { return event }
 
                 let firstResponder = window.firstResponder
@@ -183,10 +244,7 @@ struct MainWindowView: View {
 
                 // Cmd+F: focus search field
                 if event.keyCode == 3, event.modifierFlags.contains(.command) {
-                    if let themeFrame = window.contentView?.superview,
-                       let searchField = themeFrame.findSubview(ofType: NSSearchField.self) {
-                        window.makeFirstResponder(searchField)
-                    }
+                    searchFocused = true
                     return nil
                 }
 
@@ -206,7 +264,7 @@ struct MainWindowView: View {
                 // Space: Quick Look
                 if event.keyCode == 49, selectedItems.count == 1,
                    let item = store.items.first(where: { selectedItems.contains($0.persistentModelID) }) {
-                    QuickLookHelper.shared.toggle(item: item)
+                    QuickLookHelper.shared.toggle(item: item, reveal: previewReveal)
                     return nil
                 }
                 // Cmd+A: select all
@@ -217,7 +275,7 @@ struct MainWindowView: View {
                 return event
             }
             flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
-                guard let window = event.window, window.canBecomeMain,
+                guard let window = event.window, window.identifier?.rawValue == "main", window.canBecomeMain,
                       !HotkeyManager.shared.isQuickPanelVisible else { return event }
                 OptionKeyMonitor.shared.isOptionPressed = event.modifierFlags.contains(.option)
                 return event
@@ -232,50 +290,10 @@ struct MainWindowView: View {
                 NSEvent.removeMonitor(monitor)
                 flagsMonitor = nil
             }
+            previewReveal.itemID = nil
             OptionKeyMonitor.shared.isOptionPressed = false
             // 关闭主窗口时归还浏览历史产生的解码脏页（与快捷面板 dismiss 保持一致）
             ImageCache.shared.reclaimFreedMemory()
-        }
-        .toolbar {
-            ToolbarItem(placement: .automatic) {
-                Button { clipboardManager.togglePause() } label: {
-                    Label(
-                        clipboardManager.isPaused ? L10n.tr("menu.resume") : L10n.tr("menu.pause"),
-                        systemImage: clipboardManager.isPaused ? "play.circle" : "pause.circle"
-                    )
-                }
-                .help(clipboardManager.isPaused ? L10n.tr("menu.resume") : L10n.tr("menu.pause"))
-                .disabled(RelayManager.shared.isActive)
-            }
-            ToolbarItem(placement: .automatic) {
-                Button {
-                    if RelayManager.shared.isActive {
-                        RelayManager.shared.deactivate()
-                    } else {
-                        RelayManager.shared.activate()
-                    }
-                } label: {
-                    Label(
-                        RelayManager.shared.isActive ? L10n.tr("relay.exitRelay") : L10n.tr("relay.startRelay"),
-                        systemImage: "arrow.right.arrow.left"
-                    )
-                }
-                .help(RelayManager.shared.isActive ? L10n.tr("relay.exitRelay") : L10n.tr("relay.startRelay"))
-            }
-            ToolbarItem(placement: .automatic) {
-                Button {
-                    AppAction.shared.openSettings?()
-                } label: {
-                    Label(L10n.tr("menu.settings"), systemImage: "gearshape")
-                }
-            }
-            ToolbarItem(placement: .destructiveAction) {
-                Button { showDeleteConfirm = true } label: {
-                    Label(L10n.tr("action.clearAll"), systemImage: "trash")
-                }
-            }
-        }
-        .overlay {
         }
         .localized()
         .sheet(isPresented: $isClearing) {
@@ -309,6 +327,83 @@ struct MainWindowView: View {
         }
     }
 
+    private var sidebarToggle: some View {
+        StudioIcon(symbol: "sidebar.left", title: L10n.tr("studio.sidebar"), size: 28) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.19)) { showsSidebar.toggle() }
+        }
+    }
+
+    private var historyColumn: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if !showsSidebar {
+                    Color.clear.frame(width: 74)
+                    sidebarToggle
+                }
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(L10n.tr("settings.sample.search"), text: $searchText)
+                        .accessibilityLabel(L10n.tr("search.placeholder"))
+                        .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                    if !searchText.isEmpty {
+                        StudioIcon(symbol: "xmark.circle.fill", title: L10n.tr("quick.close"), size: 18) {
+                            searchText = ""
+                        }
+                    }
+                }
+                .font(.system(size: 13))
+                .padding(.horizontal, 11)
+                .frame(height: 33)
+                .background(Color.primary.opacity(0.055), in: Capsule())
+                .overlay(Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.7))
+                sourceFilter
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 61)
+            .background(WindowDragArea())
+            clipListView
+            HStack(spacing: 3) {
+                Text("\(selectedFilter.title) · \(store.totalCount) \(L10n.tr("stats.clips"))")
+                    .lineLimit(1).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                StudioIcon(symbol: "checklist", title: L10n.tr("studio.select"), active: picking, size: 28) {
+                    picking.toggle()
+                    lastClickedID = nil
+                }
+                StudioIcon(symbol: "trash", title: L10n.tr("action.clearAll"), size: 28) { showDeleteConfirm = true }
+            }
+            .padding(.leading, 18).padding(.trailing, 13)
+            .frame(height: 47)
+            .overlay(alignment: .top) { Divider().opacity(0.65) }
+        }
+        .background(Color.pm(scheme == .dark ? 0x27272c : 0xf8f8fb))
+    }
+
+    private var sourceFilter: some View {
+        Menu {
+            Button(L10n.tr("filter.all")) { selectedFilter = .all }
+            Divider()
+            ForEach(sourceApps, id: \.self) { name in
+                let label = name.isEmpty ? L10n.tr("filter.other") : name
+                Button { selectedFilter = .app(name) } label: {
+                    if selectedFilter == .app(name) { Label(label, systemImage: "checkmark") }
+                    else { Text(label) }
+                }
+            }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.86))
+                .frame(width: 32, height: 32)
+                .contentShape(Circle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .frame(width: 32, height: 32)
+        .modifier(GlassSurface(shape: Circle()))
+        .accessibilityLabel(L10n.tr("studio.source")).help(L10n.tr("studio.source"))
+    }
+
     // MARK: - Sidebar
 
     private func syncStoreFilter() {
@@ -335,123 +430,168 @@ struct MainWindowView: View {
     }
 
     private var sidebar: some View {
-        List {
-            Section {
-                sidebarRow(L10n.tr("filter.all"), icon: "tray.full", badge: store.sidebarCounts.all, isActive: selectedFilter == .all) {
-                    selectedFilter = .all
-                }
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                sidebarToggle
+            }
+            .padding(.trailing, 12)
+            .frame(height: 61).background(WindowDragArea())
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    Group {
+                        sidebarRow(L10n.tr("filter.all"), icon: "tray.full", badge: store.sidebarCounts.all, isActive: selectedFilter == .all) {
+                            selectedFilter = .all
+                        }
 
-                let pinCount = store.sidebarCounts.pinned
-                if pinCount > 0 {
-                    sidebarRow(L10n.tr("filter.pinned"), icon: "pin", badge: pinCount, isActive: selectedFilter == .pinned) {
-                        selectedFilter = .pinned
+                        let pinCount = store.sidebarCounts.pinned
+                        if pinCount > 0 {
+                            sidebarRow(L10n.tr("filter.pinned"), icon: "pin", badge: pinCount, isActive: selectedFilter == .pinned) {
+                                selectedFilter = .pinned
+                            }
+                        }
+
+                        let aiAgentCount = store.sidebarCounts.aiAgent
+                        if aiAgentCount > 0 {
+                            sidebarRow(L10n.tr("filter.aiAgent"), icon: "sparkles", badge: aiAgentCount, isActive: selectedFilter == .aiAgent) {
+                                selectedFilter = .aiAgent
+                            }
+                        }
+
+                        let smsCount = store.sidebarCounts.sms
+                        if smsCount > 0 {
+                            sidebarRow(L10n.tr("filter.sms"), icon: "message", badge: smsCount, isActive: selectedFilter == .sms) {
+                                selectedFilter = .sms
+                            }
+                        }
+
+                        let sensitiveCount = store.sidebarCounts.sensitive
+                        if sensitiveCount > 0 {
+                            sidebarRow(L10n.tr("filter.sensitive"), icon: "lock.shield", badge: sensitiveCount, isActive: selectedFilter == .sensitive) {
+                                selectedFilter = .sensitive
+                            }
+                        }
+                    }
+
+                    sidebarHeading("filter.types")
+                    Group {
+                        ForEach(typeOrder, id: \.self) { type in
+                            let count = store.sidebarCounts.byType[type] ?? 0
+                            if count > 0 {
+                                sidebarRow(type.label, icon: type.studioIcon, badge: count, isActive: selectedFilter == .type(type)) {
+                                    selectedFilter = .type(type)
+                                }
+                                .nativeContextMenuMonitor {
+                                    [.item(L10n.tr("action.clearScope.type"), destructive: true) { clearItems(inScope: .type(type)) }]
+                                }
+                                .onDrag {
+                                    draggingType = type
+                                    return NSItemProvider(object: type.rawValue as NSString)
+                                }
+                                .onDrop(of: [.text], delegate: TypeDropDelegate(
+                                    target: type,
+                                    dragging: $draggingType,
+                                    types: $typeOrder
+                                ))
+                            }
+                        }
+                    }
+
+                    HStack {
+                        sidebarHeading("filter.groups")
+                        Spacer()
+                        StudioIcon(symbol: "plus", title: L10n.tr("action.newGroup"), size: 25) {
+                            showNewGroupAlert(for: [])
+                        }
+                    }.padding(.trailing, 6)
+                    if !store.sidebarCounts.byGroup.isEmpty {
+                        Group {
+                            ForEach(Array(store.sidebarCounts.byGroup.enumerated()), id: \.element.name) { index, group in
+                                sidebarRow(group.name, icon: group.icon, groupIndex: index, badge: group.count, showsPreservedBadge: group.preservesItems, isActive: selectedFilter == .group(group.name)) {
+                                    selectedFilter = .group(group.name)
+                                }
+                                .nativeContextMenuMonitor {
+                                    [
+                                        .item(L10n.tr("action.editGroup")) { editGroup(name: group.name) },
+                                        .item(L10n.tr("action.changeIcon")) { changeGroupIcon(name: group.name) },
+                                        .separator,
+                                        .item(L10n.tr("action.clearScope.group"), destructive: true, enabled: !group.preservesItems) {
+                                            clearItems(inScope: .group(group.name))
+                                        },
+                                        .item(L10n.tr("action.deleteGroup"), destructive: true) {
+                                            let alert = NSAlert()
+                                            alert.messageText = L10n.tr("action.deleteGroup")
+                                            alert.informativeText = L10n.tr("action.deleteGroupConfirm", group.name)
+                                            alert.alertStyle = .warning
+                                            alert.addButton(withTitle: L10n.tr("action.delete"))
+                                            alert.addButton(withTitle: L10n.tr("action.cancel"))
+                                            guard alert.runModal() == .alertFirstButtonReturn else { return }
+                                            if selectedFilter == .group(group.name) {
+                                                selectedFilter = .all
+                                            }
+                                            AppMenuActions.deleteGroup(name: group.name, context: modelContext)
+                                        },
+                                    ]
+                                }
+                                .onDrag {
+                                    draggingGroup = group.name
+                                    return NSItemProvider(object: group.name as NSString)
+                                }
+                                .onDrop(of: [.text], delegate: GroupDropDelegate(
+                                    target: group.name,
+                                    dragging: $draggingGroup,
+                                    store: store,
+                                    modelContext: modelContext
+                                ))
+                            }
+                        }
+                    }
+
+                    sidebarHeading("filter.apps")
+                    Group {
+                        ForEach(sourceApps, id: \.self) { appName in
+                            let isUnknown = appName.isEmpty
+                            let count = store.sidebarCounts.byApp[isUnknown ? nil : appName] ?? 0
+                            let displayName = isUnknown ? L10n.tr("filter.other") : appName
+                            appSidebarRow(displayName, badge: count, isActive: selectedFilter == .app(appName)) {
+                                selectedFilter = .app(appName)
+                            }
+                            .nativeContextMenuMonitor {
+                                [.item(L10n.tr("action.clearScope.app"), destructive: true) { clearItems(inScope: .app(appName)) }]
+                            }
+                        }
                     }
                 }
-
-                let aiAgentCount = store.sidebarCounts.aiAgent
-                if aiAgentCount > 0 {
-                    sidebarRow(L10n.tr("filter.aiAgent"), icon: "sparkles", badge: aiAgentCount, isActive: selectedFilter == .aiAgent) {
-                        selectedFilter = .aiAgent
+                .padding(.horizontal, 11)
+                .padding(.bottom, 8)
+            }
+            HStack(spacing: 9) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 35, height: 35)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: "PasteMemo").font(.system(size: 13, weight: .semibold))
+                    HStack(spacing: 6) {
+                        Circle().fill(clipboardManager.isPaused ? Color.secondary : .green)
+                            .frame(width: 6, height: 6)
+                        Text(L10n.tr(clipboardManager.isPaused ? "settings.paused" : "settings.recording"))
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
                 }
-
-                let smsCount = store.sidebarCounts.sms
-                if smsCount > 0 {
-                    sidebarRow(L10n.tr("filter.sms"), icon: "message", badge: smsCount, isActive: selectedFilter == .sms) {
-                        selectedFilter = .sms
-                    }
-                }
-
-                let sensitiveCount = store.sidebarCounts.sensitive
-                if sensitiveCount > 0 {
-                    sidebarRow(L10n.tr("filter.sensitive"), icon: "lock.shield", badge: sensitiveCount, isActive: selectedFilter == .sensitive) {
-                        selectedFilter = .sensitive
-                    }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                StudioIcon(symbol: "gearshape", title: L10n.tr("menu.settings"), size: 26) {
+                    AppAction.shared.openSettings?()
                 }
             }
-
-            Section(L10n.tr("filter.types")) {
-                ForEach(typeOrder, id: \.self) { type in
-                    let count = store.sidebarCounts.byType[type] ?? 0
-                    if count > 0 {
-                        sidebarRow(type.label, icon: type.icon, badge: count, isActive: selectedFilter == .type(type)) {
-                            selectedFilter = .type(type)
-                        }
-                        .nativeContextMenuMonitor {
-                            [.item(L10n.tr("action.clearScope.type"), destructive: true) { clearItems(inScope: .type(type)) }]
-                        }
-                        .onDrag {
-                            draggingType = type
-                            return NSItemProvider(object: type.rawValue as NSString)
-                        }
-                        .onDrop(of: [.text], delegate: TypeDropDelegate(
-                            target: type,
-                            dragging: $draggingType,
-                            types: $typeOrder
-                        ))
-                    }
-                }
-            }
-
-            if !store.sidebarCounts.byGroup.isEmpty {
-                Section(L10n.tr("filter.groups")) {
-                    ForEach(store.sidebarCounts.byGroup, id: \.name) { group in
-                        sidebarRow(group.name, icon: group.icon, badge: group.count, showsPreservedBadge: group.preservesItems, isActive: selectedFilter == .group(group.name)) {
-                            selectedFilter = .group(group.name)
-                        }
-                        .nativeContextMenuMonitor {
-                            [
-                                .item(L10n.tr("action.editGroup")) { editGroup(name: group.name) },
-                                .item(L10n.tr("action.changeIcon")) { changeGroupIcon(name: group.name) },
-                                .separator,
-                                .item(L10n.tr("action.clearScope.group"), destructive: true, enabled: !group.preservesItems) {
-                                    clearItems(inScope: .group(group.name))
-                                },
-                                .item(L10n.tr("action.deleteGroup"), destructive: true) {
-                                    let alert = NSAlert()
-                                    alert.messageText = L10n.tr("action.deleteGroup")
-                                    alert.informativeText = L10n.tr("action.deleteGroupConfirm", group.name)
-                                    alert.alertStyle = .warning
-                                    alert.addButton(withTitle: L10n.tr("action.delete"))
-                                    alert.addButton(withTitle: L10n.tr("action.cancel"))
-                                    guard alert.runModal() == .alertFirstButtonReturn else { return }
-                                    if selectedFilter == .group(group.name) {
-                                        selectedFilter = .all
-                                    }
-                                    AppMenuActions.deleteGroup(name: group.name, context: modelContext)
-                                },
-                            ]
-                        }
-                        .onDrag {
-                            draggingGroup = group.name
-                            return NSItemProvider(object: group.name as NSString)
-                        }
-                        .onDrop(of: [.text], delegate: GroupDropDelegate(
-                            target: group.name,
-                            dragging: $draggingGroup,
-                            store: store,
-                            modelContext: modelContext
-                        ))
-                    }
-                }
-            }
-
-            Section(L10n.tr("filter.apps")) {
-                ForEach(sourceApps, id: \.self) { appName in
-                    let isUnknown = appName.isEmpty
-                    let count = store.sidebarCounts.byApp[isUnknown ? nil : appName] ?? 0
-                    let displayName = isUnknown ? L10n.tr("filter.other") : appName
-                    appSidebarRow(displayName, badge: count, isActive: selectedFilter == .app(appName)) {
-                        selectedFilter = .app(appName)
-                    }
-                    .nativeContextMenuMonitor {
-                        [.item(L10n.tr("action.clearScope.app"), destructive: true) { clearItems(inScope: .app(appName)) }]
-                    }
-                }
-            }
+            .padding(.horizontal, 13)
+            .frame(height: 52)
+            .overlay(alignment: .top) { Divider().padding(.horizontal, 11) }
         }
-        .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 220)
+    }
+
+    private func sidebarHeading(_ title: String) -> some View {
+        Text(L10n.tr(title)).font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(.secondary).padding(.horizontal, 7)
+            .frame(height: 25).padding(.top, 8)
     }
 
     private func appSidebarRow(_ appName: String, badge: Int = 0, isActive: Bool, action: @escaping () -> Void) -> some View {
@@ -463,49 +603,60 @@ struct MainWindowView: View {
                     .frame(width: 16, height: 16)
             } else {
                 Image(systemName: "app")
-                    .foregroundStyle(isActive ? .white : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .frame(width: 16)
             }
             Text(appName)
-                .foregroundStyle(isActive ? .white : .primary)
+                .font(.system(size: 13.5, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(.primary)
             Spacer()
             if badge > 0 {
                 Text("\(badge)")
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .foregroundStyle(isActive ? .white : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .background(
                         isActive
-                            ? Color.white.opacity(0.25)
-                            : Color.primary.opacity(0.08),
+                            ? accent.color.opacity(0.1)
+                            : Color.clear,
                         in: Capsule()
                     )
             }
         }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 32)
+        .background {
+            if isActive {
+                StudioSelection(accent: accent, radius: 12, glass: true)
+                    .matchedGeometryEffect(id: "category", in: sidebarSelection)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.31, bounce: 0.09), value: isActive)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
-        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isActive ? Color.accentColor : Color.clear)
-                .padding(.horizontal, 4)
-        )
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { action() }
     }
 
-    private func sidebarRow(_ title: String, icon: String, badge: Int = 0, showsPreservedBadge: Bool = false, isActive: Bool, action: @escaping () -> Void) -> some View {
+    private func sidebarRow(_ title: String, icon: String, groupIndex: Int? = nil, badge: Int = 0, showsPreservedBadge: Bool = false, isActive: Bool, action: @escaping () -> Void) -> some View {
         HStack {
-            Image(systemName: icon)
-                .foregroundStyle(isActive ? .white : .secondary)
-                .frame(width: 18)
+            if let groupIndex, icon == "folder" {
+                StudioGroupDot(index: groupIndex).frame(width: 18)
+            } else {
+                StudioGlyph(symbol: icon, size: 14)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
+                    .frame(width: 18)
+            }
             Text(title)
-                .foregroundStyle(isActive ? .white : .primary)
+                .font(.system(size: 13.5, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(.primary)
             if showsPreservedBadge {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isActive ? .white.opacity(0.95) : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .help(L10n.tr("group.preserveItems.badge"))
             }
             Spacer()
@@ -514,25 +665,30 @@ struct MainWindowView: View {
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .foregroundStyle(isActive ? .white : .secondary)
+                    .foregroundStyle(isActive ? activeInk : sidebarInk)
                     .background(
                         isActive
-                            ? Color.white.opacity(0.25)
-                            : Color.primary.opacity(0.08),
+                            ? accent.color.opacity(0.1)
+                            : Color.clear,
                         in: Capsule()
                     )
             }
         }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 32)
+        .background {
+            if isActive {
+                StudioSelection(accent: accent, radius: 12, glass: true)
+                    .matchedGeometryEffect(id: "category", in: sidebarSelection)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(duration: 0.31, bounce: 0.09), value: isActive)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
-        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isActive ? Color.accentColor : Color.clear)
-                .padding(.horizontal, 4)
-        )
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { action() }
     }
 
     // MARK: - Clip List
@@ -570,7 +726,7 @@ struct MainWindowView: View {
             showCommandPalette: showCommandPalette,
             allowMultipleSelection: true,
             scrollAlignment: .center,
-            itemRowHeight: 48,
+            itemRowHeight: 57,
             headerRowHeight: 28,
             onItemTap: { id in
                 guard let item = historyItemMap[id] else { return }
@@ -594,8 +750,8 @@ struct MainWindowView: View {
             },
             headerContent: { group in
                 Text(group.label)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
@@ -606,7 +762,7 @@ struct MainWindowView: View {
             },
             commandPaletteContent: { item in
                 CommandPaletteContent(
-                    item: item,
+                    item: item, reveal: previewReveal,
                     isMultiSelected: selectedItems.count > 1,
                     manualRules: manualRulesForPalette(item: item),
                     preservedGroupNames: SmartGroupRetention.preservedGroupNames(in: modelContext),
@@ -622,9 +778,7 @@ struct MainWindowView: View {
                 scrollTarget = nil
             }
         }
-        .navigationTitle(selectedFilter.title)
-        .navigationSubtitle("\(store.totalCount) \(L10n.tr("stats.clips"))")
-        .navigationSplitViewColumnWidth(min: 250, ideal: 300, max: 450)
+
     }
 
     private func mainListRowContent(item: ClipItem, isSelected: Bool) -> some View {
@@ -634,18 +788,14 @@ struct MainWindowView: View {
             groupIcon: store.sidebarCounts.byGroup.first { $0.name == item.groupName }?.icon,
             searchText: searchText
         )
-            .padding(.horizontal, 12)
-            .padding(.vertical, 3)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(isSelected ? Color.primary.opacity(0.12) : Color.clear)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 1)
-            )
-            .padding(.trailing, 4)
+            .padding(.horizontal, 10)
+            .frame(height: 55)
+            .background(HistorySelection(selected: isSelected))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 1)
+            .modifier(StudioTint())
     }
 
-    @ViewBuilder
     /// Right-click menu for a list row (AppKit `NSMenu`, see `NativeMenu.swift`).
     private func mainListMenuItems(item: ClipItem) -> [NativeMenuItem] {
         guard !item.isDeleted else { return [] }
@@ -720,7 +870,7 @@ struct MainWindowView: View {
         // 双击复制：检测到 0.3s 内同行二次点击，先把 click 1 改动的选中态还原回去
         // （避免 detail pane 闪一下又变化），再按右键菜单"复制"的语义执行——
         // 多选包含当前行就合并复制，否则单条复制。单击响应不延迟。
-        if lastClickedID == id, now.timeIntervalSince(lastClickTime) < 0.3 {
+        if !picking, lastClickedID == id, now.timeIntervalSince(lastClickTime) < 0.3 {
             if let snap = preClickSnapshot {
                 selectedItems = snap.selected
                 selectionAnchor = snap.anchor
@@ -743,7 +893,7 @@ struct MainWindowView: View {
         let previousCursor = navigationCursor
         navigationCursor = id
 
-        if flags.contains(.command) {
+        if flags.contains(.command) || (picking && !flags.contains(.shift)) {
             // Cmd+Click: toggle this item in selection
             if selectedItems.contains(id) {
                 selectedItems.remove(id)
@@ -924,7 +1074,7 @@ struct MainWindowView: View {
             pasteboard.setString(code, forType: .string)
             ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
         case .openInPreview:
-            QuickLookHelper.shared.present(item: item)
+            QuickLookHelper.shared.present(item: item, reveal: previewReveal)
         case .addToRelay:
             let items = selectedItems.count > 1 ? selectedClipItems : [item]
             RelayManager.shared.addToQueue(clipItems: items)
@@ -1197,23 +1347,47 @@ struct MainWindowView: View {
     @ViewBuilder
     private var detailView: some View {
         if selectedItems.count == 1, let item = selectedItem {
-            ClipDetailView(item: item, clipboardManager: clipboardManager)
+            ClipDetailView(item: item, reveal: previewReveal, clipboardManager: clipboardManager,
+                           showCommandPalette: $showCommandPalette, onPinChange: { selectedItems.removeAll() })
+                .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
+                                                          remove: removeFromGroup, create: showNewGroupAlert))
         } else if selectedItems.count > 1 {
             multiSelectView
         } else {
-            VStack(spacing: 16) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 64, height: 64)
-                    .opacity(0.6)
+            VStack(spacing: 7) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(accent.color.gradient)
+                        .frame(width: 70, height: 68)
+                        .rotationEffect(.degrees(-8))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Capsule().fill(accent.color).frame(width: 18, height: 4)
+                        ForEach([36, 30, 34, 23], id: \.self) { width in
+                            Capsule().fill(Color.black.opacity(0.16)).frame(width: CGFloat(width), height: 3)
+                        }
+                    }
+                    .frame(width: 58, height: 74)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                    .shadow(color: .black.opacity(0.13), radius: 5, y: 2)
+                    .rotationEffect(.degrees(11)).offset(x: 24)
+                    SettingsArtwork.vista.image.scaledToFill()
+                        .frame(width: 63, height: 46)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.white, lineWidth: 3))
+                        .shadow(color: .black.opacity(0.15), radius: 5, y: 3)
+                        .rotationEffect(.degrees(-10)).offset(x: -23, y: 9)
+                }
+                .frame(height: 104)
+                .accessibilityHidden(true)
                 Text(L10n.tr("detail.select"))
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 16, weight: .semibold))
                 Text(L10n.tr("detail.selectHint"))
                     .font(.system(size: 13))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 61)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -1544,18 +1718,6 @@ struct GroupDropDelegate: DropDelegate {
     }
 }
 
-// MARK: - NSView Helpers
-
-extension NSView {
-    func findSubview<T: NSView>(ofType type: T.Type) -> T? {
-        for sub in subviews {
-            if let match = sub as? T { return match }
-            if let match = sub.findSubview(ofType: type) { return match }
-        }
-        return nil
-    }
-}
-
 // MARK: - WrappingHStack
 
 /// Flow layout that wraps children onto additional lines when they don't fit
@@ -1631,4 +1793,89 @@ struct WrappingHStack: Layout {
         }
         return (CGSize(width: contentWidth, height: totalHeight), frames)
     }
+}
+
+/// SwiftUI's idealWidth is only a hint. Apply saved widths after the split
+/// has its columns, before observing divider moves. Keep the same history
+/// preference when the sidebar is hidden.
+struct MainSplitSizing: NSViewRepresentable {
+    var defaults: UserDefaults = .standard
+    var showsSidebar = true
+
+    final class Anchor: NSView {
+        private static let key = "MainManagerWindow.columnWidths"
+        private weak var split: NSSplitView?
+        var defaults: UserDefaults = .standard
+        var showsSidebar: Bool? {
+            didSet {
+                guard showsSidebar != oldValue else { return }
+                detach()
+                DispatchQueue.main.async { [weak self] in self?.attach() }
+            }
+        }
+
+        func detach() {
+            split = nil
+        }
+
+        private var widths: [String: CGFloat] {
+            defaults.dictionary(forKey: Self.key) as? [String: CGFloat] ?? [:]
+        }
+
+        private func attach() {
+            var parent = superview
+            while let view = parent, !(view is NSSplitView) { parent = view.superview }
+            guard let splitView = parent as? NSSplitView, split == nil,
+                  let showsSidebar, splitView.arrangedSubviews.count == (showsSidebar ? 3 : 2) else { return }
+            let saved = widths
+            let history = saved["history"] ?? 318
+            if showsSidebar {
+                splitView.setPosition(saved["sidebar"] ?? 191, ofDividerAt: 0)
+                let sidebar = (splitView.delegate as? NSSplitViewController)?.splitViewItems.first
+                let priority = sidebar?.holdingPriority
+                sidebar?.holdingPriority = .init(999)
+                let origin = splitView.arrangedSubviews[0].frame.width + splitView.dividerThickness
+                splitView.setPosition(origin + history, ofDividerAt: 1)
+                if let priority { sidebar?.holdingPriority = priority }
+            } else {
+                splitView.setPosition(history, ofDividerAt: 0)
+            }
+            split = splitView
+            (splitView.window as? CallbackWindow)?.beginDividerDrag = { [weak self] point in
+                self?.beginDrag(at: point)
+            }
+        }
+
+        // Resize notifications also fire for tiling and programmatic setPosition.
+        // Only commit the column at the actual divider, never its constrained neighbours.
+        private func beginDrag(at point: NSPoint) -> (() -> Void)? {
+            guard let split, let parent = split.superview, let showsSidebar,
+                  split.arrangedSubviews.count == (showsSidebar ? 3 : 2),
+                  split.hitTest(parent.convert(point, from: nil)) === split else { return nil }
+            let x = split.convert(point, from: nil).x
+            let columns = split.arrangedSubviews.dropLast()
+            guard let index = columns.indices.min(by: {
+                abs(columns[$0].frame.maxX - x) < abs(columns[$1].frame.maxX - x)
+            }) else { return nil }
+            let column = columns[index]
+            let start = column.frame.width
+            let total = split.bounds.width
+            return { [weak self, weak split, weak column] in
+                guard let self, let split, split === self.split, let column,
+                      split.bounds.width == total, column.frame.width != start else { return }
+                var saved = self.widths
+                saved[showsSidebar && index == 0 ? "sidebar" : "history"] = column.frame.width
+                self.defaults.set(saved, forKey: Self.key)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+
+    func updateNSView(_ view: Anchor, context: Context) {
+        view.defaults = defaults
+        view.showsSidebar = showsSidebar
+    }
+
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.detach() }
 }
