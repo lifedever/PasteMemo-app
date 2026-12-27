@@ -68,7 +68,6 @@ private enum PillSelection: Equatable {
 }
 
 /// 操作菜单首屏展示七行，额外操作继续向下滚动。
-private let PALETTE_WIDTH: CGFloat = 272
 
 /// tabBar 这一排的本地坐标系名。拖拽切换要把手指位置和各标签的 frame 放在同一个
 /// 空间里比较，用 `.local` 会随子视图变，用 `.global` 又会被窗口位置污染。
@@ -444,7 +443,7 @@ struct QuickPanelView: View {
         .accessibilityHidden(layoutState.overlayPreview)
         .overlay {
             if layoutState.overlayPreview, let item = currentItem {
-                zoomCard(item)
+                ClipZoomOverlay(item: item, previewReveal: previewReveal, searchText: searchText, closeZoom: closeZoom)
             }
         }
         .environment(\.studioAccent, accent)
@@ -456,6 +455,9 @@ struct QuickPanelView: View {
         .onChange(of: currentItem?.persistentModelID) {
             if layoutState.temporaryPreview { closeZoom() }
             if showCommandPalette { syncCommandPalettePanel() }
+        }
+        .onChange(of: picks.ids) {
+            if showCommandPalette && isMultiSelected { syncCommandPalettePanel() }
         }
         .onChange(of: showCommandPalette) {
             syncCommandPalettePanel()
@@ -1554,7 +1556,7 @@ struct QuickPanelView: View {
             }
             .padding(3)
             .modifier(GlassSurface(shape: Capsule()))
-            .animation(reduceMotion || !animatePanel ? nil : .timingCurve(0.23, 1.3, 0.35, 1, duration: 0.32),
+            .animation(reduceMotion ? nil : .timingCurve(0.23, 1.3, 0.35, 1, duration: 0.32),
                        value: layoutState.presentation)
             StudioIcon(symbol: isPanelPinned ? "pin.fill" : "pin",
                            title: L10n.tr(isPanelPinned ? "quickPanel.unpin" : "quickPanel.pin") + " (⌘T)",
@@ -1564,7 +1566,7 @@ struct QuickPanelView: View {
                 }
             StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: showCommandPalette && paletteFromToolbar,
                        size: size, action: { toggleActions(fromToolbar: true) })
-                .modifier(PaletteTrigger(active: showCommandPalette && paletteFromToolbar, enabled: animatePanel))
+                .modifier(PaletteTrigger(active: showCommandPalette && paletteFromToolbar))
                 .contextMenu {
                     Button(L10n.tr("settings.shortcuts")) { showAllShortcuts.toggle() }
                     Button(L10n.tr("menu.settings")) {
@@ -1729,16 +1731,7 @@ struct QuickPanelView: View {
             },
             onLoadMore: { store.loadMore() },
             contextMenu: { item in historyItemMenuItems(item: item) },
-            commandPalette: { item in
-                CommandPaletteContent(
-                    item: item, reveal: previewReveal,
-                    isMultiSelected: isMultiSelected,
-                    manualRules: manualRulesForPalette(items: [item]),
-                    preservedGroupNames: SmartGroupRetention.preservedGroupNames(in: modelContext),
-                    onAction: { handleCommandAction($0) },
-                    onDismiss: { showCommandPalette = false; isSearchFocused = true }
-                )
-            }
+            commandPalette: { _ in EmptyView() }
         )
         .id(scrollResetToken)
         // 离开瀑布流（切走/关面板）后，把网格解码留下的高水位脏页还给系统。
@@ -1776,36 +1769,6 @@ struct QuickPanelView: View {
                     .padding(.bottom, PanelChrome.clearance)
                     .transition(.opacity.combined(with: .offset(x: 13)))
             }
-        }
-    }
-
-    private func zoomCard(_ item: ClipItem) -> some View {
-        ZStack {
-            Color.black.opacity(0.4)
-                .contentShape(Rectangle())
-                .onTapGesture { closeZoom() }
-            QuickPreviewPane(item: item, reveal: previewReveal, searchText: searchText, enlarged: true)
-                .padding(12)
-                .frame(maxWidth: item.contentType == .image ? 930 : 624)
-                .foregroundStyle(colorScheme == .dark ? Color.pm(0xf5f4f5) : Color.pm(0x24232a))
-                .background(colorScheme == .dark ? Color.pm(0x2e2d32) : Color.pm(0xf2f1f2),
-                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(.white.opacity(0.24)).allowsHitTesting(false))
-                .shadow(color: .black.opacity(0.46), radius: 35, y: 15)
-                .overlay(alignment: .bottomTrailing) {
-                    Button(action: closeZoom) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14))
-                            .frame(width: 34, height: 34)
-                            .contentShape(Circle())
-                    }
-                    .accessibilityLabel(L10n.tr("quick.close"))
-                    .buttonStyle(StudioPress()).padding(12)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 24)
-                .modifier(PanelZoomEntrance(enabled: animatePanel && !reduceMotion))
         }
     }
 
@@ -1864,7 +1827,7 @@ struct QuickPanelView: View {
         }
         CommandPalettePanel.shared.show(
             content: paletteCard(),
-            width: PALETTE_WIDTH,
+            width: CommandPaletteContent.cardWidth,
             parent: window,
             fromToolbar: paletteFromToolbar,
             shelfDock: layoutState.isShelf ? layoutState.shelfDock : nil,
@@ -1896,30 +1859,11 @@ struct QuickPanelView: View {
                 showCommandPalette = false
                 if !isOnSecondaryPage && !layoutState.temporaryPreview { isSearchFocused = true }
             },
-            embedded: true, toolbar: paletteFromToolbar,
+            host: .quick, toolbar: paletteFromToolbar,
             opensDown: layoutState.isShelf ? layoutState.shelfDock == .top : paletteFromToolbar,
             showsPreviewKey: canUsePreviewSpace, enlargedLabel: layoutState.shouldShowPreview && !isImageGridActive
         )
-        .frame(width: PALETTE_WIDTH)
-        .frame(height: CommandPaletteContent.cardHeight)
-
-        // 仍然是官方 glassEffect（不是实色白——那样就丢了玻璃质感），只是加一层
-        // 跟随外观的 tint 把它压向「白」：菜单浮在独立窗口里，背后是桌面/别的 App，
-        // 裸玻璃取到的颜色跟面板内完全不同、看着发灰。tint 用 controlBackgroundColor
-        // 跟底栏胶囊同色系，浅色近白、深色深灰。
-        // 不描边：立体感交给投影，一圈灰边会把边缘压平、反而像贴在背景上。
-        // 直接复用底栏胶囊的 GlassSurface：同一个 modifier，背景色/边框/光晕不可能
-        // 走样。此前手搓的那套（不透明对比层 + 渐变描边模拟高光）是为了压住独立
-        // 窗口背后透上来的深色，但结果就是盖掉真高光再画一圈假的，越描越偏。
-        card.modifier(GlassSurface(shape: RoundedRectangle(cornerRadius: CommandPalettePanel.cornerRadius)))
-            .background {
-                let shape = RoundedRectangle(cornerRadius: CommandPalettePanel.cornerRadius)
-                shape.fill(colorScheme == .dark ? Color.pm(0x302e34).opacity(0.78) : .white.opacity(0.72))
-                    .overlay(shape.fill(RadialGradient(colors: [accent.color.opacity(0.10), .clear],
-                                                        center: UnitPoint(x: 0.7, y: 1.2), startRadius: 0, endRadius: 200)))
-            }
-            .environment(\.studioAccent, accent)
-            .tint(accent.color)
+        card.environment(\.studioAccent, accent).tint(accent.color)
     }
 
     // MARK: - Edit
@@ -2247,7 +2191,7 @@ struct QuickPanelView: View {
             }
             actionHint(L10n.tr("quick.actions"), "⌘K") { toggleActions() }
                 .background(.primary.opacity(showCommandPalette && !paletteFromToolbar ? 0.09 : 0), in: Capsule())
-                .modifier(PaletteTrigger(active: showCommandPalette && !paletteFromToolbar, enabled: animatePanel))
+                .modifier(PaletteTrigger(active: showCommandPalette && !paletteFromToolbar))
             if isMultiSelected {
                 let title = quickPanelAutoPaste ? L10n.tr(isTargetFinder ? "quick.saveToFolder" : "quick.batchPaste") : L10n.tr("action.copy")
                 actionHint(title, "↩") { handleMultiPaste(asPlainText: false) }
@@ -2269,7 +2213,7 @@ struct QuickPanelView: View {
             return L10n.tr("quick.pasteAction")
         }
 
-        if isFileBasedItem(item) {
+        if item.hasFilePathContent {
             return L10n.tr("quick.copyPath")
         }
 
@@ -2277,7 +2221,7 @@ struct QuickPanelView: View {
     }
 
     private func cmdEnterFooterLabel(for item: ClipItem) -> String? {
-        if isFileBasedItem(item) {
+        if item.hasFilePathContent {
             return quickPanelAutoPaste ? L10n.tr("quick.pastePath") : L10n.tr("quick.copyPath")
         }
 
@@ -2290,17 +2234,6 @@ struct QuickPanelView: View {
         }
 
         return nil
-    }
-
-    private func cmdEnterPaletteLabel(for item: ClipItem) -> String {
-        // 这里只服务 ⌘K 面板里的“次级动作”标签与执行，保持和面板文案一致，
-        // 不复用 footer 文案，避免被 quickPanelAutoPaste 的复制/粘贴分支影响。
-        switch item.contentType {
-        case .text, .code, .color, .email, .phone, .mixed, .link:
-            return L10n.tr("cmd.pasteAsPlainText")
-        case .image, .file, .document, .archive, .application, .video, .audio:
-            return L10n.tr("cmd.pastePath")
-        }
     }
 
     private func footerKey(_ key: String, _ label: String) -> some View {
@@ -2316,7 +2249,7 @@ struct QuickPanelView: View {
         if isMultiSelected, picks.ids.contains(itemID) {
             let items = currentItems
             // 复制置顶，与主窗口右键菜单一致
-            menu.append(.item(L10n.tr("action.mergeCopy")) { copyItemsToClipboard(items) })
+            menu.append(.item(L10n.tr("action.mergeCopy")) { copyItemsFullFidelity(items) })
             let hasPinned = items.contains(where: \.isPinned)
             menu.append(.item(hasPinned ? L10n.tr("action.unpin") : L10n.tr("action.pin")) {
                 ActionExecutor.applyMetadata([hasPinned ? .unpin : .pin], to: items, context: modelContext)
@@ -2325,6 +2258,19 @@ struct QuickPanelView: View {
             menu.append(.item(hasSensitive ? L10n.tr("sensitive.unmarkSensitive") : L10n.tr("sensitive.markSensitive")) {
                 ActionExecutor.applyMetadata([hasSensitive ? .unmarkSensitive : .markSensitive], to: items, context: modelContext)
             })
+            if ClipMerge.canMerge(items) {
+                menu.append(.item(L10n.tr("action.merge")) { mergeItems(items) })
+            }
+            if ProManager.AUTOMATION_ENABLED {
+                let rules = manualRules(for: items)
+                if !rules.isEmpty {
+                    menu.append(.submenu(L10n.tr("cmd.automation"), rules.map { rule in
+                        .item(rule.isBuiltIn ? L10n.tr(rule.name) : rule.name) {
+                            ActionExecutor.apply(rule, to: items, host: QuickPanelWindowController.shared, context: modelContext)
+                        }
+                    }))
+                }
+            }
             menu.append(.separator)
             menu.append(groupMenuItem(items: items))
             if items.contains(where: { $0.groupName != nil }) {
@@ -2339,7 +2285,7 @@ struct QuickPanelView: View {
 
         // 复制置顶，与主窗口右键菜单一致
         menu.append(.item(L10n.tr("action.mergeCopy")) {
-            copyItemsToClipboard([item])
+            copyItemsFullFidelity([item])
             selectItem(itemID)
         })
         if canEdit(item) {
@@ -2357,8 +2303,7 @@ struct QuickPanelView: View {
             selectItem(itemID)
         })
         if ProManager.AUTOMATION_ENABLED {
-            let manualRules = fetchEnabledRules()
-                .filter { $0.triggerMode == .manual && $0.matches(item: item, targetAppBundleID: pasteTargetBundleID) }
+            let manualRules = manualRules(for: [item])
             if !manualRules.isEmpty {
                 menu.append(.separator)
                 menu.append(.submenu(L10n.tr("cmd.automation"), manualRules.map { rule in
@@ -2467,17 +2412,16 @@ struct QuickPanelView: View {
             let hasControl = event.modifierFlags.contains(.control)
 
             if layoutState.overlayPreview {
-                if event.keyCode == 53 || (event.keyCode == 49 && !hasCmd && !hasControl) {
-                    if !event.isARepeat { closeZoom() }
-                    return nil
-                }
-                if hasCmd && event.keyCode == 40 {
+                switch ClipZoomKey(event) {
+                case .close: closeZoom()
+                case .open: handleOpenLink()
+                case .actions:
                     closeZoom()
                     toggleActions(keyboard: true)
-                    return nil
+                case .consume: break
+                case .passthrough: return event
                 }
-                if !hasCmd && (event.keyCode == 36 || event.keyCode == 76) { return nil }
-                return event
+                return nil
             }
             if let editing = editingItem {
                 // 条目在编辑途中被删了（主窗口 / 自动清理）：退出编辑，这个键照常处理
@@ -2498,8 +2442,7 @@ struct QuickPanelView: View {
 
             if showCommandPalette {
                 if event.window === CommandPalettePanel.shared.panelWindow { return event }
-                // NSPopover 内的键盘监听偶发收不到字母键，这里只对高频字母快捷键做一层兜底，
-                // 用最小改动修复「⌘K 后按 P 无反应」。
+                // ⌘K 的搜索和单字母快捷键都由菜单处理。焦点移交期间 P / V 也不能触发粘贴。
                 switch Int(event.keyCode) {
                 case 53:
                     showCommandPalette = false
@@ -2512,30 +2455,6 @@ struct QuickPanelView: View {
                 case 13 where hasCmd:
                     showCommandPalette = false
                     isSearchFocused = true
-                    return nil
-                case 35 where !hasControl:
-                    // 和面板里那行保持一致：有链接可开时 `P` 是「打开链接」，
-                    // 判定同样来自 TextEntityExtractor.openableLink
-                    if let item = currentItem,
-                       let link = TextEntityExtractor.openableLink(for: item) {
-                        handleCommandAction(.openLink(
-                            url: link.url, display: link.display, primary: true
-                        ))
-                        return nil
-                    }
-                    if let item = currentItem, item.contentType != .color {
-                        handleCommandAction(.cmdEnter(
-                            label: cmdEnterPaletteLabel(for: item), hasKey: true
-                        ))
-                        return nil
-                    }
-                    if isMultiSelected {
-                        handleCommandAction(.cmdEnter(label: L10n.tr("cmd.pasteAsPlainText"), hasKey: true))
-                        return nil
-                    }
-                    return event
-                case 9:
-                    handleCommandAction(.paste)
                     return nil
                 default:
                     return event
@@ -2954,14 +2873,7 @@ struct QuickPanelView: View {
         case .edit:
             if let item = currentItem, canEdit(item) { beginEdit(item) }
         case .merge:
-            if isMultiSelected, let merged = ClipMerge.merge(currentItems, in: modelContext) {
-                // Load the new clip into the list before selecting it. The regular refresh
-                // lands a beat later, and in between the list (minus the merged-away clips)
-                // doesn't hold it — onChange(of: store.items) would move the selection to the
-                // first row instead.
-                ClipItemStore.refreshAllStoresNow()
-                selectItem(merged.persistentModelID)
-            }
+            if isMultiSelected { mergeItems(currentItems) }
         case .delete:
             handleDeleteSelected()
         case .runRule(let ruleID, _):
@@ -2987,18 +2899,21 @@ struct QuickPanelView: View {
     /// For several clips: rules that match every one of them, minus async ones (Shortcuts /
     /// AI / OCR) — those only ever run on the first clip.
     private func manualRulesForPalette(items: [ClipItem]) -> [AutomationRule] {
+        Array(manualRules(for: items).prefix(5))
+    }
+
+    private func manualRules(for items: [ClipItem]) -> [AutomationRule] {
         guard ProManager.AUTOMATION_ENABLED, !items.isEmpty else { return [] }
-        let descriptor = FetchDescriptor<AutomationRule>(
-            predicate: #Predicate { $0.enabled },
-            sortBy: [SortDescriptor(\.sortOrder)]
-        )
-        let enabled = (try? modelContext.fetch(descriptor)) ?? []
-        let filtered = enabled.filter { rule in
-            rule.triggerMode == .manual
-                && items.allSatisfy { rule.matches(item: $0, targetAppBundleID: pasteTargetBundleID) }
-                && (items.count == 1 || !rule.actions.contains(where: \.isAsync))
+        return fetchEnabledRules().filter {
+            $0.canRunManually(on: items, targetAppBundleID: pasteTargetBundleID)
         }
-        return Array(filtered.prefix(5))
+    }
+
+    private func mergeItems(_ items: [ClipItem]) {
+        guard let merged = ClipMerge.merge(items, in: modelContext) else { return }
+        // 先刷新再选中，否则列表暂时还没有合并后的记录。
+        ClipItemStore.refreshAllStoresNow()
+        selectItem(merged.persistentModelID)
     }
 
     private func removeKeyMonitor() {
@@ -3042,10 +2957,6 @@ struct QuickPanelView: View {
         if !children.isEmpty { children.append(.separator) }
         children.append(.item(L10n.tr("action.newGroup")) { showNewGroupAlert(for: items) })
         return .submenu(L10n.tr("action.assignGroup"), children)
-    }
-
-    private func isFileBasedItem(_ item: ClipItem) -> Bool {
-        item.contentType.isFileBased && !(item.contentType == .image && item.content == "[Image]")
     }
 
     private func isPureImage(_ item: ClipItem) -> Bool {
@@ -3113,8 +3024,8 @@ struct QuickPanelView: View {
 
     private func handleMultiPasteToFinder(_ items: [ClipItem]) {
         bumpLastUsedPreservingOrder(items)
-        let fileItems = items.filter { isFileBasedItem($0) }
-        let textItems = items.filter { !isFileBasedItem($0) && $0.content != "[Image]" }
+        let fileItems = items.filter { $0.hasFilePathContent }
+        let textItems = items.filter { !$0.hasFilePathContent && $0.content != "[Image]" }
         let imageItems = items.filter { isPureImage($0) }
 
         guard let folder = finderSelectedFolder(fallback: {
@@ -3170,59 +3081,11 @@ struct QuickPanelView: View {
         }
     }
 
-    private func copyItemsToClipboard(_ items: [ClipItem], dismissAfterCopy: Bool = false, playSound: Bool = false) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        let merged = items.map(\.content).joined(separator: "\n")
-        pasteboard.setString(merged, forType: .string)
-        pasteboard.markAsPasteMemoWrite()
-        clipboardManager.lastChangeCount = pasteboard.changeCount
-        bumpLastUsedPreservingOrder(items)
-
-        if playSound {
-            SoundManager.playCopy()
-        }
-
-        if dismissAfterCopy {
-            QuickPanelWindowController.shared.dismiss()
-            ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
-            return
-        }
-
-        ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
-    }
-
-    /// Copy one or more items to the clipboard at full fidelity — the same
-    /// representations the paste path lays down (file URLs, image bytes, NSImage,
-    /// rich text), minus the simulated ⌘V. This is what makes ⌘C on an image or
-    /// file paste the actual image/file into the target app instead of its path.
-    ///
-    /// - Single item → reuse the single-clip pipeline (`writeToPasteboard`), which
-    ///   knows about snapshots, file-backed images, mixed content, etc.
-    /// - Multiple file-based items → write every file URL so a paste drops all files.
-    /// - Any other multi-selection (text, or mixed types) → fall back to merged text,
-    ///   since one clipboard can't hold several heterogeneous payloads at once.
+    /// 快捷面板额外维护使用顺序、声音与是否收起。
     private func copyItemsFullFidelity(_ items: [ClipItem], dismissAfterCopy: Bool = false, playSound: Bool = false) {
         guard !items.isEmpty else { return }
 
-        if items.count == 1 {
-            clipboardManager.writeToPasteboard(items[0])
-        } else if items.allSatisfy({ isFileBasedItem($0) }) {
-            let paths = items.flatMap { $0.content.components(separatedBy: "\n") }
-                .filter { !$0.isEmpty }
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            clipboardManager.writeFileURLsToPasteboard(pasteboard, paths: paths)
-            pasteboard.markAsPasteMemoWrite()
-            clipboardManager.lastChangeCount = pasteboard.changeCount
-        } else {
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(items.map(\.content).joined(separator: "\n"), forType: .string)
-            pasteboard.markAsPasteMemoWrite()
-            clipboardManager.lastChangeCount = pasteboard.changeCount
-        }
-
+        clipboardManager.copySelection(items)
         bumpLastUsedPreservingOrder(items)
 
         if playSound {
@@ -3461,7 +3324,7 @@ struct QuickPanelView: View {
         // 开链接——链接条目整条就是 URL，粘纯文本和富文本去格式是同一个语义。开链接
         // 是 ⌘K 里 `P` 那行和 ⌘O 的事。
         // File-based (including file images) → paste path
-        if isFileBasedItem(item) {
+        if item.hasFilePathContent {
             if !respectAutoPaste || quickPanelAutoPaste {
                 handlePastePath()
             } else {
@@ -3701,7 +3564,7 @@ struct QuickPanelView: View {
     }
 
     private func handlePastePath() {
-        guard let item = currentItem, isFileBasedItem(item) else { return }
+        guard let item = currentItem, item.hasFilePathContent else { return }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(item.content, forType: .string)
@@ -3931,13 +3794,12 @@ private struct DeckVisibility: ViewModifier {
     }
 }
 
-private struct PaletteTrigger: ViewModifier {
+struct PaletteTrigger: ViewModifier {
     let active: Bool
-    let enabled: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     func body(content: Content) -> some View {
-        let animate = active && enabled && !reduced
+        let animate = active && !reduced
         return content.keyframeAnimator(initialValue: CGFloat(1), trigger: active) { view, scale in
             view.scaleEffect(animate ? scale : 1)
         } keyframes: { _ in

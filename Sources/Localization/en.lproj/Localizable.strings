@@ -821,6 +821,8 @@
 "cmd.search" = "Search actions…";
 "cmd.title" = "Quick Actions";
 "cmd.paste" = "Paste";
+"cmd.copyAndDelete" = "Copy and Delete";
+"cmd.copyEntity" = "Copy %@";
 "cmd.pasteAndDestroy" = "Paste & Destroy";
 "cmd.pasteAsPlainText" = "Paste as Plain Text";
 "cmd.copyAsPlainText" = "Copy as Plain Text";

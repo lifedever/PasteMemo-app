@@ -13,7 +13,7 @@ import AppKit
 
 @MainActor
 enum ImageAspectCache {
-    /// 原始像素尺寸（取自存储的缩略图字节，比例与原图一致）。
+    /// 仅用缩略图排版，不用于像素尺寸标签。
     private static var sizes: [PersistentIdentifier: NSSize] = [:]
 
     static func pixelSize(for item: ClipItem) -> NSSize? {
@@ -192,6 +192,7 @@ private struct ImageGridCell<Palette: View>: View {
     let commandPalette: (ClipItem) -> Palette
 
     @State private var isHovered = false
+    @State private var original: ClipRowMetrics.ImageMetrics?
 
     /// 文件型图片条目的文件数（"[Image]" 原始图片恒为 1）
     private var fileCount: Int {
@@ -232,7 +233,14 @@ private struct ImageGridCell<Palette: View>: View {
         // 点击，外层 handleItemClick 的「双击=粘贴」就触发不了。让点击全部落到外层单一手势。
         .allowsHitTesting(false)
         .overlay(alignment: .bottom) {
-            if !item.isSensitive && (isHovered || isFocused) { nameOverlay.allowsHitTesting(false) }
+            if !item.isSensitive && (isHovered || isFocused) {
+                nameOverlay.allowsHitTesting(false)
+                    .task(id: item.itemID) {
+                        guard !item.isMultiFileImage else { return }
+                        let value = await ClipRowMetrics.originalImage(for: item)
+                        if !Task.isCancelled { original = value }
+                    }
+            }
         }
         .overlay(alignment: .topTrailing) {
             // 多图条目角标：样式与列表行图标的数量角标一致
@@ -302,8 +310,9 @@ private struct ImageGridCell<Palette: View>: View {
 
     private var metaLine: String? {
         var parts: [String] = []
-        if let s = ImageAspectCache.pixelSize(for: item) {
-            parts.append("\(Int(s.width))×\(Int(s.height))")
+        if let original {
+            let dimensions = "\(original.width)×\(original.height)"
+            if item.displayTitle?.contains(dimensions) != true { parts.append(dimensions) }
         }
         if let app = item.sourceApp, !app.isEmpty {
             parts.append(app)

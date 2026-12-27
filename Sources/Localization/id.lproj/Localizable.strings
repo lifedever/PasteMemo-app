@@ -707,6 +707,8 @@ Gunakan %@ untuk menempel satu per satu.";
 "cmd.search" = "Cari tindakan…";
 "cmd.title" = "Tindakan Cepat";
 "cmd.paste" = "Tempel";
+"cmd.copyAndDelete" = "Salin dan Hapus";
+"cmd.copyEntity" = "Salin %@";
 "cmd.pasteAndDestroy" = "Tempel & Hapus";
 "cmd.pasteAsPlainText" = "Tempel sebagai Teks Biasa";
 "cmd.copyAsPlainText" = "Salin sebagai Teks Biasa";

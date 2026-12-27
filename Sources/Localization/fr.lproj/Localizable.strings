@@ -488,6 +488,8 @@
 "cmd.search" = "Rechercher une action…";
 "cmd.title" = "Actions rapides";
 "cmd.paste" = "Coller";
+"cmd.copyAndDelete" = "Copier et supprimer";
+"cmd.copyEntity" = "Copier %@";
 "cmd.pasteAndDestroy" = "Coller et supprimer";
 "cmd.pasteAsPlainText" = "Coller en texte brut";
 "cmd.copyAsPlainText" = "Copier en texte brut";

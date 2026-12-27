@@ -707,6 +707,8 @@
 "cmd.search" = "Поиск действий…";
 "cmd.title" = "Быстрые действия";
 "cmd.paste" = "Вставить";
+"cmd.copyAndDelete" = "Скопировать и удалить";
+"cmd.copyEntity" = "Скопировать %@";
 "cmd.pasteAndDestroy" = "Вставить и удалить";
 "cmd.pasteAsPlainText" = "Вставить как обычный текст";
 "cmd.copyAsPlainText" = "Скопировать как обычный текст";

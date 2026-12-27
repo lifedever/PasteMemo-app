@@ -140,16 +140,23 @@ struct ShelfCardView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14).padding(.bottom, 10)
         .help(info ?? "")
-        .task(id: item.itemID) { await countCharacters() }
+        .task(id: item.itemID) {
+            if item.contentType == .image, !item.isSensitive, !item.isMultiFileImage {
+                let value = await ClipRowMetrics.originalImage(for: item)
+                if !Task.isCancelled { original = value }
+            } else { await countCharacters() }
+        }
     }
+
+    @State private var original: ClipRowMetrics.ImageMetrics?
 
     private var info: String? {
         if item.isSensitive { return nil }
         if ShelfCardMetrics.isMultiFile(item) { return L10n.tr("shelf.card.files", filePaths.count) }
         switch item.contentType {
         case .image:
-            guard let size = ImageAspectCache.pixelSize(for: item) else { return nil }
-            return "\(Int(size.width))×\(Int(size.height))"
+            guard let original else { return nil }
+            return "\(original.width)×\(original.height)"
         case .link:
             return linkHost
         case .code:

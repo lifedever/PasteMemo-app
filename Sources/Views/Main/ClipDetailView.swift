@@ -19,8 +19,51 @@ struct MainWindowControls: View {
                 else { RelayManager.shared.activate() }
             }
         }
-        .modifier(GlassSurface(shape: Capsule()))
     }
+}
+
+@MainActor @Observable
+final class MainClipEditor {
+    private(set) var itemID: String?
+    var text = ""
+
+    func begin(_ item: ClipItem) {
+        guard item.isEditableText, itemID != item.itemID else { return }
+        text = item.content
+        itemID = item.itemID
+    }
+
+    func cancel() {
+        itemID = nil
+        text = ""
+    }
+}
+
+struct MainPaletteButton: View {
+    @Binding var presented: Bool
+
+    var body: some View {
+        StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: presented) {
+            if !presented, CommandPalettePanel.mainWindow.wasJustClosedByClick { return }
+            presented.toggle()
+        }
+        .modifier(PaletteTrigger(active: presented))
+        .background(MainPaletteAnchor())
+    }
+}
+
+/// 分栏宽度和本地化文案都会改变「更多」按钮位置。以实际视图为动效原点。
+private struct MainPaletteAnchor: NSViewRepresentable {
+    final class Anchor: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { CommandPalettePanel.mainWindow.toolbarAnchor = self }
+        }
+    }
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) {}
 }
 
 struct ClipDetailView: View {
@@ -28,14 +71,15 @@ struct ClipDetailView: View {
     var reveal = PreviewReveal()
     let clipboardManager: ClipboardManager
     @Binding var showCommandPalette: Bool
-    let onPinChange: () -> Void
+    let editor: MainClipEditor
+    let onCommand: (CommandAction) -> Void
     @Environment(\.modelContext) private var modelContext
     @Environment(\.studioAccent) private var accent
     @Environment(\.colorScheme) private var scheme
 
-    @State private var isEditing = false
-    @State private var editingContent = ""
-    @State private var decodedLinkImageData: Data?
+    private var isEditing: Bool { editor.itemID == item.itemID }
+    var searchText = ""
+    @AppStorage("richTextPreviewEnabled") private var richTextPreviewEnabled = true
     @State private var ocrCardWidth: CGFloat = 0
     @State private var showsRecognition = false
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
@@ -62,7 +106,6 @@ struct ClipDetailView: View {
         .background(Color.pm(scheme == .dark ? 0x232325 : 0xfcfcfd))
         .onChange(of: item.persistentModelID) {
             showsRecognition = false
-            if isEditing { cancelEdit() }
         }
         } // isDeleted guard
     }
@@ -72,13 +115,16 @@ struct ClipDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             contentArea
                 .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-            if item.contentType == .image, ocrEnabled, !useRecognitionButton {
-                ocrCard
-                Spacer().frame(height: 8)
+            if item.contentType == .image, !item.isMultiFileImage, ocrEnabled, !useRecognitionButton {
+                ocrCard.padding(.horizontal, 22).padding(.bottom, 12)
+            }
+            if compactProperties && (item.contentType != .image || item.isMultiFileImage) {
+                StudioPreviewCaption(item: item, compact: true)
+                    .padding(.horizontal, 24).padding(.bottom, 8)
             }
             propertiesCard
-            if item.contentType == .image { Spacer(minLength: 0) }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     // MARK: - Content Area
@@ -91,22 +137,15 @@ struct ClipDetailView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if item.contentType == .link {
-            VStack(alignment: .leading, spacing: 0) {
-                contentPreview
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if item.contentType == .image, item.imageData != nil || item.isSingleFileBackedImage {
-            VStack(alignment: .leading, spacing: 16) {
-                contentPreview
-                    .aspectRatio(520 / 285, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
-                    .modifier(StudioExpandImage(item: item))
+        } else if item.contentType == .image, !item.isMultiFileImage,
+                  item.content == "[Image]" || item.imageData != nil || item.sourceImageFileURL != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                ClipImageStage(item: item) {
+                    ZoomableClipImagePreview(item: item, reveal: reveal, maxPixelSize: 1400, cornerRadius: 13)
+                }
                 if !item.isSensitive && !item.isMultiFileImage {
                     HStack {
-                        StudioImageCaption(item: item)
+                        StudioPreviewCaption(item: item)
                         if useRecognitionButton {
                             Button { showsRecognition.toggle() } label: {
                                 Image(systemName: "text.viewfinder")
@@ -124,46 +163,24 @@ struct ClipDetailView: View {
                 }
             }
             .padding(.horizontal, 22)
-            .padding(.bottom, 16)
+            .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-        } else if item.contentType == .video, !item.content.contains("\n") {
-            VStack { contentPreview }
-                .padding(16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .audio, !item.content.contains("\n") {
-            audioPreview
         } else if item.contentType == .code {
             CodePreviewView(code: item.content, language: item.resolvedCodeLanguage, insets: NSSize(width: 16, height: 16))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let smsText = item.smsMessageText, item.contentType == .text {
-            // 短信验证码条目:大号显示码 + 短信原文,不走普通文本渲染
-            SMSCodePreview(code: item.content, message: smsText)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else if item.contentType == .text {
-            contentPreview
+        } else if item.contentType == .text, item.smsMessageText == nil, item.revealableFinderPath == nil {
+            textPreviewContent
                 .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else if item.contentType == .color {
-            contentPreview
+            colorPreview
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if item.contentType == .phone {
-            phonePreview
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if isSingleFile {
-            SingleFilePreview(
-                path: item.content.trimmingCharacters(in: .whitespacesAndNewlines),
-                iconSize: 64,
-                nameFont: .system(size: 15, weight: .medium)
-            )
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) { contentPreview }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 16)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
+            QuickPreviewPane(item: item, reveal: reveal, searchText: searchText,
+                             presentation: .mainContent, onOpenInFinder: {})
+                .padding(.horizontal, 8)
+                .padding(.bottom, 10)
+                .id(item.persistentModelID)
         }
     }
 
@@ -181,12 +198,12 @@ struct ClipDetailView: View {
                     title
                     Spacer(minLength: 0)
                     MainWindowControls(clipboardManager: clipboardManager)
-                    itemTools.modifier(GlassSurface(shape: Capsule()))
+                    itemTools
                 }
                 .frame(height: 61)
                 HStack(spacing: 8) {
                     if !isEditing {
-                        mutationTools.modifier(GlassSurface(shape: Capsule()))
+                        mutationTools
                     }
                     Spacer(minLength: 0)
                     ViewThatFits(in: .horizontal) {
@@ -202,7 +219,7 @@ struct ClipDetailView: View {
     }
 
     private var title: some View {
-        Text(item.contentType.label)
+        Text(item.smsMessageText == nil ? item.contentType.label : L10n.tr("filter.sms"))
             .font(.system(size: 15, weight: .semibold)).lineLimit(1)
     }
 
@@ -215,7 +232,6 @@ struct ClipDetailView: View {
                 if !isEditing { mutationTools }
                 itemTools
             }
-            .modifier(GlassSurface(shape: Capsule()))
             trailing().fixedSize()
         }
         .frame(height: 61)
@@ -226,24 +242,20 @@ struct ClipDetailView: View {
             StudioIcon(symbol: item.isPinned ? "pin.fill" : "pin",
                        title: L10n.tr(item.isPinned ? "action.unpin" : "action.pin"),
                        active: item.isPinned) {
-                item.isPinned.toggle()
-                ClipItemStore.saveAndNotify(modelContext)
-                onPinChange()
+                onCommand(.pin(isPinned: item.isPinned))
             }
-            StudioIcon(symbol: "eye", title: L10n.tr("quick.preview")) {
-                QuickLookHelper.shared.toggle(item: item, reveal: reveal)
+            StudioIcon(symbol: "arrow.up.left.and.arrow.down.right", title: L10n.tr("quick.expandPreview")) {
+                onCommand(.zoom)
             }
             .disabled(!QuickLookHelper.shared.allowsPreview(item, reveal: reveal))
-            StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: showCommandPalette) {
-                showCommandPalette.toggle()
-            }
+            MainPaletteButton(presented: $showCommandPalette)
         }
     }
 
     private var mutationTools: some View {
         HStack(spacing: 1) {
             StudioIcon(symbol: "trash", title: L10n.tr("cmd.delete")) {
-                NotificationCenter.default.post(name: Notification.Name("deleteSelectedFromDetail"), object: nil)
+                onCommand(.delete)
             }
             if isEditableType {
                 StudioIcon(symbol: "pencil", title: L10n.tr("action.edit"), action: enterEditMode)
@@ -251,8 +263,7 @@ struct ClipDetailView: View {
             if item.isSensitive {
                 StudioIcon(symbol: "lock.shield.fill", title: L10n.tr("sensitive.unmarkSensitive"),
                            active: true) {
-                    item.isSensitive = false
-                    ClipItemStore.saveAndNotify(modelContext)
+                    onCommand(.toggleSensitive(isSensitive: true))
                 }
             }
         }
@@ -274,11 +285,7 @@ struct ClipDetailView: View {
 
     private var copyButton: some View {
         Button {
-            clipboardManager.writeToPasteboard(item)
-            NotificationCenter.default.post(
-                name: Notification.Name("copyItemFromDetail"),
-                object: nil
-            )
+            onCommand(.copy)
         } label: {
             Label(L10n.tr("action.copy"), systemImage: "doc.on.doc")
                 .font(.system(size: 12.5, weight: .medium))
@@ -292,7 +299,7 @@ struct ClipDetailView: View {
 
     private var relayButton: some View {
         Button {
-            RelayManager.shared.addToQueue(clipItems: [item])
+            onCommand(.addToRelay)
         } label: {
             Label(L10n.tr("relay.addToQueue"), systemImage: "text.badge.plus")
                 .font(.system(size: 12.5, weight: .medium))
@@ -316,109 +323,33 @@ struct ClipDetailView: View {
             Label(L10n.tr("action.save"), systemImage: "square.and.arrow.down")
         }
         .modifier(StudioAction(prominent: true))
-        .disabled(editingContent.isEmpty)
+        .disabled(editor.text.isEmpty)
         .help(L10n.tr("action.save"))
     }
 
     private func enterEditMode() {
-        editingContent = item.content
-        isEditing = true
+        editor.begin(item)
     }
 
     private func cancelEdit() {
-        isEditing = false
-        editingContent = ""
+        editor.cancel()
     }
 
     private func saveEdit() {
         // 清空了就不存：空条目粘不出任何东西，也不是用户想要的结果
-        guard !editingContent.isEmpty else { return }
-        clipboardManager.saveEdit(editingContent, to: item, context: modelContext)
-        isEditing = false
+        guard !editor.text.isEmpty else { return }
+        clipboardManager.saveEdit(editor.text, to: item, context: modelContext)
+        editor.cancel()
         textRefreshID = UUID()
     }
 
     // MARK: - Content Preview
 
-    @ViewBuilder
-    private var contentPreview: some View {
-        if item.contentType == .image {
-            if item.content != "[Image]", !item.isSingleFileBackedImage {
-                // 多张图片一次复制：与快捷面板一致，列出全部文件而非只渲染第一张
-                filePreview
-            } else if ClipImagePreviewSource.resolve(from: item) != nil {
-                zoomableImagePreview
-            } else if item.content != "[Image]", item.imageData == nil {
-                filePreview
-            } else {
-                zoomableImagePreview
-            }
-        } else {
-            contentPreviewByType
-        }
-    }
-
-    @ViewBuilder
-    private var contentPreviewByType: some View {
-        switch item.contentType {
-        case .link:
-            linkPreview
-        case .video:
-            if isSingleVideo { videoPreview } else { filePreview }
-        case .audio:
-            if isSingleFile { audioPreview } else { filePreview }
-        case .file, .document, .archive, .application:
-            filePreview
-        case .color:
-            colorPreview
-        default:
-            textPreviewContent
-        }
-    }
-
-    private var isSingleFile: Bool {
-        item.contentType.isFileBased && item.contentType != .image && !item.content.contains("\n")
-    }
-
-    private var detailTitle: String {
-        guard item.contentType.isFileBased, item.contentType != .image else { return item.contentType.label }
-        let paths = item.content.components(separatedBy: "\n").filter { !$0.isEmpty }
-        guard let first = paths.first else { return item.contentType.label }
-        let name = URL(fileURLWithPath: first).lastPathComponent
-        if paths.count > 1 {
-            return "\(name) +\(paths.count - 1)"
-        }
-        return name
-    }
-
-    private var isSingleVideo: Bool {
-        item.contentType == .video && !item.content.contains("\n")
-    }
-
-    private var audioPreview: some View {
-        AudioPlayerView(
-            path: item.content.trimmingCharacters(in: .whitespacesAndNewlines),
-            iconSize: 64,
-            nameFont: .system(size: 15, weight: .medium)
-        )
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var videoPreview: some View {
-        VideoThumbnailView(
-            path: item.content.trimmingCharacters(in: .whitespacesAndNewlines),
-            storedThumbnail: item.imageData
-        )
-            .frame(maxHeight: 400)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
     private var editableTextPreview: some View {
         ClipTextEditor(
             hasRichText: item.richTextData != nil,
-            text: editingContent,
-            onTextChange: { editingContent = $0 },
+            text: editor.text,
+            onTextChange: { editor.text = $0 },
             onEscape: { cancelEdit() }
         )
     }
@@ -431,7 +362,7 @@ struct ClipDetailView: View {
             richTextData: item.richTextData,
             richTextType: item.richTextType,
             allowRichRender: richTextPreviewEnabled,
-            itemID: item.itemID
+            itemID: item.itemID, searchText: searchText
         )
             .id("\(item.persistentModelID)-\(textRefreshID)-\(item.content.hashValue)")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -504,241 +435,24 @@ struct ClipDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var zoomableImagePreview: some View {
-        ZoomableClipImagePreview(
-            item: item, reveal: reveal,
-            supplementalData: decodedLinkImageData,
-            maxPixelSize: 1400,
-            cornerRadius: 13
-        )
-    }
-
-    @AppStorage("webPreviewEnabled") private var webPreviewEnabled = true
-    @AppStorage("imageLinkPreviewEnabled") private var imageLinkPreviewEnabled = true
-    @AppStorage("offlineModeEnabled") private var offlineModeEnabled = false
-    @AppStorage("richTextPreviewEnabled") private var richTextPreviewEnabled = true
-
-    @ViewBuilder
-    private var linkPreview: some View {
-        if item.prefersZoomableLinkImagePreview,
-           ClipImagePreviewSource.resolve(from: item, supplementalData: decodedLinkImageData) != nil {
-            zoomableImagePreview
-                .task(id: item.persistentModelID) {
-                    decodedLinkImageData = nil
-                    guard item.imageData == nil,
-                          DataImageURI.isBase64DataImageURI(item.content) else { return }
-                    let content = item.content
-                    let decoded = await Task.detached(priority: .userInitiated) {
-                        DataImageURI.decodedImageData(from: content)
-                    }.value
-                    guard !Task.isCancelled else { return }
-                    decodedLinkImageData = decoded
-                }
-        } else if let url = item.resolvedURL {
-            if !offlineModeEnabled,
-               (imageLinkPreviewEnabled && LinkMetadataFetcher.isImageURL(item.content)) || webPreviewEnabled {
-                linkWebPreview(url: url)
-            } else {
-                linkStaticPreview(url: url)
-            }
-        }
-    }
-
-    @State private var isLinkButtonHovered = false
-
-    @ViewBuilder
-    private func linkStaticPreview(url: URL) -> some View {
-        VStack(spacing: 12) {
-            if let img = validFavicon(minSize: 32) {
-                Image(nsImage: img)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 64, height: 64)
-            } else {
-                Image(systemName: "globe")
-                    .font(.system(size: 48, weight: .light))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 64, height: 64)
-            }
-
-            Text(url.absoluteString)
-                .font(.system(size: 13))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .textSelection(.enabled)
-
-            if let title = item.linkTitle {
-                Text(title)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Button {
-                NSWorkspace.shared.open(url)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(nsImage: defaultBrowserIcon)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 16, height: 16)
-                    Text(L10n.tr("detail.openInBrowser"))
-                        .font(.system(size: 12))
-                }
-                .foregroundStyle(isLinkButtonHovered ? .primary : .secondary)
-            }
-            .buttonStyle(.plain)
-            .onHover { isLinkButtonHovered = $0 }
-        }
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-    }
-
-    private func validFavicon(minSize: CGFloat) -> NSImage? {
-        guard let data = item.faviconData, let img = NSImage(data: data) else { return nil }
-        let size = img.representations.first.map { CGFloat(max($0.pixelsWide, $0.pixelsHigh)) } ?? max(img.size.width, img.size.height)
-        return size >= minSize ? img : nil
-    }
-
-    private var defaultBrowserIcon: NSImage {
-        guard let browserURL = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://")!) else {
-            return NSWorkspace.shared.icon(for: .html)
-        }
-        return NSWorkspace.shared.icon(forFile: browserURL.path)
-    }
-
-    @ViewBuilder
-    private func linkWebPreview(url: URL) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                if let data = item.faviconData, let img = NSImage(data: data) {
-                    Image(nsImage: img)
-                        .resizable()
-                        .frame(width: 14, height: 14)
-                } else {
-                    Image(systemName: "link")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                Text(item.content)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .textSelection(.enabled)
-                Button {
-                    NSWorkspace.shared.open(url)
-                } label: {
-                    Image(systemName: "arrow.up.right.square")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-                .help(L10n.tr("detail.openInBrowser"))
-                Spacer()
-            }
-            .padding(.bottom, 10)
-
-            WebPreviewView(url: url)
-                .id(url)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    @ViewBuilder
-    private var filePreview: some View {
-        let paths = item.content.components(separatedBy: "\n").filter { !$0.isEmpty }
-        if paths.count == 1, let path = paths.first {
-            SingleFilePreview(path: path, iconSize: 64, nameFont: .system(size: 15, weight: .medium))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            // Lazy on purpose: multi-thousand-file Finder copies would otherwise build
-            // every FileRow (icon lookup each) in one body pass and freeze the app.
-            LazyVStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(paths.enumerated()), id: \.offset) { index, path in
-                    FileRow(path: path, listThumbnail: index == 0 ? item.listThumbnailOfFirstFile : nil)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-    }
-
-    // MARK: - Phone Preview
-
-    private var phonePreview: some View {
-        let number = item.content.trimmingCharacters(in: .whitespacesAndNewlines)
-        return VStack(spacing: 24) {
-            Image(systemName: "phone.circle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.mint)
-
-            Text(number)
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
-                .textSelection(.enabled)
-
-            HStack(spacing: 20) {
-                detailPhoneButton(
-                    icon: "phone.fill",
-                    label: L10n.tr("phone.call"),
-                    color: .green
-                ) {
-                    if let url = URL(string: "tel:\(number)") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-
-                detailPhoneButton(
-                    icon: "message.fill",
-                    label: L10n.tr("phone.message"),
-                    color: .blue
-                ) {
-                    if let url = URL(string: "sms:\(number)") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-
-                detailPhoneButton(
-                    icon: "doc.on.doc.fill",
-                    label: L10n.tr("phone.copy"),
-                    color: .orange
-                ) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(number, forType: .string)
-                }
-            }
-        }
-    }
-
-    private func detailPhoneButton(icon: String, label: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 18))
-                    .foregroundStyle(color)
-                    .frame(width: 48, height: 48)
-                    .background(color.opacity(0.1), in: Circle())
-                Text(label)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .buttonStyle(.plain)
-        .pointerCursor()
-    }
-
     // MARK: - Properties Card
 
+    private var compactProperties: Bool {
+        if item.isSensitive { return false }
+        // 普通文本和代码保留可直接选择的语言菜单。其余类型用信息按钮打开完整属性。
+        if item.contentType == .text { return item.smsMessageText != nil }
+        return item.contentType != .code
+    }
+
     private var propertiesCard: some View {
-        ClipPropertiesView(item: item, fontSize: 12.5, studioImage: item.imageData != nil || item.isSingleFileBackedImage) { path in
+        ClipPropertiesView(item: item, fontSize: 12.5, compactSummary: compactProperties) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 18)
     }
 
     // Keep recognition results inline. With no text yet, expose status and
@@ -747,6 +461,31 @@ struct ClipDetailView: View {
         ocrEnabled && !item.isSensitive && !item.isMultiFileImage &&
         (item.imageData != nil || item.isSingleFileBackedImage) &&
         (showsRecognition || item.ocrText?.isEmpty != false)
+    }
+
+    private var recognitionActions: some View {
+        HStack(spacing: 6) {
+            if let text = item.ocrText, !text.isEmpty {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
+                } label: {
+                    Label(L10n.tr("detail.ocr.copy"), systemImage: "doc.on.doc")
+                }
+                .help(L10n.tr("detail.ocr.copy"))
+            }
+            if OCRTaskCoordinator.shared.canRetry(item: item) {
+                Button {
+                    OCRTaskCoordinator.shared.retry(itemID: item.itemID)
+                } label: {
+                    Label(L10n.tr("detail.ocr.retry"), systemImage: "arrow.clockwise")
+                }
+                .help(L10n.tr("detail.ocr.retry"))
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
     }
 
     private var ocrCard: some View {
@@ -761,22 +500,10 @@ struct ClipDetailView: View {
                 Text(ocrStatusText)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
-                Spacer()
-                if let text = item.ocrText, !text.isEmpty {
-                    Button(L10n.tr("detail.ocr.copy")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(text, forType: .string)
-                        ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                if OCRTaskCoordinator.shared.canRetry(item: item) {
-                    Button(L10n.tr("detail.ocr.retry")) {
-                        OCRTaskCoordinator.shared.retry(itemID: item.itemID)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    recognitionActions.labelStyle(.titleOnly).fixedSize()
+                    recognitionActions.labelStyle(.iconOnly)
                 }
             }
             .padding(.horizontal, 10)
@@ -815,11 +542,9 @@ struct ClipDetailView: View {
             }
         }
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: 14)
                 .fill(Color.primary.opacity(0.04))
         )
-        .padding(.horizontal, 8)
-        .padding(.vertical, 10)
     }
 
     private var ocrStatusText: String {

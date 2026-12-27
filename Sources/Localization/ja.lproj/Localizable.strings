@@ -505,6 +505,8 @@
 "cmd.search" = "操作を検索…";
 "cmd.title" = "クイックアクション";
 "cmd.paste" = "ペースト";
+"cmd.copyAndDelete" = "コピーして削除";
+"cmd.copyEntity" = "%@ をコピー";
 "cmd.pasteAndDestroy" = "貼り付けて削除";
 "cmd.pasteAsPlainText" = "プレーンテキストでペースト";
 "cmd.copyAsPlainText" = "プレーンテキストとしてコピー";

@@ -488,6 +488,8 @@
 "cmd.search" = "Aktionen suchen…";
 "cmd.title" = "Schnellaktionen";
 "cmd.paste" = "Einfügen";
+"cmd.copyAndDelete" = "Kopieren und löschen";
+"cmd.copyEntity" = "%@ kopieren";
 "cmd.pasteAndDestroy" = "Einfügen und löschen";
 "cmd.pasteAsPlainText" = "Als Text einfügen";
 "cmd.copyAsPlainText" = "Als Text kopieren";

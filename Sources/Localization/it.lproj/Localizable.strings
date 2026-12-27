@@ -584,6 +584,8 @@
 "cmd.search" = "Cerca azioni…";
 "cmd.title" = "Azioni rapide";
 "cmd.paste" = "Incolla";
+"cmd.copyAndDelete" = "Copia ed elimina";
+"cmd.copyEntity" = "Copia %@";
 "cmd.pasteAndDestroy" = "Incolla ed elimina";
 "cmd.pasteAsPlainText" = "Incolla come testo";
 "cmd.copyAsPlainText" = "Copia come testo";

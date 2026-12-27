@@ -219,17 +219,8 @@ struct ClipRow: View {
     }
 
     private func measureImage() async -> String? {
-        // 主线程只读短字段。`imageData` 会 fault 出真实字节，所以只在确实需要
-        // legacy 兜底（raw 截图 + 没有原图缓存文件）时才碰它。
-        let content = item.content
-        let originalPath = item.originalImageFilePath
-        let legacyBytes = (content == "[Image]" && originalPath == nil) ? item.imageData : nil
         let title = item.displayTitle
-        guard let metrics = await ClipMetricsWorker.shared.measureImage(
-            content: content,
-            originalImagePath: originalPath,
-            legacyBytes: legacyBytes
-        ) else { return nil }
+        guard let metrics = await ClipRowMetrics.originalImage(for: item) else { return nil }
         // raw 截图的标题已经是 `Image (W×H)`，副行再报一遍尺寸是重复。
         let titleHasDims = title?.contains("\(metrics.width)×\(metrics.height)") ?? false
         return ClipRowMetrics.label(for: metrics, includeDimensions: !titleHasDims)

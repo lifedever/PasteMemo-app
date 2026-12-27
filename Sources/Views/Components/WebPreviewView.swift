@@ -3,13 +3,23 @@ import WebKit
 
 @MainActor
 final class WebPreviewPool {
-    static let shared = WebPreviewPool()
+    // 每个窗口只在首次预览网页时创建一个浏览器。放大层借用同一页，
+    // 不发起第二次请求，也不会搬走另一个窗口里的 WKWebView。
+    private static let sessions = NSMapTable<NSWindow, WebPreviewPool>.weakToStrongObjects()
+
+    static func session(for window: NSWindow) -> WebPreviewPool {
+        if let pool = sessions.object(forKey: window) { return pool }
+        let pool = WebPreviewPool()
+        sessions.setObject(pool, forKey: window)
+        return pool
+    }
 
     private let webView: WKWebView
     private let coordinator = Coordinator()
-    private weak var activeContainer: NSView?
-    var readinessHandler: ((Bool) -> Void)?
-    private var readyToken = 0
+    private weak var inline: WebPreviewContainerView?
+    private weak var enlarged: WebPreviewContainerView?
+    private var active: WebPreviewContainerView? { enlarged ?? inline }
+    private var ready = false
 
     private init() {
         let config = WKWebViewConfiguration()
@@ -72,62 +82,55 @@ final class WebPreviewPool {
         coordinator.pool = self
     }
 
-    func attach(to container: NSView) {
-        if webView.superview !== container {
-            webView.stopLoading()
-            webView.loadHTMLString("", baseURL: nil)
-            coordinator.loadedURL = nil
+    func attach(to container: WebPreviewContainerView) {
+        if container.isZoom { enlarged = container } else { inline = container }
+        displayCurrentPage()
+    }
 
+    func detach(from container: WebPreviewContainerView) {
+        if inline === container { inline = nil }
+        if enlarged === container { enlarged = nil }
+        displayCurrentPage()
+    }
+
+    func displayCurrentPage() {
+        guard let container = active else {
+            webView.stopLoading()
+            webView.removeFromSuperview()
+            coordinator.loadedURL = nil
+            ready = false
+            return
+        }
+        let moved = webView.superview !== container
+        if moved {
             webView.removeFromSuperview()
             webView.frame = container.bounds
             webView.autoresizingMask = [.width, .height]
             container.addSubview(webView)
-            activeContainer = container
         }
-    }
-
-    func load(_ url: URL) {
-        // Offline mode is a hard cut — we never reach the network for previews
-        // when the user has flipped the master switch in Privacy.
         if UserDefaults.standard.bool(forKey: "offlineModeEnabled") {
             webView.stopLoading()
             coordinator.loadedURL = nil
             notifyReady(false)
             return
         }
-        if coordinator.loadedURL == url { return }
-        webView.stopLoading()
-        coordinator.loadedURL = url
-        notifyReady(false)
-        webView.load(URLRequest(url: url, timeoutInterval: 15))
-    }
-
-    func detach(from container: NSView? = nil) {
-        if let container, activeContainer !== container {
+        if coordinator.loadedURL == container.url {
+            if moved { notifyReady(ready) }
             return
         }
-        coordinator.loadedURL = nil
         webView.stopLoading()
-        webView.removeFromSuperview()
-        activeContainer = nil
-    }
-
-    fileprivate func markReadyAfterFirstPaint() {
-        readyToken &+= 1
-        let token = readyToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(120)) { [weak self] in
-            guard let self, self.readyToken == token else { return }
-            self.notifyReady(true)
-        }
-    }
-
-    fileprivate func markReadyImmediately() {
-        readyToken &+= 1
-        notifyReady(true)
+        coordinator.loadedURL = container.url
+        notifyReady(false)
+        webView.load(URLRequest(url: container.url, timeoutInterval: 15))
     }
 
     private func notifyReady(_ ready: Bool) {
-        readinessHandler?(ready)
+        self.ready = ready
+        // attach/update 在 SwiftUI 布局期间调用。只向当前还在显示的接收方交付。
+        DispatchQueue.main.async { [weak self, weak container = active] in
+            guard let self, let container, self.active === container, self.ready == ready else { return }
+            container.onReadyStateChange?(ready)
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
@@ -206,40 +209,59 @@ final class WebPreviewPool {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            pool?.markReadyImmediately()
+            pool?.notifyReady(true)
         }
     }
 }
 
-private final class WebPreviewContainerView: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+final class WebPreviewContainerView: NSView {
+    var url: URL
+    let isZoom: Bool
+    var onReadyStateChange: ((Bool) -> Void)?
+    private(set) weak var pool: WebPreviewPool?
+
+    init(url: URL, isZoom: Bool, onReadyStateChange: ((Bool) -> Void)?) {
+        self.url = url
+        self.isZoom = isZoom
+        self.onReadyStateChange = onReadyStateChange
+        super.init(frame: .zero)
     }
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let next = window.map { WebPreviewPool.session(for: $0) }
+        guard pool !== next else { return }
+        disconnect()
+        pool = next
+        next?.attach(to: self)
+    }
+
+    func disconnect() {
+        pool?.detach(from: self)
+        pool = nil
     }
 }
 
 struct WebPreviewView: NSViewRepresentable {
     let url: URL
+    var isZoom = false
     var onReadyStateChange: ((Bool) -> Void)? = nil
 
-    func makeNSView(context: Context) -> NSView {
-        let view = WebPreviewContainerView(frame: .zero)
-        WebPreviewPool.shared.readinessHandler = onReadyStateChange
-        WebPreviewPool.shared.attach(to: view)
-        WebPreviewPool.shared.load(url)
-        return view
+    func makeNSView(context: Context) -> WebPreviewContainerView {
+        WebPreviewContainerView(url: url, isZoom: isZoom, onReadyStateChange: onReadyStateChange)
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        WebPreviewPool.shared.readinessHandler = onReadyStateChange
-        WebPreviewPool.shared.attach(to: nsView)
-        WebPreviewPool.shared.load(url)
+    func updateNSView(_ view: WebPreviewContainerView, context: Context) {
+        view.onReadyStateChange = onReadyStateChange
+        if view.url != url {
+            view.url = url
+            view.pool?.displayCurrentPage()
+        }
     }
 
-    static func dismantleNSView(_ nsView: NSView, coordinator: ()) {
-        WebPreviewPool.shared.detach(from: nsView)
+    static func dismantleNSView(_ view: WebPreviewContainerView, coordinator: ()) {
+        view.disconnect()
     }
 }
