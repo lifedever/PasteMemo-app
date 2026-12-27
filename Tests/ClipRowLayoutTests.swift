@@ -73,6 +73,39 @@ struct ClipRowLayoutTests {
         }
     }
 
+    @Test func quickTitleStaysRegularWhenSelected() throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "PasteMemo 123", contentType: .text)
+        item.sourceApp = "Notes"
+        db.mainContext.insert(item)
+
+        // Measure just the title, normalizing out the selected row's tinted background.
+        func ink(_ image: NSBitmapImageRep, lines: Range<Int>) throws -> Double {
+            var total = 0.0
+            for y in lines {
+                let background = try #require(image.colorAt(x: 190, y: y)?.usingColorSpace(.sRGB))
+                for x in 54..<190 {
+                    let color = try #require(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                    total += Double(1 - color.redComponent / background.redComponent)
+                }
+            }
+            return total
+        }
+
+        let reference = try render(Text(item.content).font(.system(size: 14, weight: .regular))
+            .frame(width: 272, height: 30, alignment: .leading).padding(.leading, 68))
+        let regular = try ink(reference, lines: 0..<30)
+        #expect(regular > 0)
+        for selected in [false, true] {
+            for compact in [false, true] {
+                let image = try render(QuickClipRow(item: item, isSelected: selected, compact: compact).modelContainer(db))
+                let actual = try ink(image, lines: compact ? 4..<40 : 4..<30)
+                #expect(abs(actual - regular) < regular * 0.05, "selected=\(selected), compact=\(compact), ink=\(actual), regular=\(regular)")
+            }
+        }
+    }
+
     @Test func rowSpacing() throws {
         _ = NSApplication.shared
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))

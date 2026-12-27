@@ -4,6 +4,7 @@ struct QuickClipRow: View {
     @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
     let item: ClipItem
     let isSelected: Bool
+    var titleWeight: Font.Weight? = .regular
     var accessory: ClipRowAccessory = .time
     var searchText: String = ""
     var compact: Bool = false
@@ -15,8 +16,8 @@ struct QuickClipRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ClipRow(item: item, isSelected: isSelected, layout: compact ? .compact : .quick,
-                    searchText: searchText, accessory: accessory)
+            ClipRow(item: item, isSelected: isSelected, titleWeight: titleWeight,
+                    layout: compact ? .compact : .quick, searchText: searchText, accessory: accessory)
             if let pickNumber {
                 pickBadge(pickNumber)
                     .padding(.leading, 6)
