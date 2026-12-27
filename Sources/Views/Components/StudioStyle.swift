@@ -119,6 +119,7 @@ struct StudioEntrance: ViewModifier {
     enum Kind { case window, quickPanel, popup }
     var kind: Kind = .window
     var enabled = true
+    var elastic = false
     var isShelf = false
     var switched = false
     var dock: ShelfPlacement.Dock = .bottom
@@ -127,19 +128,22 @@ struct StudioEntrance: ViewModifier {
 
     func body(content: Content) -> some View {
         let popup = kind == .popup
+        let spring = elastic || kind == .quickPanel
+        let scale: CGFloat = spring ? (popup ? 0.065 : 0.024) : (popup ? 0.035 : 0.013)
         let shelf = isShelf
         let animate = !reduce && enabled
         let animatedContent = content
             .keyframeAnimator(initialValue: CGFloat(0), trigger: pulse) { view, value in
                 let amount = animate ? value : 0
-                view.scaleEffect(1 - (shelf ? 0 : (popup ? 0.035 : 0.013)) * amount)
-                    .offset(y: (shelf ? (dock == .top ? -15 : 15) : 6) * amount)
+                view.scaleEffect(1 - (shelf ? 0 : scale) * amount)
+                    .offset(y: (shelf ? (dock == .top ? -15 : 15) : (spring ? 13 : 6)) * amount)
                     .opacity(1 - Double(amount))
             } keyframes: { _ in
                 MoveKeyframe(CGFloat(1))
-                LinearKeyframe(CGFloat(0), duration: popup ? 0.18 : 0.22,
-                               timingCurve: .bezier(startControlPoint: popup ? .init(x: 0.25, y: 0.6) : .init(x: 0.22, y: 0.72),
-                                                    endControlPoint: .init(x: popup ? 0.2 : 0.18, y: 1)))
+                LinearKeyframe(CGFloat(spring ? -0.10 : 0), duration: spring ? 0.19 : (popup ? 0.18 : 0.22),
+                               timingCurve: .bezier(startControlPoint: spring ? .init(x: 0.19, y: 0.76) : (popup ? .init(x: 0.25, y: 0.6) : .init(x: 0.22, y: 0.72)),
+                                                    endControlPoint: .init(x: spring ? 0.32 : (popup ? 0.2 : 0.18), y: 1)))
+                LinearKeyframe(CGFloat(0), duration: spring ? 0.07 : 0, timingCurve: .easeInOut)
             }
         if kind == .quickPanel {
             animatedContent
@@ -177,9 +181,14 @@ struct HistorySelection: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        StudioSelection(accent: accent, radius: 12)
+        RoundedRectangle(cornerRadius: 13, style: .continuous)
+            .fill(LinearGradient(colors: [accent.color.opacity(0.16), accent.color.opacity(0.035)],
+                                 startPoint: .leading, endPoint: .trailing))
+            .background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 13))
             .opacity(selected ? 1 : 0)
-            .animation(reduce ? nil : .easeOut(duration: 0.13), value: selected)
+            .scaleEffect(selected || reduce ? 1 : 0.982)
+            .animation(reduce ? nil : .spring(duration: 0.20, bounce: 0.16), value: selected)
+            .allowsHitTesting(false)
     }
 }
 

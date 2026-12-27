@@ -196,7 +196,7 @@ private struct PaletteChrome: ViewModifier {
         } else {
             content
                 // 行内尺寸整体放大后 200 装不下「图标 + 文字 + 快捷键徽章」
-                .frame(width: 260)
+                .frame(width: 272)
                 .modifier(PaletteGlassBackground())
         }
     }
@@ -239,6 +239,10 @@ struct CommandPaletteContent: View {
     var embedded: Bool = false
 
     @State private var selectedIndex = 0
+    @State private var filtering = false
+    @State private var query = ""
+    @FocusState private var filterFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The latest selection change came from the mouse: the list must not scroll under it
     /// (it used to centre the hovered row, which slid another row under the pointer, which
     /// took the selection, which scrolled again — rows mid-list were nearly unclickable).
@@ -299,6 +303,12 @@ struct CommandPaletteContent: View {
     }
 
     private var actions: [CommandAction] {
+        guard item?.isGone != true else { return [] }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty ? availableActions : availableActions.filter { $0.label.localizedCaseInsensitiveContains(term) }
+    }
+
+    private var availableActions: [CommandAction] {
         if selection.count > 1 { return multiSelectionActions }
         var list: [CommandAction] = [.paste]
         if canPasteAndDestroy {
@@ -379,6 +389,7 @@ struct CommandPaletteContent: View {
     /// Digit shortcut to display next to a rule row (1-indexed). Only rules
     /// map to digits 1–5; earlier built-in commands keep their letter keys.
     private func digitForAction(at index: Int) -> String? {
+        guard !filtering else { return nil }
         let action = actions[index]
         guard case .runRule = action else { return nil }
         let ruleIndex = actions[..<index].reduce(0) { count, a in
@@ -400,53 +411,70 @@ struct CommandPaletteContent: View {
         }
     }
 
-    /// 浮层形态才套 ScrollView，且 ScrollViewReader 必须和 selectedIndex 在同一个
-    /// view 里——键盘上下移动焦点时要把焦点项滚进可见区，否则一旦超出一屏，按方向键
-    /// 就等于在盲选。popover 形态高度由系统撑开，不需要滚动。
-    @ViewBuilder
+    // Keep the single-letter commands live until the user explicitly enters search.
     private var paletteBody: some View {
-        if embedded {
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                if filtering {
+                    TextField(L10n.tr("cmd.search"), text: $query)
+                        .accessibilityLabel(L10n.tr("cmd.search"))
+                        .textFieldStyle(.plain)
+                        .focused($filterFocused)
+                        .onAppear { filterFocused = true }
+                    Button { filtering = false; query = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .accessibilityLabel(L10n.tr("quick.close"))
+                    .buttonStyle(.plain)
+                } else {
+                    Button { filtering = true } label: {
+                        Text(L10n.tr("cmd.search")).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .font(.system(size: 14))
+            .padding(.horizontal, 11)
+            .frame(height: 38)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
-                    rowsStack.padding(8)
+                    rowsStack
                 }
                 .onChange(of: selectedIndex) { _, newValue in
                     if selectionFromHover {
                         selectionFromHover = false
                         return
                     }
-                    // Just enough to bring the row into view, like a native list.
-                    withAnimation(.easeOut(duration: 0.12)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
                         proxy.scrollTo(newValue)
                     }
                 }
+                .onChange(of: query) {
+                    selectedIndex = 0
+                    selectionFromHover = false
+                    proxy.scrollTo(0, anchor: .top)
+                }
             }
-        } else {
-            rowsStack.padding(8)
         }
+        .padding(7)
+        .frame(maxHeight: 390)
     }
 
     private var rowsStack: some View {
         VStack(spacing: 1) {
-            // 标题行：告诉用户这一菜单在对哪个对象操作（Raycast 同款）。只在浮层
-            // 形态显示——popover 有指向箭头指明来源，不需要再重复一次。
-            if embedded {
+            if actions.isEmpty {
+                Text(L10n.tr("empty.noResults")).foregroundStyle(.secondary).padding()
+            } else {
                 Text(paletteTitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 2)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 11).frame(height: 32)
             }
             ForEach(Array(actions.enumerated()), id: \.element) { index, action in
-                if index > 0, actions[index - 1].group != action.group {
-                    Divider()
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                }
                 commandRow(action: action, isSelected: selectedIndex == index, index: index)
                     .onTapGesture { execute(action) }
                     .onHover { if $0 { hoverSelect(index) } }
@@ -458,7 +486,7 @@ struct CommandPaletteContent: View {
 
     var body: some View {
         paletteBody
-            .modifier(StudioEntrance(kind: .popup))
+            .modifier(StudioEntrance(kind: .popup, enabled: !embedded, elastic: true))
             .modifier(StudioTint())
             .modifier(PaletteChrome(embedded: embedded))
             .onAppear {
@@ -468,7 +496,10 @@ struct CommandPaletteContent: View {
         }
         // 面板不关而换了条目（父视图带着新 item 重建）时 @State 不会重置，
         // 不重算就会拿上一条的链接 / 码去执行。
-        .onChange(of: item?.itemID) { _, _ in loadEntities() }
+        .onChange(of: item?.itemID) { _, _ in selectedIndex = 0; loadEntities() }
+        .onReceive(NotificationCenter.default.publisher(for: CommandPalettePanel.willClose)) { _ in
+            if embedded { removeKeyMonitor(); removeFlagsMonitor() }
+        }
         .onDisappear {
             removeKeyMonitor()
             removeFlagsMonitor()
@@ -477,7 +508,7 @@ struct CommandPaletteContent: View {
 
     /// 浮层顶部的标题：多选时报条数，单选时用条目标题，都拿不到就退回通用标题。
     private var paletteTitle: String {
-        if isMultiSelected { return L10n.tr("cmd.title") }
+        if isMultiSelected || item?.isGone == true || item?.isSensitive == true { return L10n.tr("cmd.title") }
         if let title = item?.displayTitle, !title.isEmpty { return title }
         return L10n.tr("cmd.title")
     }
@@ -491,27 +522,21 @@ struct CommandPaletteContent: View {
     }
 
     private func commandRow(action: CommandAction, isSelected: Bool, index: Int) -> some View {
-        let isRuleRow: Bool = {
-            if case .runRule = action { return true }
-            return false
-        }()
         let ruleDigit = digitForAction(at: index)
-        // 尺寸整体对齐 Raycast 的 actions 菜单：原来的 11/12/18 三档太局促，
-        // 图标和快捷键徽章挤成一团，视觉上「小气」。
-        return HStack(spacing: 9) {
+        return HStack(spacing: 11) {
             Image(systemName: action.icon)
-                .font(.system(size: 13))
+                .font(.system(size: 14))
                 .frame(width: 18)
                 .foregroundStyle(
-                    action.isDestructive ? .red : (isRuleRow ? .purple : .secondary)
+                    action.isDestructive ? .red : Color.secondary
                 )
             Text(displayLabel(for: action))
-                .font(.system(size: 13))
+                .font(.system(size: 14))
                 .foregroundStyle(action.isDestructive ? .red : .primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 12)
-            if let key = action.shortcutKey ?? ruleDigit {
+            if !filtering, let key = action.shortcutKey ?? ruleDigit {
                 // 独立圆角小方块 + 细描边，而不是一块糊上去的浅灰底
                 Text(key)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
@@ -525,9 +550,7 @@ struct CommandPaletteContent: View {
             }
         }
         .padding(.horizontal, 10)
-        // 5 而不是 8：动作项十几条，行高每多 3pt 就多占 40pt，直接决定「一屏能不能
-        // 望全」——望不全就得滚动，用户就没法扫一眼直接按快捷键。
-        .padding(.vertical, 5)
+        .frame(height: 36)
         .background(HistorySelection(selected: isSelected))
         .contentShape(Rectangle())
     }
@@ -565,6 +588,10 @@ struct CommandPaletteContent: View {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let code = Int(event.keyCode)
             let hasControl = event.modifierFlags.contains(.control)
+            if code == 3, event.modifierFlags.contains(.command) { filtering = true; return nil }
+            if filtering, (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+            if filtering, ![53, 126, 125, 36].contains(code),
+               !(event.modifierFlags.contains(.command) && (code == 40 || code == 13)) { return event }
             switch code {
             case 53: dismiss(); return nil // Esc
             case 40 where event.modifierFlags.contains(.command): dismiss(); return nil // Cmd+K
@@ -585,7 +612,10 @@ struct CommandPaletteContent: View {
                     return nil
                 }
                 return event
-            case 36: execute(actions[selectedIndex]); return nil // Enter
+            case 36:
+                let rows = actions
+                if rows.indices.contains(selectedIndex) { execute(rows[selectedIndex]) }
+                return nil
             default:
                 if let match = actions.first(where: { $0.keyCode == code }) {
                     execute(match); return nil

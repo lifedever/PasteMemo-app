@@ -26,21 +26,24 @@ struct QuickPanelToolbarTests {
             RunLoop.main.run(until: Date().addingTimeInterval(0.12))
         }
         settle()
-        for (index, offset) in [CGFloat(30), 28, 18, 28, 38, 38].enumerated() {
+        let targets: [QuickPanelPresentation] = [.list, .shelf, .window, .shelf, .list, .window]
+        for (index, target) in targets.enumerated() {
+            let offset: CGFloat = [37, 29, 45][index % 3]
+            let inset: CGFloat = [.list: 189, .window: 155, .shelf: 121][target]!
             if index == 2 {
                 panel.orderOut(nil)
                 panel.orderBack(nil)
                 settle()
             }
             // Mouse-down must reach the content, even above the center of the button.
-            // From the trailing edge: More, Pin, Switch, Select.
+            // From the trailing edge: More, Pin, Shelf, Split, List, Select.
             let frame = try #require(content.superview)
             let y = panel.frame.height - offset
-            for inset: CGFloat in [32, 73, 106, 139] {
+            for inset: CGFloat in [38, 75, 121, 155, 189, 222] {
                 let hit = try #require(frame.hitTest(NSPoint(x: panel.frame.width - inset, y: y)))
                 try #require(hit.isDescendant(of: content))
             }
-            let point = NSPoint(x: panel.frame.width - 106, y: y)
+            let point = NSPoint(x: panel.frame.width - inset, y: y)
             let before = controller.presentation
             for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
                 let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
@@ -50,8 +53,9 @@ struct QuickPanelToolbarTests {
             }
             settle()
             try #require(controller.presentation != before)
+            #expect(controller.presentation == target)
             #expect(QuickPanelSettings.presentation == controller.presentation)
-            #expect(panel.isMovableByWindowBackground == (controller.presentation == .window))
+            #expect(panel.isMovableByWindowBackground == (controller.presentation != .shelf))
         }
     }
 }

@@ -113,7 +113,7 @@ struct ClipRowLayoutTests {
         db.mainContext.insert(item)
         let regular = try render(QuickClipRow(item: item, isSelected: false).modelContainer(db))
         let compact = try render(QuickClipRow(item: item, isSelected: true, compact: true, pickNumber: 1).modelContainer(db))
-        #expect(regular.pixelsHigh == 60)
-        #expect(compact.pixelsHigh == 44)
+        #expect(regular.pixelsHigh == 54)
+        #expect(compact.pixelsHigh == 47)
     }
 }

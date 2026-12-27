@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum PanelChrome {
+    /// 40 pt controls, 12 pt edge distance and 9 pt breathing room for the last row.
+    static let clearance: CGFloat = 61
+}
+
 // Chrome shared by the quick panel and the windows built like it (the standalone split
 // window): the footer's key labels, its glass capsule, the hover state of clickable keys.
 
@@ -26,14 +31,16 @@ struct HoverHighlight: ViewModifier {
 struct GlassSurface<S: Shape>: ViewModifier {
     let shape: S
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
 
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
+        if opaque {
+            content.background(Color(nsColor: .controlBackgroundColor), in: shape)
+        } else if #available(macOS 26.0, *) {
             content
                 .glassEffect(.regular, in: shape)
                 .background((scheme == .dark ? Color.pm(0x393a40) : .white).opacity(0.34), in: shape)
                 .overlay(shape.stroke(.primary.opacity(0.07), lineWidth: 0.7).allowsHitTesting(false))
-                .shadow(color: .black.opacity(0.075), radius: 2.5, y: 1.5)
         } else {
             content
                 .background(.regularMaterial, in: shape)

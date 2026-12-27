@@ -108,8 +108,10 @@ struct QuickPreviewPane: View {
     private var details: some View {
         VStack(spacing: 0) {
             quickContentArea
-            Divider().opacity(0.4).padding(.horizontal, 18)
+                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             propertiesSection
+                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
+                .padding(.top, 10)
         }
     }
 

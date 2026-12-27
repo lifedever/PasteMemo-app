@@ -3,15 +3,7 @@ import SwiftUI
 
 /// ⌘K 快捷操作菜单的独立浮窗。
 ///
-/// 为什么不是面板内的 SwiftUI overlay：overlay 画在面板视图树里，必然被窗口边界
-/// 裁掉。而菜单的定位原则是「左边缘不压住列表条目」，于是
-///   - 窄窗口（无预览区）：列表铺满宽度，菜单必然整个落在窗口外
-///   - 宽窗口：菜单比预览区宽时，也有一部分落在窗口外
-/// 两种情况都要求能越过边界，只有独立窗口做得到。
-///
-/// 附带解决了另一个死结：菜单高度接近面板高度时，窗口内没有垂直活动空间，
-/// clamp 会把它一路顶到面板顶部、看着完全不跟随选中行；屏幕比面板高得多，
-/// 挪到屏幕坐标系里就有地方可去了。
+/// 普通窗口的菜单从操作胶囊或右上角展开；贴边条保留向屏幕中心展开的独立窗口。
 ///
 /// 玻璃与投影，三条规则全部是 macOS 26.6 上实测出来的：
 ///   - 卡片必须是 key window。非 key 时 `.glassEffect` 在这个子窗口里只有主面板第二次
@@ -36,16 +28,17 @@ final class CommandPalettePanel {
     private var occlusionObserver: NSObjectProtocol?
     /// 投影窗口比卡片大出的一圈，容纳投影的散射范围。
     private static let shadowPad: CGFloat = DiffuseShadow.pad
-    private static let cornerRadius: CGFloat = 16
+    static let cornerRadius: CGFloat = 20
+    static let willClose = Notification.Name("PasteMemo.paletteWillClose")
+    private var departing: (card: NSPanel, shadow: NSPanel?)?
+    private var opensDown = false
+    private var generation = 0
 
     /// 主面板的 resignKey 监听用它判断「key 是被自家菜单拿走的」，不当成用户点了别处。
     var panelWindow: NSWindow? { panel }
 
-    /// 锚点（屏幕坐标）存在这里而不是 SwiftUI 的 @State：@State 赋值不会在同一个
-    /// 调用栈里生效，而上报和「⌘K 打开」两条路径会在同一轮里先后调用定位，用 @State
-    /// 必然有一条读到上一轮的旧坐标，把另一条算对的位置覆盖掉。
-    private(set) var anchorRow: CGRect = .zero
-    private(set) var anchorList: CGRect = .zero
+    // 贴边条滑入时屏幕坐标会变化，只存窗口内的卡片位置。
+    var shelfCard: CGRect = .zero
     private var resignKeyObserver: NSObjectProtocol?
     /// Clicks outside the card close it, as for any menu: inside the app (the quick panel's
     /// list, …) via the local monitor, in other apps via the global one.
@@ -61,49 +54,22 @@ final class CommandPalettePanel {
         return Date().timeIntervalSince(closedByClickAt) < 0.5
     }
 
-    /// 菜单相对锚点放在哪：列表右侧（窗口形态），或贴边条里选中卡片的下方 / 上方
-    enum AnchorStyle {
-        case besideList
-        /// 贴顶的贴边条：挂在卡片下面
-        case belowRow
-        /// 贴底的贴边条：挂在卡片上面
-        case aboveRow
-    }
-    private(set) var anchorStyle: AnchorStyle = .besideList
-
-    /// 锚点是窗口内坐标时为 true（贴边条），显示时再按父窗口当前位置换算成屏幕坐标
-    private var anchorIsInWindow = false
-
-    func updateAnchor(row: CGRect, list: CGRect, style: AnchorStyle = .besideList) {
-        anchorRow = row
-        anchorList = list
-        anchorStyle = style
-        anchorIsInWindow = false
-    }
-
-    /// 贴边条用：锚点给窗口内坐标（AppKit，原点左下）。窗口从屏幕外滑进来，布局时换算的
-    /// 屏幕坐标会过期，所以等菜单真要显示时才换算。
-    func updateAnchor(rowInWindow: CGRect, listInWindow: CGRect, style: AnchorStyle) {
-        anchorRow = rowInWindow
-        anchorList = listInWindow
-        anchorStyle = style
-        anchorIsInWindow = true
-    }
     private init() {}
 
     var isVisible: Bool { panel?.isVisible == true }
 
-    /// 显示菜单。`rowOnScreen` / `listOnScreen` 均为屏幕坐标（AppKit 原点在左下）。
     func show<Content: View>(
         content: Content,
         width: CGFloat,
         maxHeight: CGFloat,
         parent: NSWindow,
+        fromToolbar: Bool,
+        shelfDock: ShelfPlacement.Dock?,
         onDismiss: @escaping () -> Void
     ) {
-        let rowOnScreen = anchorIsInWindow ? parent.convertToScreen(anchorRow) : anchorRow
-        let listOnScreen = anchorIsInWindow ? parent.convertToScreen(anchorList) : anchorList
+        finishDeparture()
         self.onDismiss = onDismiss
+        opensDown = shelfDock.map { $0 == .top } ?? fromToolbar
 
         // 先量内容本身的高度，窗口必须和卡片一样高：窗口比卡片高出的那截在 key
         // 窗口里会被铺上玻璃底，看着像卡片下面多出一块。
@@ -129,7 +95,17 @@ final class CommandPalettePanel {
         hosting.layer?.cornerRadius = Self.cornerRadius
         hosting.layer?.masksToBounds = true
 
-        let frame = frameFor(size: contentSize, rowOnScreen: rowOnScreen, listOnScreen: listOnScreen, parentFrame: parent.frame)
+        let frame = shelfDock == nil
+            ? Self.actionFrame(size: contentSize, parent: parent.frame, screen: parent.screen?.visibleFrame ?? parent.frame, toolbar: fromToolbar)
+            : frameNextToCard(size: contentSize, card: parent.convertToScreen(shelfCard))
+        // Repeated layout reports reposition the existing host without resetting its filter or animation.
+        if let panel, panel.isVisible, let current = panel.contentView as? NSHostingView<AnyView> {
+            current.rootView = AnyView(content)
+            panel.setFrame(frame, display: false)
+            shadowPanel?.setFrame(frame.insetBy(dx: -Self.shadowPad, dy: -Self.shadowPad), display: false)
+            return
+        }
+        generation += 1
 
         // 投影窗口先挂、先 orderFront，卡片窗口随后压在它上面。两个都是主面板的
         // 子窗口，面板移动/关闭时自动跟随。
@@ -153,10 +129,10 @@ final class CommandPalettePanel {
             // 作为子窗口挂上去：主面板移动/关闭时自动跟随，不用自己监听。
             parent.addChildWindow(panel, ordered: .above)
         }
+        self.panel = panel
         panel.makeKeyAndOrderFront(nil)
         panel.order(.above, relativeTo: shadowPanel.windowNumber)
         attachContent(hosting, to: panel)
-        self.panel = panel
         installClickMonitors()
 
         QuickPanelWindowController.shared.setPaletteHoldsKey(true)
@@ -166,8 +142,10 @@ final class CommandPalettePanel {
             resignKeyObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didResignKeyNotification, object: panel, queue: .main
             ) { [weak panel] _ in
-                guard let panel, let parent = panel.parent, NSApp.keyWindow !== parent else { return }
-                QuickPanelWindowController.shared.handleResignKey()
+                MainActor.assumeIsolated {
+                    guard let panel, let parent = panel.parent, NSApp.keyWindow !== parent else { return }
+                    QuickPanelWindowController.shared.handleResignKey()
+                }
             }
         }
     }
@@ -188,9 +166,10 @@ final class CommandPalettePanel {
             NotificationCenter.default.removeObserver(occlusionObserver)
             self.occlusionObserver = nil
         }
+        let ticket = generation
         if panel.occlusionState.contains(.visible) {
             DispatchQueue.main.async { [weak self, weak panel] in
-                guard let panel else { return }
+                guard let panel, self?.generation == ticket else { return }
                 self?.present(hosting, in: panel)
             }
             return
@@ -198,12 +177,14 @@ final class CommandPalettePanel {
         occlusionObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main
         ) { [weak self, weak panel] _ in
-            guard let panel, panel.occlusionState.contains(.visible) else { return }
-            if let obs = self?.occlusionObserver {
-                NotificationCenter.default.removeObserver(obs)
-                self?.occlusionObserver = nil
+            MainActor.assumeIsolated {
+                guard let panel, self?.generation == ticket, panel.occlusionState.contains(.visible) else { return }
+                if let obs = self?.occlusionObserver {
+                    NotificationCenter.default.removeObserver(obs)
+                    self?.occlusionObserver = nil
+                }
+                self?.present(hosting, in: panel)
             }
-            self?.present(hosting, in: panel)
         }
     }
 
@@ -212,40 +193,57 @@ final class CommandPalettePanel {
     /// 玻璃被看到，卡片和内容像是分两次出现。两帧（约 33ms）够采样完成。
     private static let glassSettleDelay: TimeInterval = 0.035
 
-    /// 挂上内容并做一个短促的入场：窗口透明度 0→1 加内容层 0.96→1 的缩放，120ms
-    /// easeOut。透明度走窗口服务器、缩放只动图层 transform，都不会把玻璃拖进离屏
-    /// 渲染。透明度在同一轮里先归零再挂内容，中间不会画出一帧全亮的卡片。
-    private func present(_ hosting: NSView, in panel: NSPanel) {
-        panel.alphaValue = 0
-        shadowPanel?.alphaValue = 0
-        panel.contentView = hosting
-        hosting.wantsLayer = true
-        if let layer = hosting.layer {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            let bounds = hosting.bounds
-            layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
-            layer.transform = CATransform3DMakeScale(0.96, 0.96, 1)
-            CATransaction.commit()
+    // Animate the live glass layer. Its model transform stays at identity for hit testing.
+    static func motion(opening: Bool, down: Bool, size: CGSize) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: "transform")
+        let direction: CGFloat = down ? -1 : 1
+        func pose(_ x: CGFloat, _ y: CGFloat, _ lift: CGFloat) -> NSValue {
+            let offset = (1 - y) * size.height / 2 + lift
+            let translation = CATransform3DMakeTranslation((1 - x) * size.width * 0.25, direction * offset, 0)
+            return NSValue(caTransform3D: CATransform3DScale(translation, x, y, 1))
         }
+        let rest = pose(1, 1, 0)
+        if opening {
+            animation.values = [pose(0.78, 0.68, 14), pose(1.014, 1.021, -2), rest]
+            animation.keyTimes = [0, 0.68, 1]
+            animation.duration = 0.26
+            animation.timingFunctions = [CAMediaTimingFunction(controlPoints: 0.2, 0.68, 0.25, 1),
+                                         CAMediaTimingFunction(name: .easeInEaseOut)]
+        } else {
+            animation.values = [rest, pose(0.85, 0.77, 11)]
+            animation.duration = 0.15
+            animation.timingFunctions = [CAMediaTimingFunction(controlPoints: 0.45, 0, 0.9, 0.65)]
+            animation.fillMode = .forwards
+            animation.isRemovedOnCompletion = false
+        }
+        return animation
+    }
+
+    private func present(_ hosting: NSView, in panel: NSPanel) {
+        guard panel === self.panel else { return }
+        let animate = QuickPanelWindowController.shared.isLaunchAnimationEnabled
+        panel.alphaValue = animate ? 0 : 1
+        shadowPanel?.alphaValue = panel.alphaValue
+        panel.contentView = hosting
+        guard animate else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.glassSettleDelay) { [weak self, weak panel, weak hosting] in
-            // 停留期间被收起了就不动画（hide 已把 contentView 置空）
-            guard let panel, let hosting, panel.contentView === hosting else { return }
+            guard let self, let panel, panel === self.panel, let hosting, panel.contentView === hosting else { return }
+            // NSHostingView 的 layer 锚点由 AppKit 决定。居中后，进出场才能用同一组位移量。
+            if let layer = hosting.layer {
+                let frame = layer.frame
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                layer.position = CGPoint(x: frame.midX, y: frame.midY)
+                CATransaction.commit()
+                let entry = Self.motion(opening: true, down: opensDown, size: hosting.bounds.size)
+                layer.add(entry, forKey: "palette")
+            }
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.12
+                ctx.duration = 0.16
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 1
-                self?.shadowPanel?.animator().alphaValue = 1
-            }
-            if let layer = hosting.layer {
-                let anim = CABasicAnimation(keyPath: "transform")
-                anim.fromValue = CATransform3DMakeScale(0.96, 0.96, 1)
-                anim.toValue = CATransform3DIdentity
-                anim.duration = 0.12
-                anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(anim, forKey: "present")
-                layer.transform = CATransform3DIdentity
+                shadowPanel?.animator().alphaValue = 1
             }
         }
     }
@@ -276,28 +274,54 @@ final class CommandPalettePanel {
         onDismiss()
     }
 
-    func hide() {
-        removeClickMonitors()
-        if let resignKeyObserver {
-            NotificationCenter.default.removeObserver(resignKeyObserver)
-            self.resignKeyObserver = nil
-        }
-        if let shadowPanel {
-            shadowPanel.parent?.removeChildWindow(shadowPanel)
-            shadowPanel.orderOut(nil)
-            shadowPanel.contentView = nil
-            self.shadowPanel = nil
-        }
+    func hide(animated: Bool = true) {
+        if !animated { finishDeparture() }
         guard let panel else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
-        panel.alphaValue = 1
-        // contentView 留着会让 SwiftUI 视图树一直活着（键盘 monitor 也不释放）
-        panel.contentView = nil
+        generation += 1
+        removeClickMonitors()
+        if let observer = occlusionObserver { NotificationCenter.default.removeObserver(observer) }
+        occlusionObserver = nil
+        if let observer = resignKeyObserver { NotificationCenter.default.removeObserver(observer) }
+        resignKeyObserver = nil
+        NotificationCenter.default.post(name: Self.willClose, object: nil)
+        let shadow = shadowPanel
+        departing = (panel, shadow)
         self.panel = nil
+        shadowPanel = nil
         onDismiss = nil
-        // 恢复主面板的 key 资格并把 key 还回去（主面板已收起时它内部会跳过 makeKey）
+        panel.ignoresMouseEvents = true
         QuickPanelWindowController.shared.setPaletteHoldsKey(false)
+        guard animated, panel.isVisible, panel.alphaValue > 0, let layer = panel.contentView?.layer,
+              QuickPanelWindowController.shared.isLaunchAnimationEnabled else {
+            finishDeparture()
+            return
+        }
+        let exit = Self.motion(opening: false, down: opensDown, size: layer.bounds.size)
+        if let current = layer.presentation()?.transform, let last = exit.values?.last {
+            exit.values = [NSValue(caTransform3D: current), last]
+        }
+        layer.add(exit, forKey: "palette")
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = exit.duration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().alphaValue = 0
+            shadow?.animator().alphaValue = 0
+        }, completionHandler: { [weak self, weak panel] in
+            MainActor.assumeIsolated {
+                guard let panel, self?.departing?.card === panel else { return }
+                self?.finishDeparture()
+            }
+        })
+    }
+
+    private func finishDeparture() {
+        guard let old = departing else { return }
+        departing = nil
+        for child in [old.card, old.shadow].compactMap({ $0 }) {
+            child.parent?.removeChildWindow(child)
+            child.orderOut(nil)
+            child.contentView = nil
+        }
     }
 
     private func makePanel() -> NSPanel {
@@ -322,52 +346,12 @@ final class CommandPalettePanel {
         return panel
     }
 
-    /// 主面板底栏占的高度：卡片底边不越过它。卡片压在底栏胶囊（也是玻璃）上时，
-    /// 两块玻璃跨窗口叠合会在卡片下沿渲染出一条方角的玻璃底，看着像卡片多出一块。
-    private static let parentFooterInset: CGFloat = 56
-
-    /// 定位规则：左边缘贴列表右边缘（绝不压住条目），顶部对齐选中行；
-    /// 垂直方向优先留在主面板内部、底栏之上，装不下时才放到整块屏幕里去。
-    private func frameFor(size: NSSize, rowOnScreen: CGRect, listOnScreen: CGRect, parentFrame: CGRect) -> NSRect {
-        if anchorStyle != .besideList {
-            return frameNextToCard(size: size, card: rowOnScreen)
-        }
-        let gap: CGFloat = 8
-        let screen = NSScreen.screens.first { $0.frame.intersects(rowOnScreen) }
-            ?? NSScreen.main
-        let screenVisible = screen?.visibleFrame ?? .zero
-        // 装得下就以「主面板去掉底栏」为边界；装不下（动作很多、面板很矮）再退到
-        // 屏幕可视区，否则卡片会被硬顶到面板顶部、完全不跟随选中行。
-        var parentBounds = parentFrame
-        parentBounds.origin.y += Self.parentFooterInset
-        parentBounds.size.height -= Self.parentFooterInset
-        let fitsInParent = size.height + 2 * gap <= parentBounds.height
-        let visible = fitsInParent ? parentBounds : screenVisible
-
-        var x = listOnScreen.maxX + gap
-        // 右边放不下就翻到列表左侧外面，仍然不压条目
-        if x + size.width > visible.maxX - gap {
-            let flipped = listOnScreen.minX - size.width - gap
-            x = flipped >= visible.minX + gap ? flipped : (visible.maxX - size.width - gap)
-        }
-
-        // AppKit 屏幕坐标原点在左下：顶部对齐选中行 = 菜单 maxY 对齐行 maxY。
-        var y = rowOnScreen.maxY - size.height
-        if fitsInParent {
-            // 面板内只往上滑到装得下为止，不翻转：面板比卡片高不了多少，翻转会把
-            // 卡片一路顶到面板顶部、盖住搜索框和标签栏。
-            if y < visible.minY + gap { y = visible.minY + gap }
-            if y + size.height > visible.maxY - gap { y = visible.maxY - size.height - gap }
-        } else {
-            // 屏幕范围里装不下时**翻转成向上展开**（菜单底边对齐行底边），而不是硬
-            // clamp——硬 clamp 会把菜单一路推到屏幕边上、完全不跟随选中行。这也是
-            // 原生菜单碰到屏幕边缘的行为。两个方向都装不下才贴边。
-            if y < visible.minY + gap { y = rowOnScreen.minY }
-            if y + size.height > visible.maxY - gap { y = visible.maxY - size.height - gap }
-            if y < visible.minY + gap { y = visible.minY + gap }
-        }
-
-        return NSRect(x: x, y: y, width: size.width, height: size.height)
+    static func actionFrame(size: CGSize, parent: CGRect, screen: CGRect, toolbar: Bool) -> CGRect {
+        let x = parent.maxX - size.width - (toolbar ? 21 : 12)
+        let y = toolbar ? parent.maxY - 63 - size.height : parent.minY + 64
+        return CGRect(x: max(screen.minX + 9, min(x, screen.maxX - size.width - 9)),
+                      y: max(screen.minY + 9, min(y, screen.maxY - size.height - 9)),
+                      width: size.width, height: size.height)
     }
 }
 
@@ -380,7 +364,7 @@ extension CommandPalettePanel {
         let visible = screen?.visibleFrame ?? card
         let x = min(max(card.minX, visible.minX + gap), visible.maxX - size.width - gap)
         var y: CGFloat
-        if anchorStyle == .aboveRow {
+        if !opensDown {
             y = card.maxY + gap
             if y + size.height > visible.maxY - gap { y = visible.maxY - gap - size.height }
         } else {

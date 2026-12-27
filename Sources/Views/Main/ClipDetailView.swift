@@ -70,11 +70,11 @@ struct ClipDetailView: View {
     // Keep the properties and OCR in the same reveal scope as the preview.
     private var details: some View {
         VStack(alignment: .leading, spacing: 0) {
-            contentArea.background(Color.primary.opacity(0.016))
-            Divider().opacity(0.55).padding(.horizontal, 22)
+            contentArea
+                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             if item.contentType == .image, ocrEnabled, !useRecognitionButton {
                 ocrCard
-                Divider().opacity(0.3)
+                Spacer().frame(height: 8)
             }
             propertiesCard
             if item.contentType == .image { Spacer(minLength: 0) }
@@ -734,8 +734,10 @@ struct ClipDetailView: View {
         ClipPropertiesView(item: item, fontSize: 12.5, studioImage: item.imageData != nil || item.isSingleFileBackedImage) { path in
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16)
         .padding(.bottom, 16)
     }
 

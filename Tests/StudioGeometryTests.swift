@@ -12,10 +12,10 @@ struct StudioGeometryTests {
         let frame = ShelfPlacement.frame(dock: .bottom, height: ShelfPlacement.height,
                                         visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1020))
         #expect(frame.width == 1728)
-        #expect(frame.height == 53 + 6 + ShelfCardMetrics.height + 14 + 40)
-        #expect(ShelfCardMetrics.height == 151)
+        #expect(frame.height == 66 + 6 + ShelfCardMetrics.height + 61)
+        #expect(ShelfCardMetrics.height == 156)
         #expect(ShelfCardMetrics.metaHeight == 33)
-        #expect([ShelfCardMetrics.narrowWidth, ShelfCardMetrics.mediumWidth, ShelfCardMetrics.wideWidth] == [146, 182, 216])
+        #expect(ShelfCardMetrics.width == 198)
     }
     @Test("Explicit multi-select toggles a row without pasting or intercepting control-click")
     func picking() {

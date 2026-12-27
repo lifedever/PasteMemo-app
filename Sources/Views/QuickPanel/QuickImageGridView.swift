@@ -161,6 +161,7 @@ struct QuickImageGridView<Palette: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Self.hPad)
                 .padding(.vertical, 14)
+                .padding(.bottom, PanelChrome.clearance)
             }
             .hideScrollerTrack()
             .onChange(of: focusedItemID) { _, id in

@@ -148,7 +148,7 @@ struct MainWindowView: View {
         }
         .environment(\.studioAccent, accent)
         .tint(accent.color)
-        .modifier(StudioEntrance())
+        .modifier(StudioEntrance(elastic: true))
         .onChange(of: selectedFilter) {
             picking = false
             selectedItems.removeAll()
@@ -352,32 +352,39 @@ struct MainWindowView: View {
                         }
                     }
                 }
-                .font(.system(size: 13))
-                .padding(.horizontal, 11)
-                .frame(height: 33)
-                .background(Color.primary.opacity(0.055), in: Capsule())
-                .overlay(Capsule().strokeBorder(.primary.opacity(0.08), lineWidth: 0.7))
+                .font(.system(size: 14))
+                .padding(.horizontal, 5)
+                .frame(height: 34)
                 sourceFilter
             }
             .padding(.horizontal, 14)
             .frame(height: 61)
             .background(WindowDragArea())
             clipListView
-            HStack(spacing: 3) {
-                Text("\(selectedFilter.title) · \(store.totalCount) \(L10n.tr("stats.clips"))")
-                    .lineLimit(1).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                StudioIcon(symbol: "checklist", title: L10n.tr("studio.select"), active: picking, size: 28) {
-                    picking.toggle()
-                    lastClickedID = nil
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 8) {
+                        Text("\(selectedFilter.title) · \(store.totalCount) \(L10n.tr("stats.clips"))")
+                            .lineLimit(1).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 12).frame(height: 36)
+                            .modifier(GlassSurface(shape: Capsule()))
+                        Spacer(minLength: 0)
+                        HStack(spacing: 2) {
+                            StudioIcon(symbol: "checklist", title: L10n.tr("studio.select"), active: picking, size: 30) {
+                                picking.toggle()
+                                lastClickedID = nil
+                            }
+                            StudioIcon(symbol: "trash", title: L10n.tr("action.clearAll"), size: 30) { showDeleteConfirm = true }
+                        }
+                        .padding(3)
+                        .modifier(GlassSurface(shape: Capsule()))
+                    }
+                    .padding(12)
                 }
-                StudioIcon(symbol: "trash", title: L10n.tr("action.clearAll"), size: 28) { showDeleteConfirm = true }
-            }
-            .padding(.leading, 18).padding(.trailing, 13)
-            .frame(height: 47)
-            .overlay(alignment: .top) { Divider().opacity(0.65) }
         }
-        .background(Color.pm(scheme == .dark ? 0x27272c : 0xf8f8fb))
+        .background {
+            SettingsBackdrop()
+            Color.pm(scheme == .dark ? 0x1a191d : 0xfaf9f9).opacity(0.84)
+        }
     }
 
     private var sourceFilter: some View {
@@ -584,7 +591,8 @@ struct MainWindowView: View {
             }
             .padding(.horizontal, 13)
             .frame(height: 52)
-            .overlay(alignment: .top) { Divider().padding(.horizontal, 11) }
+            .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 17))
+            .padding(8)
         }
     }
 
@@ -726,7 +734,7 @@ struct MainWindowView: View {
             showCommandPalette: showCommandPalette,
             allowMultipleSelection: true,
             scrollAlignment: .center,
-            itemRowHeight: 57,
+            itemRowHeight: 54,
             headerRowHeight: 28,
             onItemTap: { id in
                 guard let item = historyItemMap[id] else { return }
@@ -769,7 +777,8 @@ struct MainWindowView: View {
                     onAction: { handleMainCommandAction($0, item: item) },
                     onDismiss: { showCommandPalette = false }
                 )
-            }
+            },
+            bottomClearance: PanelChrome.clearance
         )
         .onChange(of: scrollTarget) { _, target in
             guard target != nil else { return }
@@ -789,7 +798,7 @@ struct MainWindowView: View {
             searchText: searchText
         )
             .padding(.horizontal, 10)
-            .frame(height: 55)
+            .frame(height: 52)
             .background(HistorySelection(selected: isSelected))
             .padding(.horizontal, 9)
             .padding(.vertical, 1)
@@ -1626,7 +1635,7 @@ struct ClipItemListRow: View {
     var searchText: String = ""
 
     var body: some View {
-        ClipRow(item: item, isSelected: isSelected, groupIcon: groupIcon, searchText: searchText)
+        ClipRow(item: item, isSelected: isSelected, titleWeight: .regular, groupIcon: groupIcon, searchText: searchText)
             .padding(.vertical, 2)
             .transaction { $0.animation = nil }
     }

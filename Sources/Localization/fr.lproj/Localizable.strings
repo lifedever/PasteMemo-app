@@ -180,9 +180,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "Icône de la barre des menus";
 "settings.quickPanelPosition.windowCenter" = "Centre de la fenêtre active";
 "settings.quickPanelPosition.screenCenter" = "Centre de l'écran";
-"settings.quickPanelPresentation" = "Style du panneau rapide";
-"settings.quickPanelPresentation.window" = "Fenêtre";
-"settings.quickPanelPresentation.shelf" = "Barre de bord";
+"settings.quickPanelPresentation" = "Disposition du panneau";
+"settings.quickPanelPresentation.list" = "Liste seule";
+"settings.quickPanelPresentation.window" = "Liste avec aperçu";
+"settings.quickPanelPresentation.shelf" = "Barre flottante";
+"settings.quickPanelPresentation.list.hint" = "Appuyez sur Espace pour afficher ou masquer l’aperçu.";
+"settings.quickPanelPresentation.window.hint" = "Si la fenêtre est assez large, l’aperçu apparaît à droite. Espace pour agrandir.";
+"settings.quickPanelPresentation.shelf.hint" = "Les éléments s’alignent au bord de l’écran. Espace pour les sélectionner.";
+"quick.expandPreview" = "Agrandir";
 "settings.quickPanelShelfEdge" = "Position de la barre de bord";
 "settings.quickPanelShelfEdge.auto" = "À l’écart de la saisie";
 "settings.quickPanelShelfEdge.bottom" = "Bas de l’écran";
@@ -480,6 +485,7 @@
 
 // Mode relais
 // Palette de commandes
+"cmd.search" = "Rechercher une action…";
 "cmd.title" = "Actions rapides";
 "cmd.paste" = "Coller";
 "cmd.pasteAndDestroy" = "Coller et supprimer";

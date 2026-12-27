@@ -113,7 +113,7 @@ struct QuickPanelPointerTests {
         pointer.moved(to: second)
         if layout == .grid { pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: 210, y: 155))) }
         if layout == .shelf {
-            let gap = 16 + 14 + ShelfCardMetrics.spacing * 1.5 + ShelfCardMetrics.width(for: items[0])
+            let gap = 13 + ShelfCardMetrics.spacing / 2 + ShelfCardMetrics.width
             pointer.moved(to: window.convertPoint(toScreen: CGPoint(x: gap, y: 155)))
             #expect(seen == [items[1].persistentModelID])
         }

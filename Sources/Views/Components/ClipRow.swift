@@ -21,6 +21,7 @@ struct ClipRow: View {
     var searchText: String = ""
     private var compact: Bool { layout == .compact }
     var accessory: ClipRowAccessory = .time
+    var showsInlineSource = false
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
     @AppStorage("imageLinkPreviewEnabled") private var imageLinkPreviewEnabled = true
     @AppStorage("offlineModeEnabled") private var offlineModeEnabled = false
@@ -33,7 +34,7 @@ struct ClipRow: View {
         if item.isGone {
             EmptyView()
         } else {
-            HStack(spacing: layout == .standard ? 10 : 12) {
+            HStack(spacing: compact ? 13 : 10) {
                 if showThumbnail {
                     ZStack(alignment: .topLeading) {
                         thumbnail
@@ -66,13 +67,21 @@ struct ClipRow: View {
                             ocrBadge
                         }
 
+                        if showsInlineSource, let source = item.sourceApp {
+                            Text(source).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1)
+                        }
                         Spacer(minLength: 0)
-                        if case let .shortcut(index?) = accessory {
-                            shortcutBadge(index)
+                        switch accessory {
+                        case .time:
+                            Text(formatTimeAgo(item.lastUsedAt))
+                                .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+                                .fixedSize()
+                        case let .shortcut(index?): shortcutBadge(index)
+                        case .shortcut(nil): EmptyView()
                         }
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: layout == .standard ? 3 : 5) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(displayTitle)
                                 .font(.system(size: layout == .standard ? 13.5 : 14,
@@ -232,7 +241,7 @@ struct ClipRow: View {
     // MARK: - Thumbnail
 
     /// Thumbnail edge length — shrinks in compact so rows can pack tighter.
-    private var thumbSize: CGFloat { compact ? 26 : 36 }
+    private var thumbSize: CGFloat { compact ? 26 : 33 }
 
     // Neutral type symbols share the text tile. Media and sampled colors bypass it.
     private func typeTile(_ glyph: some View) -> some View {

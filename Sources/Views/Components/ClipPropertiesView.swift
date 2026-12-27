@@ -590,7 +590,7 @@ struct ClipPropertiesView: View {
     }
 
     private var propDivider: some View {
-        Divider().opacity(0.15)
+        Color.clear.frame(height: 1)
     }
 
     private func formatDate(_ date: Date) -> String {

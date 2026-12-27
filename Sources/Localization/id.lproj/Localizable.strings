@@ -152,9 +152,14 @@
 "settings.quickPanelPosition.menuBarIcon" = "Ikon bar menu";
 "settings.quickPanelPosition.windowCenter" = "Tengah jendela aktif";
 "settings.quickPanelPosition.screenCenter" = "Tengah layar";
-"settings.quickPanelPresentation" = "Gaya panel cepat";
-"settings.quickPanelPresentation.window" = "Jendela";
-"settings.quickPanelPresentation.shelf" = "Bilah tepi";
+"settings.quickPanelPresentation" = "Tata letak panel";
+"settings.quickPanelPresentation.list" = "Daftar saja";
+"settings.quickPanelPresentation.window" = "Daftar dan pratinjau";
+"settings.quickPanelPresentation.shelf" = "Bilah mengambang";
+"settings.quickPanelPresentation.list.hint" = "Tekan Spasi untuk menampilkan atau menutup pratinjau.";
+"settings.quickPanelPresentation.window.hint" = "Jika jendela cukup lebar, pratinjau muncul di kanan. Tekan Spasi untuk memperbesar.";
+"settings.quickPanelPresentation.shelf.hint" = "Item berjejer di tepi layar. Tekan Spasi untuk memilih.";
+"quick.expandPreview" = "Perbesar";
 "settings.quickPanelShelfEdge" = "Posisi bilah tepi";
 "settings.quickPanelShelfEdge.auto" = "Jauh dari area ketik";
 "settings.quickPanelShelfEdge.bottom" = "Bawah layar";
@@ -699,6 +704,7 @@ Gunakan %@ untuk menempel satu per satu.";
 "backup.nextBackup" = "Cadangan berikutnya";
 
 /* Missing Keys - Command Palette */
+"cmd.search" = "Cari tindakan…";
 "cmd.title" = "Tindakan Cepat";
 "cmd.paste" = "Tempel";
 "cmd.pasteAndDestroy" = "Tempel & Hapus";
