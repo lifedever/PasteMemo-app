@@ -1226,11 +1226,13 @@
 "settings.tabs" = "Панель вкладок";
 
 "appearanceIntro.title" = "Новый облик PasteMemo";
-"appearanceIntro.detail" = "Настройки, главное окно, быстрая вставка, полоса у края и панель эстафеты получили единое оформление с Liquid Glass и новой анимацией.";
+"appearanceIntro.detail" = "Все пять окон объединяют общий цвет акцента, Liquid Glass и новая анимация.";
 "appearanceIntro.recommended" = "Рекомендуем";
-"appearanceIntro.confirm" = "Выбрать этот цвет";
+"appearanceIntro.confirm" = "Применить";
 "appearanceIntro.later" = "Позже";
-"appearanceIntro.hint" = "Цвет акцента можно изменить в разделе «Внешний вид» в настройках.";
+"appearanceIntro.hint" = "Цвет и вид панели быстрой вставки можно изменить в настройках.";
+"appearanceIntro.new" = "Новое";
+"appearanceIntro.reopen" = "Выбор цвета и вида панели…";
 "settings.search.sync" = "Синхронизация";
 
 /* Studio */

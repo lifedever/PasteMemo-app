@@ -20,11 +20,13 @@ enum ShelfIntro {
     }
 
     /// 启动时该怎么处理。纯函数，方便把「全新安装 / 老用户 / 权限丢了 / 看过了」几条路测一遍。
-    nonisolated static func launchAction(seen: Bool, hasCompletedOnboarding: Bool, needsAccessibility: Bool) -> LaunchAction {
+    nonisolated static func launchAction(seen: Bool, hasCompletedOnboarding: Bool,
+                                         needsAccessibility: Bool, includedInGuide: Bool = false) -> LaunchAction {
         if seen { return .nothing }
         if !hasCompletedOnboarding { return .markSeen }
         // 辅助功能权限丢了的老用户这次先处理权限弹窗，介绍留到下次启动
-        if needsAccessibility { return .nothing }
+        // 新版引导已包含贴边条，由它真正显示时再写入已看标记。
+        if needsAccessibility || includedInGuide { return .nothing }
         return .present
     }
 
@@ -33,7 +35,8 @@ enum ShelfIntro {
         let action = launchAction(
             seen: defaults.bool(forKey: seenKey),
             hasCompletedOnboarding: hasCompletedOnboarding,
-            needsAccessibility: needsAccessibility
+            needsAccessibility: needsAccessibility,
+            includedInGuide: AppearanceIntro.shared.includesShelfIntro
         )
         switch action {
         case .present:

@@ -140,7 +140,7 @@ struct SettingsReviewTests {
             let strings = try #require(NSDictionary(contentsOf: url) as? [String:String])
             if lang.code.hasPrefix("zh") { #expect(strings["settings.accent.orange"] == "柑橘橙") }
             let keys = ["appearanceIntro.title","appearanceIntro.detail","appearanceIntro.recommended",
-                        "appearanceIntro.confirm","appearanceIntro.later","appearanceIntro.hint","settings.search.sync"]
+                        "appearanceIntro.confirm","appearanceIntro.later","appearanceIntro.hint","appearanceIntro.new","appearanceIntro.reopen","settings.search.sync"]
             let missing = keys.filter { (strings[$0] ?? "").isEmpty }
             #expect(missing.isEmpty, "\(lang.code) \(missing)")
         }

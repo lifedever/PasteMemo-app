@@ -1226,11 +1226,13 @@ Gunakan %@ untuk menempel satu per satu.";
 "settings.tabs" = "Bar tab";
 
 "appearanceIntro.title" = "Tampilan baru PasteMemo";
-"appearanceIntro.detail" = "Pengaturan, jendela utama, Tempel Cepat, bilah tepi, dan mode Relay kini tampil seragam dengan Liquid Glass dan animasi baru.";
+"appearanceIntro.detail" = "Kelima jendela kini menggunakan warna aksen, Liquid Glass, dan animasi yang sama.";
 "appearanceIntro.recommended" = "Disarankan";
-"appearanceIntro.confirm" = "Gunakan warna ini";
+"appearanceIntro.confirm" = "Terapkan";
 "appearanceIntro.later" = "Nanti saja";
-"appearanceIntro.hint" = "Warna aksen dapat diubah kapan saja di Pengaturan pada bagian Tampilan.";
+"appearanceIntro.hint" = "Warna dan tata letak Tempel Cepat dapat diubah di Pengaturan.";
+"appearanceIntro.new" = "Baru";
+"appearanceIntro.reopen" = "Panduan Warna dan Tata Letak…";
 "settings.search.sync" = "Sinkronisasi";
 
 /* Studio */

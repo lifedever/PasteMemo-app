@@ -1254,11 +1254,13 @@
 "settings.tabs" = "탭 막대";
 
 "appearanceIntro.title" = "새로워진 PasteMemo";
-"appearanceIntro.detail" = "설정, 메인 윈도우, 빠른 붙여넣기, 가장자리 바, 릴레이 패널에 Liquid Glass와 새로운 애니메이션을 적용해 디자인을 통일했습니다.";
+"appearanceIntro.detail" = "다섯 개의 윈도우에 같은 강조 색상과 Liquid Glass, 새로운 애니메이션을 적용했습니다.";
 "appearanceIntro.recommended" = "추천";
-"appearanceIntro.confirm" = "이 색상 사용";
+"appearanceIntro.confirm" = "이대로 사용";
 "appearanceIntro.later" = "나중에";
-"appearanceIntro.hint" = "강조 색상은 설정의 모양에서 언제든지 변경할 수 있습니다.";
+"appearanceIntro.hint" = "설정에서 색상과 빠른 붙여넣기 레이아웃을 언제든지 바꿀 수 있습니다.";
+"appearanceIntro.new" = "신규";
+"appearanceIntro.reopen" = "색상 및 레이아웃 안내…";
 "settings.search.sync" = "동기화";
 
 /* Studio */

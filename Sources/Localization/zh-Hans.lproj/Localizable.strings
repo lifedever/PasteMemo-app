@@ -1200,11 +1200,13 @@
 "settings.tabs" = "标签栏";
 
 "appearanceIntro.title" = "PasteMemo 的新外观";
-"appearanceIntro.detail" = "主窗口、设置、快捷面板、贴边条和接力面板\n采用统一的配色、液态玻璃和交互动效。";
+"appearanceIntro.detail" = "五个窗口采用统一的配色、液态玻璃和动效。";
 "appearanceIntro.recommended" = "推荐";
 "appearanceIntro.confirm" = "就用这个";
 "appearanceIntro.later" = "以后再说";
-"appearanceIntro.hint" = "可随时在「设置」的「外观」中更改强调色。";
+"appearanceIntro.hint" = "配色和快捷面板布局可随时在「设置」中更改。";
+"appearanceIntro.new" = "新";
+"appearanceIntro.reopen" = "配色与布局引导…";
 "settings.search.sync" = "同步";
 
 /* Studio */
