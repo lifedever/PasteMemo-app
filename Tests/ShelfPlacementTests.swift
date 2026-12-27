@@ -57,25 +57,29 @@ struct ShelfPlacementTests {
         #expect(ShelfPlacement.dock(preference: .auto, anchor: CGPoint(x: 2000, y: 300), visibleFrame: external) == .bottom)
     }
 
-    @Test("贴底：两边留边距，底边离程序坞一个间隙")
+    @Test("贴底：窄屏左右铺满，底边离程序坞一个间隙")
     func bottomFrame() {
         let narrow = CGRect(x: 0, y: 70, width: 1024, height: 768)
         let frame = ShelfPlacement.frame(dock: .bottom, height: 236, visibleFrame: narrow)
-        #expect(frame == CGRect(x: 10, y: 78, width: 1004, height: 236))
+        #expect(frame == CGRect(x: 0, y: 78, width: 1024, height: 236))
     }
 
     @Test("贴顶：顶边离菜单栏一个间隙")
     func topFrame() {
         let frame = ShelfPlacement.frame(dock: .top, height: 236, visibleFrame: visible)
         #expect(frame.maxY == visible.maxY - ShelfPlacement.edgeGap)
-        #expect(frame.midX == visible.midX)
+        #expect(frame.minX == visible.minX)
+        #expect(frame.maxX == visible.maxX)
     }
 
-    @Test("宽屏限宽并居中")
-    func wideScreenCapsWidthAndCenters() {
-        let ultrawide = CGRect(x: 0, y: 0, width: 3440, height: 1400)
-        let frame = ShelfPlacement.frame(dock: .bottom, height: 236, visibleFrame: ultrawide)
-        #expect(frame.width == ShelfPlacement.maxWidth)
-        #expect(frame.midX == ultrawide.midX)
+    @Test("自动选边：外接宽屏左右铺满可用区域，避开侧面程序坞")
+    func fullWidthOnExternalScreen() {
+        let visible = CGRect(x: -3370, y: -98, width: 3370, height: 1400)
+        for y in [0, 800] {
+            let dock = ShelfPlacement.dock(preference: .auto, anchor: CGPoint(x: -900, y: y), visibleFrame: visible)
+            let frame = ShelfPlacement.frame(dock: dock, height: ShelfPlacement.height, visibleFrame: visible)
+            #expect(frame.minX == visible.minX)
+            #expect(frame.maxX == visible.maxX)
+        }
     }
 }
