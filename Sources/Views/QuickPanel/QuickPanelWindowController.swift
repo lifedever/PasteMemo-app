@@ -143,15 +143,6 @@ class PanelHostView: NSView {
     }
 }
 
-/// Transparent view that absorbs titlebar clicks so they become background drags
-private class DragOnlyView: NSView {
-    override var mouseDownCanMoveWindow: Bool { true }
-    override func mouseDown(with event: NSEvent) {
-        // Don't call super — prevent system titlebar drag handling
-        window?.performDrag(with: event)
-    }
-}
-
 @MainActor
 final class QuickPanelWindowController {
     static let shared = QuickPanelWindowController()
@@ -630,16 +621,7 @@ final class QuickPanelWindowController {
         panel.hidesOnDeactivate = false
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        Self.hideWindowButtons(of: panel)
-
-        // Cover the titlebar with a draggable view so clicks there
-        // go through isMovableByWindowBackground instead of system titlebar handling
-        let titlebarCover = NSTitlebarAccessoryViewController()
-        titlebarCover.layoutAttribute = .top
-        let coverView = DragOnlyView(frame: NSRect(x: 0, y: 0, width: 0, height: 1))
-        coverView.autoresizingMask = [.width]
-        titlebarCover.view = coverView
-        panel.addTitlebarAccessoryViewController(titlebarCover)
+        Self.hideTitlebar(of: panel)
 
         let hostingView = hosting.view
         hostingView.translatesAutoresizingMaskIntoConstraints = false
@@ -751,9 +733,6 @@ final class QuickPanelWindowController {
         switch presentation {
         case .shelf:
             (panel as? KeyablePanel)?.allowsOffscreenFrame = true
-            // 贴边条的顶栏整个落在（隐藏的）标题栏那一截里：标题栏会先截走点击，标签点不动，
-            // 按住还能把整条拖走。藏起标题栏、禁止拖动窗口。
-            titlebarContainer(of: panel)?.isHidden = true
             panel.isMovable = false
             panel.isMovableByWindowBackground = false
             panel.styleMask.remove(.resizable)
@@ -761,12 +740,9 @@ final class QuickPanelWindowController {
             panel.minSize = NSSize(width: MIN_WIDTH, height: ShelfPlacement.height)
         case .window:
             (panel as? KeyablePanel)?.allowsOffscreenFrame = false
-            titlebarContainer(of: panel)?.isHidden = false
             panel.isMovable = true
             panel.isMovableByWindowBackground = true
             panel.styleMask.insert(.resizable)
-            // 改 styleMask 会让系统重建标题栏按钮，新建的红绿灯是显示状态，得重新藏一次
-            Self.hideWindowButtons(of: panel)
             panel.minSize = NSSize(width: MIN_WIDTH, height: MIN_HEIGHT)
             // 上一次是贴边条时，窗口还是条的尺寸
             let saved = NSSize(width: panelWidth, height: panelHeight)
@@ -775,18 +751,17 @@ final class QuickPanelWindowController {
                 syncShadow(to: panel)
             }
         }
+        // 切换 resizable 时 AppKit 可能重建标题栏。
+        Self.hideTitlebar(of: panel)
     }
 
-    /// 藏起红绿灯。styleMask 每改一次系统都会重建这三个按钮（默认显示），改完要再调一次。
-    private static func hideWindowButtons(of panel: NSPanel) {
+    /// 两种形态都由内容区绘制顶栏。透明的系统标题栏仍会截走按钮点击，
+    /// 普通窗口的空白处拖动由 isMovableByWindowBackground 处理。
+    private static func hideTitlebar(of panel: NSPanel) {
+        panel.standardWindowButton(.closeButton)?.superview?.superview?.isHidden = true
         for type: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
             panel.standardWindowButton(type)?.isHidden = true
         }
-    }
-
-    /// 标题栏那一层（红绿灯所在的容器）。按钮都藏着，但它照样接住落在窗口顶部那一截的点击。
-    private func titlebarContainer(of panel: NSPanel) -> NSView? {
-        panel.standardWindowButton(.closeButton)?.superview?.superview
     }
 
     /// 把贴边条放到所在屏幕的顶边或底边，返回贴的是哪条边。
