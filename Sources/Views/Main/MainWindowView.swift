@@ -127,7 +127,13 @@ struct MainWindowView: View {
                 .background(MainSplitSizing(showsSidebar: showsSidebar))
                 .ignoresSafeArea(.container, edges: .top)
             VStack(spacing: 0) {
-                detailHeader
+                if selectedItem == nil {
+                    MainWindowControls(clipboardManager: clipboardManager)
+                        .padding(.horizontal, 22)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .frame(height: 61)
+                        .background(WindowDragArea())
+                }
                 detailView
             }
             .frame(minWidth: 270, maxWidth: .infinity, maxHeight: .infinity)
@@ -390,51 +396,6 @@ struct MainWindowView: View {
         .frame(width: 32, height: 32)
         .modifier(GlassSurface(shape: Circle()))
         .accessibilityLabel(L10n.tr("studio.source")).help(L10n.tr("studio.source"))
-    }
-
-    private var detailHeader: some View {
-        HStack(spacing: 8) {
-            if let item = selectedItem, !item.isGone {
-                Text(item.contentType.label)
-                    .font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 0)
-                HStack(spacing: 1) {
-                    StudioIcon(symbol: item.isPinned ? "pin.fill" : "pin",
-                               title: L10n.tr(item.isPinned ? "action.unpin" : "action.pin"),
-                               active: item.isPinned) {
-                        item.isPinned.toggle()
-                        ClipItemStore.saveAndNotify(modelContext)
-                        selectedItems.removeAll()
-                    }
-                    StudioIcon(symbol: "eye", title: L10n.tr("quick.preview")) {
-                        QuickLookHelper.shared.toggle(item: item)
-                    }
-                    .disabled(item.isSensitive && !OptionKeyMonitor.shared.isOptionPressed)
-                    StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: showCommandPalette) {
-                        showCommandPalette.toggle()
-                    }
-                }
-                .modifier(GlassSurface(shape: Capsule()))
-            } else {
-                Spacer()
-            }
-            HStack(spacing: 1) {
-                StudioIcon(symbol: clipboardManager.isPaused ? "play" : "pause",
-                           title: L10n.tr(clipboardManager.isPaused ? "menu.resume" : "menu.pause"),
-                           active: clipboardManager.isPaused) { clipboardManager.togglePause() }
-                    .disabled(RelayManager.shared.isActive)
-                StudioIcon(symbol: "arrow.right.arrow.left",
-                           title: L10n.tr(RelayManager.shared.isActive ? "relay.exitRelay" : "relay.startRelay"),
-                           active: RelayManager.shared.isActive) {
-                    if RelayManager.shared.isActive { RelayManager.shared.deactivate() }
-                    else { RelayManager.shared.activate() }
-                }
-            }
-            .modifier(GlassSurface(shape: Capsule()))
-        }
-        .padding(.horizontal, 22)
-        .frame(height: 61)
-        .background(WindowDragArea())
     }
 
     // MARK: - Sidebar
@@ -1380,7 +1341,8 @@ struct MainWindowView: View {
     @ViewBuilder
     private var detailView: some View {
         if selectedItems.count == 1, let item = selectedItem {
-            ClipDetailView(item: item, clipboardManager: clipboardManager)
+            ClipDetailView(item: item, clipboardManager: clipboardManager,
+                           showCommandPalette: $showCommandPalette, onPinChange: { selectedItems.removeAll() })
                 .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
                                                           remove: removeFromGroup, create: showNewGroupAlert))
         } else if selectedItems.count > 1 {

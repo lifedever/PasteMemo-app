@@ -3,9 +3,31 @@ import SwiftData
 import AppKit
 import AVFoundation
 
+struct MainWindowControls: View {
+    @ObservedObject var clipboardManager: ClipboardManager
+
+    var body: some View {
+        HStack(spacing: 1) {
+            StudioIcon(symbol: clipboardManager.isPaused ? "play" : "pause",
+                       title: L10n.tr(clipboardManager.isPaused ? "menu.resume" : "menu.pause"),
+                       active: clipboardManager.isPaused) { clipboardManager.togglePause() }
+                .disabled(RelayManager.shared.isActive)
+            StudioIcon(symbol: "arrow.right.arrow.left",
+                       title: L10n.tr(RelayManager.shared.isActive ? "relay.exitRelay" : "relay.startRelay"),
+                       active: RelayManager.shared.isActive) {
+                if RelayManager.shared.isActive { RelayManager.shared.deactivate() }
+                else { RelayManager.shared.activate() }
+            }
+        }
+        .modifier(GlassSurface(shape: Capsule()))
+    }
+}
+
 struct ClipDetailView: View {
     let item: ClipItem
     let clipboardManager: ClipboardManager
+    @Binding var showCommandPalette: Bool
+    let onPinChange: () -> Void
     @Environment(\.modelContext) private var modelContext
     @Environment(\.studioAccent) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -23,6 +45,7 @@ struct ClipDetailView: View {
     var body: some View {
         if item.isGone { EmptyView() } else {
         VStack(alignment: .leading, spacing: 0) {
+            detailHeader
             if item.isSensitive {
                 if isEditing {
                     contentArea
@@ -34,9 +57,6 @@ struct ClipDetailView: View {
             } else {
                 details
             }
-            actionBar
-                .padding(.horizontal, 22)
-                .frame(height: 68)
         }
         .background(Color.pm(scheme == .dark ? 0x232325 : 0xfcfcfd))
         .onChange(of: item.persistentModelID) {
@@ -146,37 +166,107 @@ struct ClipDetailView: View {
         }
     }
 
-    // MARK: - Action Bar
+    // MARK: - Detail toolbar
 
-    private var actionBar: some View {
-        HStack(spacing: 8) {
-            if isEditing {
-                Spacer()
-                editButtons
-            } else {
-                StudioIcon(symbol: "trash", title: L10n.tr("cmd.delete")) {
-                    NotificationCenter.default.post(name: Notification.Name("deleteSelectedFromDetail"), object: nil)
+    private var detailHeader: some View {
+        ViewThatFits(in: .horizontal) {
+            headerRow { primaryActions() }
+            if !isEditing && !item.content.isEmpty {
+                headerRow { primaryActions(compactQueue: true) }
+            }
+            headerRow { primaryActions().labelStyle(.iconOnly) }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    title
+                    Spacer(minLength: 0)
+                    MainWindowControls(clipboardManager: clipboardManager)
+                    itemTools.modifier(GlassSurface(shape: Capsule()))
                 }
-                if isEditableType { editButtons.labelStyle(.iconOnly) }
-                // The ellipsis and context menu both offer Mark Sensitive.
-                if item.isSensitive {
-                    StudioIcon(symbol: "lock.shield.fill", title: L10n.tr("sensitive.unmarkSensitive"),
-                               active: true) {
-                        item.isSensitive = false
-                        ClipItemStore.saveAndNotify(modelContext)
+                .frame(height: 61)
+                HStack(spacing: 8) {
+                    if !isEditing {
+                        mutationTools.modifier(GlassSurface(shape: Capsule()))
+                    }
+                    Spacer(minLength: 0)
+                    ViewThatFits(in: .horizontal) {
+                        primaryActions().fixedSize()
+                        primaryActions().labelStyle(.iconOnly)
                     }
                 }
-                Spacer(minLength: 0)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        if !item.content.isEmpty { relayButton }
-                        copyButton
-                    }.fixedSize()
-                    HStack(spacing: 8) {
-                        if !item.content.isEmpty { relayButton }
-                        copyButton
-                    }.labelStyle(.iconOnly)
+                .padding(.bottom, 12)
+            }
+        }
+        .padding(.horizontal, 22)
+        .background(WindowDragArea())
+    }
+
+    private var title: some View {
+        Text(item.contentType.label)
+            .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+    }
+
+    private func headerRow(@ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            title
+            Spacer(minLength: 0)
+            MainWindowControls(clipboardManager: clipboardManager)
+            HStack(spacing: 1) {
+                if !isEditing { mutationTools }
+                itemTools
+            }
+            .modifier(GlassSurface(shape: Capsule()))
+            trailing().fixedSize()
+        }
+        .frame(height: 61)
+    }
+
+    private var itemTools: some View {
+        HStack(spacing: 1) {
+            StudioIcon(symbol: item.isPinned ? "pin.fill" : "pin",
+                       title: L10n.tr(item.isPinned ? "action.unpin" : "action.pin"),
+                       active: item.isPinned) {
+                item.isPinned.toggle()
+                ClipItemStore.saveAndNotify(modelContext)
+                onPinChange()
+            }
+            StudioIcon(symbol: "eye", title: L10n.tr("quick.preview")) {
+                QuickLookHelper.shared.toggle(item: item)
+            }
+            .disabled(item.isSensitive && !OptionKeyMonitor.shared.isOptionPressed)
+            StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: showCommandPalette) {
+                showCommandPalette.toggle()
+            }
+        }
+    }
+
+    private var mutationTools: some View {
+        HStack(spacing: 1) {
+            StudioIcon(symbol: "trash", title: L10n.tr("cmd.delete")) {
+                NotificationCenter.default.post(name: Notification.Name("deleteSelectedFromDetail"), object: nil)
+            }
+            if isEditableType {
+                StudioIcon(symbol: "pencil", title: L10n.tr("action.edit"), action: enterEditMode)
+            }
+            if item.isSensitive {
+                StudioIcon(symbol: "lock.shield.fill", title: L10n.tr("sensitive.unmarkSensitive"),
+                           active: true) {
+                    item.isSensitive = false
+                    ClipItemStore.saveAndNotify(modelContext)
                 }
+            }
+        }
+    }
+
+    private func primaryActions(compactQueue: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if isEditing {
+                editButtons
+            } else {
+                if !item.content.isEmpty {
+                    if compactQueue { relayButton.labelStyle(.iconOnly) }
+                    else { relayButton }
+                }
+                copyButton
             }
         }
     }
@@ -196,46 +286,37 @@ struct ClipDetailView: View {
                 .background(accent.color.gradient, in: Capsule())
         }
         .buttonStyle(StudioPress())
+        .help(L10n.tr("action.copy"))
     }
 
     private var relayButton: some View {
         Button {
             RelayManager.shared.addToQueue(clipItems: [item])
         } label: {
-            Label(L10n.tr("relay.addToQueue"), systemImage: "arrow.right.arrow.left")
+            Label(L10n.tr("relay.addToQueue"), systemImage: "text.badge.plus")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(scheme == .dark ? Color.white : .pm(0x25252b))
                 .padding(.horizontal, 12).frame(height: 33)
                 .modifier(GlassSurface(shape: Capsule()))
         }
         .buttonStyle(StudioPress())
+        .help(L10n.tr("relay.addToQueue"))
     }
 
     @ViewBuilder
     private var editButtons: some View {
-        if isEditing {
-            Button { saveEdit() } label: {
-                Label(L10n.tr("action.save"), systemImage: "square.and.arrow.down")
-                    .font(.system(size: 12))
-            }
-            .modifier(StudioAction(prominent: true))
-            .controlSize(.small)
-            .disabled(editingContent.isEmpty)
-
-            Button { cancelEdit() } label: {
-                Label(L10n.tr("action.cancel"), systemImage: "arrow.uturn.backward")
-                    .font(.system(size: 12))
-            }
-            .modifier(StudioAction())
-            .controlSize(.small)
-        } else {
-            Button { enterEditMode() } label: {
-                Label(L10n.tr("action.edit"), systemImage: "pencil")
-                    .font(.system(size: 12))
-            }
-            .modifier(StudioAction())
-            .controlSize(.small)
+        Button { cancelEdit() } label: {
+            Label(L10n.tr("action.cancel"), systemImage: "arrow.uturn.backward")
         }
+        .modifier(StudioAction())
+        .help(L10n.tr("action.cancel"))
+
+        Button { saveEdit() } label: {
+            Label(L10n.tr("action.save"), systemImage: "square.and.arrow.down")
+        }
+        .modifier(StudioAction(prominent: true))
+        .disabled(editingContent.isEmpty)
+        .help(L10n.tr("action.save"))
     }
 
     private func enterEditMode() {
@@ -653,8 +734,8 @@ struct ClipDetailView: View {
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         }
         .padding(.horizontal, 22)
-        .padding(.vertical, 8)
-        .background(Color.clear)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
     }
 
     // Keep recognition results inline. With no text yet, expose status and

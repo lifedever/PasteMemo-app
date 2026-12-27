@@ -61,6 +61,11 @@ struct StudioReviewTests {
         #expect(!QuickPanelSettings.defaultTabOrderIDs.contains("pinned"))
     }
 
+    private func detail(_ item: ClipItem) -> ClipDetailView {
+        ClipDetailView(item: item, clipboardManager: .shared,
+                       showCommandPalette: .constant(false), onPinChange: {})
+    }
+
     private func bitmap(_ content: some View) throws -> Data {
         let host = NSHostingView(rootView: content.frame(width: 460, height: 540))
         host.frame = NSRect(x: 0, y: 0, width: 460, height: 540)
@@ -87,8 +92,8 @@ struct StudioReviewTests {
                 return item
             }
             let a = make("alpha"), b = make("bravo")
-            let main = try bitmap(ClipDetailView(item: a, clipboardManager: .shared).modelContainer(db))
-            let other = try bitmap(ClipDetailView(item: b, clipboardManager: .shared).modelContainer(db))
+            let main = try bitmap(detail(a).modelContainer(db))
+            let other = try bitmap(detail(b).modelContainer(db))
             #expect(main == other, "Main \(kind)")
             let quick = try bitmap(QuickPreviewPane(item: a).modelContainer(db))
             let next = try bitmap(QuickPreviewPane(item: b).modelContainer(db))
@@ -123,6 +128,41 @@ struct StudioReviewTests {
         #expect(ImageAspectCache.gridAspect(for: item) == 2)
         let visible = try cell("public")
         #expect(first != visible)
+    }
+
+    @Test("Detail copy action stays in the header at default and minimum column widths")
+    func detailActionsAtTop() throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "Example", contentType: .text)
+        db.mainContext.insert(item)
+        for width: CGFloat in [513, 270] {
+            item.isSensitive = width == 270
+            let content = detail(item)
+                .modelContainer(db).environment(\.studioAccent, .blue)
+                .environment(\.colorScheme, .light)
+                .frame(width: width, height: 500)
+            let host = NSHostingView(rootView: content)
+            host.frame = NSRect(x: 0, y: 0, width: width, height: 500)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            // Look for the broad blue fill of the copy capsule, not its translated label.
+            func hasCopyButton(in range: Range<Int>) -> Bool {
+                let scale = CGFloat(rep.pixelsWide) / width
+                for y in stride(from: range.lowerBound, to: range.upperBound, by: 4) {
+                    var hits = 0
+                    for x in stride(from: Int(width) - 100, to: Int(width), by: 2) {
+                        if let color = rep.colorAt(x: Int(CGFloat(x) * scale), y: Int(CGFloat(y) * scale))?.usingColorSpace(.sRGB),
+                           color.blueComponent > 0.76, color.redComponent < 0.35 { hits += 1 }
+                    }
+                    if hits >= 11 { return true }
+                }
+                return false
+            }
+            #expect(hasCopyButton(in: 0..<(width == 513 ? 61 : 106)))
+            #expect(!hasCopyButton(in: 420..<500))
+        }
     }
 
     @Test("Main controls share the traffic light row, without a second title bar")
