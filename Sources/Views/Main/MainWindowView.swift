@@ -43,7 +43,11 @@ struct MainWindowView: View {
 
     static func configure(_ window: NSWindow) {
         window.toolbarStyle = .unified
-        window.toolbar = NSToolbar(identifier: "MainTrafficLights")
+        // This toolbar only positions the traffic lights. Automatic mode can reserve
+        // 66 pt for labels, swallowing clicks on the entire 61 pt split-view header.
+        let toolbar = NSToolbar(identifier: "MainTrafficLights")
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none

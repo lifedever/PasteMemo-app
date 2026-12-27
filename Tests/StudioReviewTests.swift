@@ -130,6 +130,80 @@ struct StudioReviewTests {
         #expect(first != visible)
     }
 
+    @Test("Main window dispatches clicks to the toolbar in all three layouts",
+          arguments: [1120, 1024, 800])
+    func detailToolbarClick(width: Int) throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let item = ClipItem(content: "Example", contentType: .code)
+        db.mainContext.insert(item)
+        var opened = false
+        let previousLanguage = LanguageManager.shared.current
+        LanguageManager.shared.current = "zh-Hans"
+        defer { LanguageManager.shared.current = previousLanguage }
+        let size = NSSize(width: width, height: 500)
+        let root = HSplitView {
+            Color.clear.frame(width: 191)
+            Color.clear.frame(width: 318)
+            ClipDetailView(item: item, clipboardManager: .shared,
+                           showCommandPalette: Binding(get: { opened }, set: { opened = $0 }), onPinChange: {})
+                .modelContainer(db)
+                .frame(minWidth: 270, maxWidth: .infinity, maxHeight: .infinity).layoutPriority(1)
+                .ignoresSafeArea(.container, edges: .top)
+        }
+        let controller = SettingsRoot.controller(size: size, rootView: root)
+        let window = CallbackWindow(contentRect: .init(origin: .zero, size: size),
+                                    styleMask: SettingsRoot.windowStyle, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.setContentSize(size)
+        MainWindowView.configure(window)
+        window.alphaValue = 0
+        window.setFrameOrigin(CGPoint(x: -12000, y: -12000))
+        window.orderBack(nil)
+        defer { window.close() }
+        window.displayIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let frame = try #require(controller.view.superview)
+        // Button centers in the Chinese layout, in window coordinates.
+        // Wide shows both labels, default only Copy, minimum uses two rows.
+        let moreX: CGFloat = switch width {
+        case 1120: 868
+        case 1024: 854
+        default: 762
+        }
+        let more = NSPoint(x: moreX, y: size.height - 30)
+        let edit = width == 800 ? NSPoint(x: 582, y: size.height - 77)
+                                : NSPoint(x: moreX - 3 * 33, y: more.y)
+
+        func click(_ point: NSPoint) throws {
+            let target = try #require(frame.hitTest(point))
+            try #require(target.isDescendant(of: controller.view))
+            try #require(!(target is DraggableView))
+            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        if width == 1120 {
+            #expect(frame.hitTest(NSPoint(x: 601, y: more.y)) is DraggableView)
+        }
+        try click(more)
+        try #require(opened)
+        try click(more)
+        #expect(!opened)
+        func containsEditor(_ view: NSView) -> Bool {
+            if let text = view as? NSTextView, text.isEditable { return true }
+            return view.subviews.contains(where: containsEditor)
+        }
+        #expect(!containsEditor(controller.view))
+        try click(edit)
+        #expect(containsEditor(controller.view))
+    }
+
     @Test("Detail copy action stays in the header at default and minimum column widths")
     func detailActionsAtTop() throws {
         _ = NSApplication.shared
