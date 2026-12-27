@@ -18,27 +18,10 @@ private let MIN_WIDTH: CGFloat = 360
 private let MIN_HEIGHT: CGFloat = 420
 let PANEL_CORNER_RADIUS: CGFloat = 27
 
-/// 面板染色层的不透明度：盖在 behindWindow 模糊之上，决定背后内容透进来多少。
-/// 取值参照 Raycast：黑底前面板本体跟背景几乎同色，彩色背景前能看到一点光晕。
-/// 浅色偏高，浅色内容前面板要安静，浮在上面的三块玻璃才是层次的来源。
-/// 深色实测（蓝色壁纸前，hudWindow 材质本身在深色下已偏实）：0.82 等于实心、
-/// 0.70 只剩一丝、0.60 能看到背后光晕而面板仍是深的、0.50 就太透。
-private let PANEL_LIGHT_TINT_ALPHA: CGFloat = 0.70
-private let PANEL_DARK_TINT_ALPHA: CGFloat = 0.60
-
-/// 染色层底色 = windowBackgroundColor 朝黑压一档，两种外观都要压、系数不同。
-/// 浅色：windowBackgroundColor 本身接近白，面板叠在浅色内容前会整个发白。
-/// 深色：windowBackgroundColor 停在中灰（约 #323232），浮起元素（tab 滑块、底栏
-/// 胶囊）跟它拉不开明度差；0.4 压到 #1e1e1e，叠在黑底模糊上落到 Raycast 那种
-/// #1c1c1e 的沉黑。
-private let PANEL_LIGHT_DARKEN: CGFloat = 0.05
+/// HUD 自带模糊和染色，这里只控制盖在材质之上的那一层。
+/// 浅色用定稿的暖白，避免窗口底色再混黑后发灰。深色保留原有的压暗比例。
+private let PANEL_TINT_ALPHA: CGFloat = 0.60
 private let PANEL_DARK_DARKEN: CGFloat = 0.40
-
-/// 面板四周 1px 细线。投影是自己画的散射（见 DiffuseShadow），没有系统投影那圈接触线，
-/// 轮廓要自己勾：深色白线、浅色黑线，都压得很淡。
-private let PANEL_DARK_BORDER_ALPHA: CGFloat = 0.12
-private let PANEL_LIGHT_BORDER_ALPHA: CGFloat = 0.25
-
 
 /// Below this width the preview pane is hidden and the list fills the full width.
 let QUICK_PANEL_PREVIEW_BREAKPOINT: CGFloat = 620
@@ -113,8 +96,7 @@ final class KeyablePanel: NSPanel {
     }
 }
 
-/// 面板染色层：铺在 behindWindow 模糊之上、内容之下，把面板底色拉向
-/// windowBackgroundColor，使其跟随外观而非背后内容。
+/// 面板染色层铺在 behindWindow 模糊之上、内容之下，浅色用暖白，深色跟随窗口底色。
 /// 走 updateLayer 而不是一次性写 layer.backgroundColor —— CGColor 是解析过的静态
 /// 颜色，不会自己跟随深浅色切换，直接设一次会把面板永久留在切换前的底色上。
 class PanelTintView: NSView {
@@ -124,11 +106,11 @@ class PanelTintView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let base = NSColor.windowBackgroundColor
-            let darken = isDark ? PANEL_DARK_DARKEN : PANEL_LIGHT_DARKEN
-            let alpha = isDark ? PANEL_DARK_TINT_ALPHA : PANEL_LIGHT_TINT_ALPHA
-            let tuned = base.blended(withFraction: darken, of: .black) ?? base
+            let tuned = isDark
+                ? (base.blended(withFraction: PANEL_DARK_DARKEN, of: .black) ?? base)
+                : NSColor(Color.pm(0xfaf9f9))
             let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            layer?.backgroundColor = tuned.withAlphaComponent(opaque ? 1 : alpha).cgColor
+            layer?.backgroundColor = tuned.withAlphaComponent(opaque ? 1 : PANEL_TINT_ALPHA).cgColor
         }
     }
 }
@@ -138,13 +120,16 @@ class PanelTintView: NSView {
 /// updateLayer 跟随深浅色，理由见 PanelTintView。
 class PanelHostView: NSView {
     override var wantsUpdateLayer: Bool { true }
+    // 仅凭外观名无法识别增强对比度，AppKit 可能仍返回 Aqua。
+    var increaseContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let border: NSColor = isDark
-                ? .white.withAlphaComponent(PANEL_DARK_BORDER_ALPHA)
-                : .black.withAlphaComponent(PANEL_LIGHT_BORDER_ALPHA)
+            // 浅色用反光边缘，增强对比度时保留深色轮廓。
+            let border: NSColor = !isDark && increaseContrast
+                ? .black.withAlphaComponent(0.25)
+                : .white.withAlphaComponent(isDark ? 0.12 : 0.65)
             layer?.borderColor = border.cgColor
         }
     }

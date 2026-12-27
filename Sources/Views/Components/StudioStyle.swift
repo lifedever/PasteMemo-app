@@ -179,12 +179,17 @@ struct HistorySelection: View {
     let selected: Bool
     @Environment(\.studioAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let light = scheme == .light && contrast == .standard
+        let colors = light
+            ? [accent.color.opacity(0.17), accent.color.opacity(0.08)]
+            : [accent.color.opacity(0.16), accent.color.opacity(0.035)]
         RoundedRectangle(cornerRadius: 13, style: .continuous)
-            .fill(LinearGradient(colors: [accent.color.opacity(0.16), accent.color.opacity(0.035)],
-                                 startPoint: .leading, endPoint: .trailing))
-            .background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 13))
+            .fill(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+            .background(.primary.opacity(light ? 0 : 0.075), in: RoundedRectangle(cornerRadius: 13))
             .opacity(selected ? 1 : 0)
             .scaleEffect(selected || reduce ? 1 : 0.982)
             .animation(reduce ? nil : .spring(duration: 0.20, bounce: 0.16), value: selected)

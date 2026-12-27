@@ -4,6 +4,71 @@ import Testing
 
 @MainActor
 struct GlassPanelTests {
+    @Test("浅色面板采用柔白边缘和透光底色，外观切换后恢复深色参数")
+    func panelAppearance() throws {
+        _ = NSApplication.shared
+        let bounds = NSRect(x: 0, y: 0, width: 842, height: 594)
+        final class Surface: PanelHostView {
+            var highContrast = false
+            override var increaseContrast: Bool { highContrast }
+        }
+        let surface = Surface(frame: bounds)
+        let tint = PanelTintView(frame: bounds)
+        surface.wantsLayer = true
+        tint.wantsLayer = true
+        surface.addSubview(tint)
+        for (name, highContrast) in [(NSAppearance.Name.aqua, false), (.darkAqua, false),
+                                     (.aqua, true), (.darkAqua, true), (.aqua, false)] {
+            surface.highContrast = highContrast
+            surface.appearance = NSAppearance(named: name)
+            surface.updateLayer()
+            tint.updateLayer()
+            let edge = try #require(surface.layer?.borderColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) })
+            let fill = try #require(tint.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) })
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+                #expect(fill.alphaComponent == 1)
+            } else {
+                #expect(abs(fill.alphaComponent - 0.60) < 0.01)
+            }
+            if name == .aqua && highContrast {
+                #expect(edge.redComponent < 0.01 && abs(edge.alphaComponent - 0.25) < 0.01)
+            } else if name == .aqua {
+                #expect(fill.redComponent > 0.97 && fill.blueComponent > 0.96)
+                #expect(edge.redComponent > 0.99 && abs(edge.alphaComponent - 0.65) < 0.01)
+            } else {
+                #expect(fill.redComponent < 0.25)
+                #expect(edge.redComponent > 0.99 && abs(edge.alphaComponent - 0.12) < 0.01)
+            }
+        }
+    }
+
+    @Test("浅色历史选中行只用强调色渐变，末端保持可辨认")
+    func lightSelection() throws {
+        _ = NSApplication.shared
+        for accent in SettingsAccent.allCases {
+            let view = HistorySelection(selected: true)
+                .frame(width: 320, height: 54)
+                .background(Color.white)
+                .environment(\.studioAccent, accent)
+                .environment(\.colorScheme, .light)
+            let host = NSHostingView(rootView: view)
+            host.appearance = NSAppearance(named: .aqua)
+            host.frame.size = NSSize(width: 320, height: 54)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let theme = try #require(NSColor(accent.color).usingColorSpace(.sRGB))
+            for (x, amount) in [(0.06, 0.16), (0.94, 0.09)] {
+                let pixel = try #require(rep.colorAt(x: Int(Double(rep.pixelsWide) * x), y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+                let expected = try #require(NSColor.white.usingColorSpace(.sRGB)?.blended(withFraction: amount, of: theme)?.usingColorSpace(.sRGB))
+                let error = max(abs(pixel.redComponent - expected.redComponent),
+                                abs(pixel.greenComponent - expected.greenComponent),
+                                abs(pixel.blueComponent - expected.blueComponent))
+                #expect(error < 0.025, "\(accent) x=\(x) \(pixel) vs \(expected)")
+            }
+        }
+    }
+
     @Test func layouts() throws {
         #expect(QuickPanelPresentation.allCases.map(\.rawValue) == ["list", "window", "shelf"])
         let state = QuickPanelLayoutState(width: 842)

@@ -85,11 +85,45 @@ private struct TabFramesPreferenceKey: PreferenceKey {
 /// 太小会让正常横拖的抖动误判成取消，太大则永远反悔不了。
 private let TAB_DRAG_CANCEL_SLOP: CGFloat = 36
 
+/// 只在内容后面着色。浅色光晕随面板比例缩放，贴边条和窄窗不会被染成整块主色。
+struct QuickPanelLighting: View {
+    @Environment(\.studioAccent) private var accent
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if scheme == .dark {
+            RadialGradient(colors: [accent.color.opacity(0.055), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 420)
+        } else {
+            ZStack {
+                LinearGradient(colors: [.white.opacity(0.024), .clear],
+                               startPoint: .topLeading, endPoint: UnitPoint(x: 0.47, y: 0.47))
+                EllipticalGradient(colors: [accent.color.opacity(0.06), .clear],
+                                   center: .topLeading, endRadiusFraction: 0.82)
+                    .scaleEffect(x: 0.58, y: 0.87, anchor: .topLeading)
+                RadialGradient(colors: [.black.opacity(0.022), .clear],
+                               center: UnitPoint(x: 1.05, y: 1.1), startRadius: 0, endRadius: 380)
+            }
+        }
+    }
+}
+
 struct QuickPanelView: View {
     @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
     @AppStorage(QuickPanelSettings.launchAnimationEnabledKey) private var animatePanel = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var activeInk: Color { accent.ink(dark: colorScheme == .dark) }
+    // 同色文字叠在玻璃选区上容易偏淡。只加深浅色模式的小字和图标，保留强调色本身。
+    private var activeInk: Color {
+        if colorScheme == .dark { return accent.ink(dark: true) }
+        let ink = NSColor(accent.ink(dark: false))
+        return Color(nsColor: ink.blended(withFraction: 0.27, of: .black) ?? ink)
+    }
+    private var toolInk: Color { colorScheme == .dark ? .secondary : .pm(0x54545e) }
+    private var hintInk: Color { colorScheme == .dark ? Color(nsColor: .placeholderTextColor) : toolInk }
+    private var searchIconInk: AnyShapeStyle {
+        colorScheme == .dark ? AnyShapeStyle(.tertiary) : AnyShapeStyle(toolInk)
+    }
+
     @EnvironmentObject var clipboardManager: ClipboardManager
     @EnvironmentObject private var layoutState: QuickPanelLayoutState
     @Environment(\.modelContext) private var modelContext
@@ -406,11 +440,7 @@ struct QuickPanelView: View {
         .overlay(alignment: .bottom) {
             if !isOnSecondaryPage { floatingControls }
         }
-        .background(alignment: .topLeading) {
-            RadialGradient(colors: [accent.color.opacity(0.055), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 420)
-                .allowsHitTesting(false)
-        }
+        .background { QuickPanelLighting().allowsHitTesting(false) }
         .modifier(StudioEntrance(kind: .quickPanel, enabled: animatePanel,
                                      isShelf: layoutState.isShelf, switched: switchedPresentation,
                                      dock: layoutState.shelfDock))
@@ -1020,7 +1050,7 @@ struct QuickPanelView: View {
         return HStack(spacing: layoutState.width < 620 ? 5 : 13) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 18))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(searchIconInk)
                 .frame(width: 23, height: 23)
 
             if let pill {
@@ -1040,7 +1070,7 @@ struct QuickPanelView: View {
                     if searchText.isEmpty, !isIMEComposing {
                         Text(L10n.tr("settings.sample.search"))
                             .font(.system(size: fontSize))
-                            .foregroundStyle(Color(nsColor: .placeholderTextColor))
+                            .foregroundStyle(hintInk)
                             .lineLimit(1)
                             .allowsHitTesting(false)
                     }
@@ -1469,7 +1499,7 @@ struct QuickPanelView: View {
         HStack(spacing: 13) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(searchIconInk)
             if let pill {
                 pillView(for: pill)
             }
@@ -1483,7 +1513,7 @@ struct QuickPanelView: View {
                     if searchText.isEmpty, !isIMEComposing {
                         Text(L10n.tr("settings.sample.search"))
                             .font(.system(size: 16))
-                            .foregroundStyle(Color(nsColor: .placeholderTextColor))
+                            .foregroundStyle(hintInk)
                             .lineLimit(1)
                             .allowsHitTesting(false)
                     }
@@ -1538,7 +1568,7 @@ struct QuickPanelView: View {
                     } label: {
                         Image(systemName: mode.symbol)
                             .font(.system(size: narrow ? 12 : 15, weight: .regular))
-                            .foregroundStyle(active ? accent.ink(dark: colorScheme == .dark) : Color.secondary)
+                            .foregroundStyle(active ? activeInk : toolInk)
                             .frame(width: size, height: 27)
                             .background {
                                 if active {
@@ -1700,6 +1730,7 @@ struct QuickPanelView: View {
                 Image(nsImage: icon).resizable().frame(width: 26, height: 26)
             } else {
                 Image(systemName: "clipboard")
+                    .foregroundStyle(colorScheme == .dark ? Color.primary : toolInk)
             }
             if layoutState.width >= 620 { Text(caption).font(.system(size: 13)) }
         }
@@ -2086,7 +2117,7 @@ struct QuickPanelView: View {
                 pasteTargetLabel
                     .padding(.horizontal, 10)
                     .frame(height: 40)
-                    .modifier(GlassSurface(shape: Capsule()))
+                    .modifier(GlassSurface(shape: Capsule(), floating: true))
                 Spacer(minLength: 0)
                 if let editing = activeEditingItem {
                     editingFooterKeys(for: editing)
@@ -2096,7 +2127,7 @@ struct QuickPanelView: View {
                 } else {
                     studioFooterKeys
                         .padding(4)
-                        .modifier(GlassSurface(shape: Capsule()))
+                        .modifier(GlassSurface(shape: Capsule(), floating: true))
                 }
             }
             .lineLimit(1)
@@ -2162,7 +2193,7 @@ struct QuickPanelView: View {
             }
             .padding(.horizontal, layoutState.width >= 620 ? 10 : 7)
             .frame(height: 32)
-            .foregroundStyle((key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)) ? accent.ink(dark: colorScheme == .dark) : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
+            .foregroundStyle((key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)) ? activeInk : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
             .background(key == "↩" ? accent.color.opacity(0.18) : Color.clear, in: Capsule())
             .contentShape(Rectangle())
         }

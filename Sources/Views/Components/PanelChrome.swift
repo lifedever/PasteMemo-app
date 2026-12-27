@@ -30,6 +30,8 @@ struct HoverHighlight: ViewModifier {
 /// 深浅色和外观切换还全得自己维护。
 struct GlassSurface<S: Shape>: ViewModifier {
     let shape: S
+    // 仅用于悬在滚动内容上的目标和操作胶囊。
+    var floating = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var opaque
 
@@ -37,10 +39,13 @@ struct GlassSurface<S: Shape>: ViewModifier {
         if opaque {
             content.background(Color(nsColor: .controlBackgroundColor), in: shape)
         } else if #available(macOS 26.0, *) {
+            let lightFloat = floating && scheme == .light
+            let base: Color = scheme == .dark ? .pm(0x393a40) : .white
+            let edge: Color = lightFloat ? .white.opacity(0.50) : .primary.opacity(0.07)
             content
                 .glassEffect(.regular, in: shape)
-                .background((scheme == .dark ? Color.pm(0x393a40) : .white).opacity(0.34), in: shape)
-                .overlay(shape.stroke(.primary.opacity(0.07), lineWidth: 0.7).allowsHitTesting(false))
+                .background(base.opacity(lightFloat ? 0.73 : 0.34), in: shape)
+                .overlay(shape.stroke(edge, lineWidth: 0.7).allowsHitTesting(false))
         } else {
             content
                 .background(.regularMaterial, in: shape)
