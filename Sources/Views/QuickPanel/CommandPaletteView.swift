@@ -216,6 +216,7 @@ private struct PaletteGlassBackground: ViewModifier {
 
 struct CommandPaletteContent: View {
     let item: ClipItem?
+    var reveal: PreviewReveal?
     let isMultiSelected: Bool
     /// The selected clips when several are. Non-empty switches the palette to the actions
     /// that act on all of them (`multiSelectionActions`); the main window doesn't pass it.
@@ -345,7 +346,7 @@ struct CommandPaletteContent: View {
         }
         if !isMultiSelected,
            let item,
-           let route = QuickLookHelper.shared.previewRoute(for: item) {
+           let route = QuickLookHelper.shared.previewRoute(for: item, reveal: reveal) {
             list.append(.openInPreview(usesPreviewApp: route == .previewApp))
         }
         // File-based clips always offer "Show in Finder"; plain-text clips do too

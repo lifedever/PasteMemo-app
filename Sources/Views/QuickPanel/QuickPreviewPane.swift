@@ -5,6 +5,7 @@ import AppKit
 struct QuickPreviewPane: View {
     @Environment(\.studioAccent) private var accent
     let item: ClipItem
+    var reveal = PreviewReveal()
     var searchText: String = ""
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
     @AppStorage("richTextPreviewEnabled") private var richTextPreviewEnabled = true
@@ -117,7 +118,7 @@ struct QuickPreviewPane: View {
         if item.isDeleted || item.modelContext == nil { EmptyView() } else {
         Group {
             if item.isSensitive {
-                SensitiveMask { details }.id(item.persistentModelID)
+                SensitiveMask(itemID: item.itemID, reveal: reveal) { details }.id(item.persistentModelID)
             } else {
                 details
             }
@@ -332,12 +333,12 @@ struct QuickPreviewPane: View {
     @ViewBuilder
     private var imagePreview: some View {
         ZoomableClipImagePreview(
-            item: item,
+            item: item, reveal: reveal,
             maxPixelSize: 900,
             thumbnailSize: 180,
             cornerRadius: 13,
             onDoubleClick: {
-                QuickLookHelper.shared.openInPreviewApp(item: item)
+                QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal)
             }
         )
         .pointerCursor()
@@ -542,13 +543,13 @@ struct QuickPreviewPane: View {
 
     private var dataURIImagePreview: some View {
         ZoomableClipImagePreview(
-            item: item,
+            item: item, reveal: reveal,
             supplementalData: dataURIImageData,
             maxPixelSize: 900,
             thumbnailSize: 180,
             cornerRadius: 13,
             onDoubleClick: {
-                QuickLookHelper.shared.openInPreviewApp(item: item)
+                QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal)
             }
         )
         .padding(10)

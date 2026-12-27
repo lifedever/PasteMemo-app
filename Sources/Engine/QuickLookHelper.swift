@@ -2,6 +2,17 @@ import AppKit
 import Quartz
 import UniformTypeIdentifiers
 
+/// Owned by one window. A reveal in another window or for another item grants nothing.
+@MainActor
+@Observable
+final class PreviewReveal {
+    var itemID: String?
+
+    func hide(_ id: String) {
+        if itemID == id { itemID = nil }
+    }
+}
+
 @MainActor
 final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     static let shared = QuickLookHelper()
@@ -11,7 +22,23 @@ final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     private override init() { super.init() }
 
-    func preview(item: ClipItem) {
+    func allowsPreview(_ item: ClipItem, reveal: PreviewReveal? = nil) -> Bool {
+        !item.isSensitive || OptionKeyMonitor.shared.isOptionPressed || reveal?.itemID == item.itemID
+    }
+
+    enum OpenRoute: Equatable {
+        case link(URL), finder(String), quickLook
+    }
+
+    // ⌘O can also open a browser or reveal a path. Check before resolving either.
+    func openRoute(for item: ClipItem, reveal: PreviewReveal? = nil) -> OpenRoute? {
+        guard allowsPreview(item, reveal: reveal) else { return nil }
+        if item.contentType == .link, let url = item.resolvedURL { return .link(url) }
+        if let path = item.revealableFinderPath { return .finder(path) }
+        return .quickLook
+    }
+
+    private func preview(item: ClipItem) {
         let url = prepareURL(for: item)
         guard let url else { return }
 
@@ -28,12 +55,11 @@ final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         }
     }
 
-    func toggle(item: ClipItem) {
-        guard let panel = QLPreviewPanel.shared() else { return }
-        if panel.isVisible {
+    func toggle(item: ClipItem, reveal: PreviewReveal? = nil) {
+        if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible {
             panel.orderOut(nil)
             cleanupTempFiles()
-        } else {
+        } else if allowsPreview(item, reveal: reveal) {
             preview(item: item)
         }
     }
@@ -52,8 +78,9 @@ final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// 要求路径真实存在；`.image` / `.link` 已经在 `canOpenInPreviewApp` 里判过一轮，落到
     /// 这里说明 `prepareURL` 同样拿不出 URL（图片既无原图也无 imageData、链接不带图），
     /// 给它们开 Quick Look 只会是个空窗口。
-    func previewRoute(for item: ClipItem) -> PreviewRoute? {
-        if canOpenInPreviewApp(item: item) { return .previewApp }
+    func previewRoute(for item: ClipItem, reveal: PreviewReveal? = nil) -> PreviewRoute? {
+        guard allowsPreview(item, reveal: reveal) else { return nil }
+        if supportsPreviewApp(item: item) { return .previewApp }
         switch item.contentType {
         case .file, .video, .audio, .document, .archive, .application:
             return firstExistingPath(in: item.content) != nil ? .quickLook : nil
@@ -75,9 +102,9 @@ final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// 这里用 `preview` 而不是 `toggle`：菜单里点「快速查看」是「看这一条」，不是开关。
     /// 走 toggle 的话，Quick Look 开着时选中另一条再点，只会把面板关掉（还顺手删了
     /// 临时文件），得再点一次才看得到——那是底栏 ⌘O 同键开关才该有的语义。
-    func present(item: ClipItem) {
-        switch previewRoute(for: item) {
-        case .previewApp: openInPreviewApp(item: item)
+    func present(item: ClipItem, reveal: PreviewReveal? = nil) {
+        switch previewRoute(for: item, reveal: reveal) {
+        case .previewApp: openInPreviewApp(item: item, reveal: reveal)
         case .quickLook: preview(item: item)
         case nil: break
         }
@@ -94,7 +121,11 @@ final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     ///
     /// 注意和 `preview(item:)` 的区别：Quick Look（⌘O）**能**显示纯文本，所以
     /// prepareURL 的 default 分支对它是对的，那条路径不受这里约束。
-    func canOpenInPreviewApp(item: ClipItem) -> Bool {
+    func canOpenInPreviewApp(item: ClipItem, reveal: PreviewReveal? = nil) -> Bool {
+        allowsPreview(item, reveal: reveal) && supportsPreviewApp(item: item)
+    }
+
+    private func supportsPreviewApp(item: ClipItem) -> Bool {
         switch item.contentType {
         case .image:
             return item.sourceImageFileURL != nil || item.imageData != nil
@@ -129,8 +160,8 @@ final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         return FileManager.default.fileExists(atPath: expanded) ? expanded : nil
     }
 
-    func openInPreviewApp(item: ClipItem) {
-        guard canOpenInPreviewApp(item: item), let url = prepareURL(for: item) else { return }
+    func openInPreviewApp(item: ClipItem, reveal: PreviewReveal? = nil) {
+        guard canOpenInPreviewApp(item: item, reveal: reveal), let url = prepareURL(for: item) else { return }
         previewURL = url
         // 交给 Preview.app 的临时文件不能归 Quick Look 的清理管：cleanupTempFiles() 在用户
         // 下次关掉 Quick Look 时就会跑，那时 Preview 里多半还开着这个文档，删掉它会让

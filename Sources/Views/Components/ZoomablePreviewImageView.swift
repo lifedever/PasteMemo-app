@@ -463,6 +463,7 @@ struct ZoomablePreviewImageView: View {
 
 struct ZoomableClipImagePreview: View {
     let item: ClipItem
+    var reveal: PreviewReveal?
     var supplementalData: Data? = nil
     var maxPixelSize: CGFloat = 1200
     var thumbnailSize: CGFloat = 240
@@ -476,7 +477,7 @@ struct ZoomableClipImagePreview: View {
             thumbnailSize: thumbnailSize,
             cornerRadius: cornerRadius,
             onDoubleClick: onDoubleClick,
-            onOpenInPreview: { QuickLookHelper.shared.openInPreviewApp(item: item) }
+            onOpenInPreview: { QuickLookHelper.shared.openInPreviewApp(item: item, reveal: reveal) }
         )
     }
 }

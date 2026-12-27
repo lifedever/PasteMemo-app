@@ -25,6 +25,7 @@ struct MainWindowControls: View {
 
 struct ClipDetailView: View {
     let item: ClipItem
+    var reveal = PreviewReveal()
     let clipboardManager: ClipboardManager
     @Binding var showCommandPalette: Bool
     let onPinChange: () -> Void
@@ -50,7 +51,7 @@ struct ClipDetailView: View {
                 if isEditing {
                     contentArea
                 } else {
-                    SensitiveMask { details }
+                    SensitiveMask(itemID: item.itemID, reveal: reveal) { details }
                         .id(item.persistentModelID)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -230,9 +231,9 @@ struct ClipDetailView: View {
                 onPinChange()
             }
             StudioIcon(symbol: "eye", title: L10n.tr("quick.preview")) {
-                QuickLookHelper.shared.toggle(item: item)
+                QuickLookHelper.shared.toggle(item: item, reveal: reveal)
             }
-            .disabled(item.isSensitive && !OptionKeyMonitor.shared.isOptionPressed)
+            .disabled(!QuickLookHelper.shared.allowsPreview(item, reveal: reveal))
             StudioIcon(symbol: "ellipsis", title: L10n.tr("quick.actions"), active: showCommandPalette) {
                 showCommandPalette.toggle()
             }
@@ -506,7 +507,7 @@ struct ClipDetailView: View {
     @ViewBuilder
     private var zoomableImagePreview: some View {
         ZoomableClipImagePreview(
-            item: item,
+            item: item, reveal: reveal,
             supplementalData: decodedLinkImageData,
             maxPixelSize: 1400,
             cornerRadius: 13

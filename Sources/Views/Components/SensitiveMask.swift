@@ -1,22 +1,29 @@
 import SwiftUI
 
 struct SensitiveMask<Content: View>: View {
-    @State private var isRevealed = false
+    let itemID: String
+    let reveal: PreviewReveal
+    private var isRevealed: Bool { reveal.itemID == itemID }
     private let content: () -> Content
     private var isOptionPressed: Bool { OptionKeyMonitor.shared.isOptionPressed }
 
     private static var AUTO_HIDE_SECONDS: TimeInterval { 30 }
 
-    init(@ViewBuilder content: @escaping () -> Content) {
+    init(itemID: String, reveal: PreviewReveal, @ViewBuilder content: @escaping () -> Content) {
+        self.itemID = itemID
+        self.reveal = reveal
         self.content = content
     }
 
     var body: some View {
-        if isRevealed || isOptionPressed {
-            revealedView
-        } else {
-            maskedView
+        ZStack {
+            if isRevealed || isOptionPressed {
+                revealedView
+            } else {
+                maskedView
+            }
         }
+        .onDisappear { reveal.hide(itemID) }
     }
 
     private var maskedView: some View {
@@ -34,7 +41,7 @@ struct SensitiveMask<Content: View>: View {
                 .foregroundStyle(.tertiary)
 
             Button {
-                isRevealed = true
+                reveal.itemID = itemID
             } label: {
                 Label(L10n.tr("sensitive.reveal"), systemImage: "eye")
                     .font(.system(size: 12))
@@ -50,7 +57,7 @@ struct SensitiveMask<Content: View>: View {
             if isRevealed {
                 HStack {
                     Spacer()
-                    Button { isRevealed = false } label: {
+                    Button { reveal.hide(itemID) } label: {
                         Label(L10n.tr("sensitive.hide"), systemImage: "eye.slash")
                             .font(.system(size: 11))
                     }
@@ -62,8 +69,9 @@ struct SensitiveMask<Content: View>: View {
         }
         .task(id: isRevealed) {
             guard isRevealed else { return }
-            try? await Task.sleep(for: .seconds(Self.AUTO_HIDE_SECONDS))
-            isRevealed = false
+            do { try await Task.sleep(for: .seconds(Self.AUTO_HIDE_SECONDS)) }
+            catch { return }
+            reveal.hide(itemID)
         }
     }
 }

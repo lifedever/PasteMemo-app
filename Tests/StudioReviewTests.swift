@@ -303,7 +303,7 @@ struct StudioReviewTests {
                 Color.clear.frame(minWidth: 270, maxWidth: .infinity).layoutPriority(1)
             }
             let controller = SettingsRoot.controller(size: MainWindowView.defaultSize, rootView: root)
-            let window = NSWindow(contentRect: .init(origin: .zero, size: MainWindowView.defaultSize),
+            let window = CallbackWindow(contentRect: .init(origin: .zero, size: MainWindowView.defaultSize),
                                   styleMask: SettingsRoot.windowStyle, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentViewController = controller
@@ -319,11 +319,49 @@ struct StudioReviewTests {
         }
         let (window, split) = try await open()
         #expect(window.contentMinSize == NSSize(width: 800, height: 500))
+        let key = "MainManagerWindow.columnWidths"
+        defaults.set(["sidebar": 220, "history": 450], forKey: key)
         split.setPosition(204, ofDividerAt: 0)
         split.setPosition(562, ofDividerAt: 1)
         split.layoutSubtreeIfNeeded()
+        func archive() -> [String: CGFloat] { defaults.dictionary(forKey: key) as? [String: CGFloat] ?? [:] }
+        #expect(archive() == ["sidebar": 220, "history": 450])
+        window.setContentSize(MainWindowView.minimumSize)
+        split.layoutSubtreeIfNeeded()
+        split.setPosition(495, ofDividerAt: 1)
+        split.layoutSubtreeIfNeeded()
+        #expect(archive() == ["sidebar": 220, "history": 450])
+        window.setContentSize(MainWindowView.defaultSize)
+        split.layoutSubtreeIfNeeded()
+        func drag(_ index: Int, delta: CGFloat) throws {
+            let column = split.arrangedSubviews[index]
+            let edge = column.frame.maxX + split.dividerThickness / 2
+            let point = split.convert(NSPoint(x: edge, y: split.bounds.midY), to: nil)
+            let before = archive()
+            let width = column.frame.width
+            func send(_ type: NSEvent.EventType, _ offset: CGFloat) throws {
+                let event = try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: point.x + offset, y: point.y),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+            }
+            try send(.leftMouseDown, 0)
+            try send(.leftMouseDragged, delta / 2)
+            try send(.leftMouseDragged, delta)
+            #expect(archive() == before)
+            try send(.leftMouseUp, delta)
+            split.layoutSubtreeIfNeeded()
+            #expect(column.frame.width != width)
+            #expect(archive()[index == 0 ? "sidebar" : "history"] == column.frame.width)
+        }
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.orderBack(nil)
+        window.displayIfNeeded()
+        try drag(0, delta: split.arrangedSubviews[0].frame.width > 190 ? -14 : 14)
+        #expect(archive()["history"] == 450)
+        try drag(1, delta: split.arrangedSubviews[1].frame.width > 400 ? -28 : 28)
         let widths = split.arrangedSubviews.prefix(2).map { $0.frame.width }
-        #expect(widths != [191, 318])
+        #expect(archive() == ["sidebar": widths[0], "history": widths[1]])
         window.close()
         let (other, restored) = try await open()
         defer { other.close() }

@@ -150,6 +150,7 @@ struct QuickPanelView: View {
     /// 的容器里分出来。
     @Environment(\.colorScheme) private var colorScheme
     @State private var keyMonitor: Any?
+    @State private var previewReveal = PreviewReveal()
     @State private var flagsMonitor: Any?
     @FocusState private var isSearchFocused: Bool
     @State private var pointer = QuickPanelPointer()
@@ -353,7 +354,9 @@ struct QuickPanelView: View {
         // 编辑 / 拆分时列表藏在页面底下，万一有点击漏下去也不响应
         guard !isOnSecondaryPage, cachedItemMap[id]?.isGone == false else { return }
         let event = NSApp.currentEvent
-        let action = picks.tap(id, flags: event?.modifierFlags ?? [], single: singleClickPaste,
+        let panel = QuickPanelWindowController.shared.panel as? KeyablePanel
+        let flags = panel?.takeClickModifiers() ?? event?.modifierFlags ?? []
+        let action = picks.tap(id, flags: flags, single: singleClickPaste,
                                time: Date.timeIntervalSinceReferenceDate,
                                count: event?.type == .leftMouseUp ? event?.clickCount ?? 1 : 1,
                                order: displayOrderItems.map(\.persistentModelID))
@@ -509,6 +512,7 @@ struct QuickPanelView: View {
             scrollResetToken = UUID()
         }
         .onReceive(NotificationCenter.default.publisher(for: .quickPanelWillDismiss)) { _ in
+            previewReveal.itemID = nil
             pointer.stop()
             commandHoldTask?.cancel()
             showsShortcutNumbers = false
@@ -1613,7 +1617,7 @@ struct QuickPanelView: View {
 
     private func shelfPeekContent(_ item: ClipItem) -> some View {
         VStack(spacing: 0) {
-            QuickPreviewPane(item: item, searchText: searchText)
+            QuickPreviewPane(item: item, reveal: previewReveal, searchText: searchText)
                 .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
                                                           remove: removeFromGroup, create: showNewGroupAlert))
                 .modifier(StudioTint())
@@ -1718,7 +1722,7 @@ struct QuickPanelView: View {
             contextMenu: { item in historyItemMenuItems(item: item) },
             commandPalette: { item in
                 CommandPaletteContent(
-                    item: item,
+                    item: item, reveal: previewReveal,
                     isMultiSelected: isMultiSelected,
                     manualRules: manualRulesForPalette(items: [item]),
                     preservedGroupNames: SmartGroupRetention.preservedGroupNames(in: modelContext),
@@ -1759,7 +1763,7 @@ struct QuickPanelView: View {
         if isMultiSelected {
             multiSelectPreview
         } else if let item = currentItem {
-            QuickPreviewPane(item: item, searchText: searchText)
+            QuickPreviewPane(item: item, reveal: previewReveal, searchText: searchText)
                 .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
                                                           remove: removeFromGroup, create: showNewGroupAlert))
         } else {
@@ -1821,7 +1825,7 @@ struct QuickPanelView: View {
         // 才能让键盘焦点带着滚动条走），这里只负责限宽限高。
         let selection = isMultiSelected ? currentItems : []
         let card = CommandPaletteContent(
-            item: currentItem,
+            item: currentItem, reveal: previewReveal,
             isMultiSelected: isMultiSelected,
             selection: selection,
             manualRules: manualRulesForPalette(items: isMultiSelected ? selection : currentItem.map { [$0] } ?? []),
@@ -2125,7 +2129,7 @@ struct QuickPanelView: View {
         if layoutState.isShelf {
             showsShelfPeek.toggle()
         } else if let item = currentItem {
-            QuickLookHelper.shared.toggle(item: item)
+            QuickLookHelper.shared.toggle(item: item, reveal: previewReveal)
         }
     }
 
@@ -2554,8 +2558,9 @@ struct QuickPanelView: View {
             }
 
             switch Int(event.keyCode) {
-            case 49 where canUsePreviewSpace && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty:
-                guard currentItem?.isSensitive == false,
+            case 49 where canUsePreviewSpace && event.modifierFlags.intersection([.command, .control, .shift]).isEmpty:
+                if event.modifierFlags.contains(.option), currentItem?.isSensitive != true { return event }
+                guard let item = currentItem, QuickLookHelper.shared.allowsPreview(item, reveal: previewReveal),
                       (event.window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return event }
                 previewSelection()
                 return nil
@@ -2813,7 +2818,7 @@ struct QuickPanelView: View {
             }
         case .openInPreview:
             if let item = currentItem {
-                QuickLookHelper.shared.present(item: item)
+                QuickLookHelper.shared.present(item: item, reveal: previewReveal)
             }
         case .addToRelay:
             let items = isMultiSelected ? currentItems : (currentItem.map { [$0] } ?? [])
@@ -3262,16 +3267,16 @@ struct QuickPanelView: View {
     }
 
     private func handleOpenLink() {
-        guard let item = currentItem else { return }
-        if item.contentType == .link,
-           let url = item.resolvedURL {
+        guard let item = currentItem,
+              let route = QuickLookHelper.shared.openRoute(for: item, reveal: previewReveal) else { return }
+        switch route {
+        case .link(let url):
             NSWorkspace.shared.open(url)
             handleDismiss()
-        } else if let path = item.revealableFinderPath {
-            // File / path clips: ⌘O jumps to the item in Finder instead of Quick Look.
+        case .finder(let path):
             dismissAndRevealInFinder(path)
-        } else {
-            QuickLookHelper.shared.toggle(item: item)
+        case .quickLook:
+            QuickLookHelper.shared.toggle(item: item, reveal: previewReveal)
         }
     }
 

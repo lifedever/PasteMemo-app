@@ -63,7 +63,25 @@ private let SIZE_KEY = "quickPanelSize"
 private let POSITION_KEY = "quickPanelPosition"
 private let POSITION_SCREEN_KEY = "quickPanelPosition.screenID"
 
-private class KeyablePanel: NSPanel {
+final class KeyablePanel: NSPanel {
+    // SwiftUI completes a tap on mouse-up. A modifier can have been released by then.
+    private var pressFlags: NSEvent.ModifierFlags = []
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { pressFlags = event.modifierFlags }
+        super.sendEvent(event)
+    }
+
+    func takeClickModifiers() -> NSEvent.ModifierFlags {
+        defer { pressFlags = [] }
+        return pressFlags.union(NSApp.currentEvent?.modifierFlags ?? [])
+    }
+
+    override func orderOut(_ sender: Any?) {
+        pressFlags = []
+        super.orderOut(sender)
+    }
+
     /// When true, the panel refuses to become key — used in pinned mode so the search
     /// field's FocusState can't drag keyboard focus back to the panel while the user
     /// types in another app.
@@ -296,6 +314,7 @@ final class QuickPanelWindowController {
 
         guard let panel else { return }
 
+        OptionKeyMonitor.shared.isOptionPressed = NSEvent.modifierFlags.contains(.option)
         applyPresentation(presentation, to: panel)
         let shelfDock: ShelfPlacement.Dock? = presentation == .shelf
             ? positionShelf(panel, edge: shelfEdge, focus: focus)

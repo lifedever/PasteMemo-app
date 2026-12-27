@@ -227,6 +227,24 @@ final class CallbackWindow: NSWindow, NSWindowDelegate {
     private var userFrameName: String?
     private var movingByUser = false
     var editorShortcuts: Set<String> = []
+    var beginDividerDrag: ((NSPoint) -> (() -> Void)?)?
+    private var endDividerDrag: (() -> Void)?
+    private var draggedDivider = false
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown {
+            endDividerDrag = beginDividerDrag?(event.locationInWindow)
+            draggedDivider = false
+        } else if event.type == .leftMouseDragged, endDividerDrag != nil {
+            draggedDivider = true
+        }
+        super.sendEvent(event)
+        if event.type == .leftMouseUp {
+            if draggedDivider { endDividerDrag?() }
+            endDividerDrag = nil
+            draggedDivider = false
+        }
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // Let the normal text editing responder chain handle these commands.

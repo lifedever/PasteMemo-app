@@ -79,6 +79,7 @@ struct MainWindowView: View {
     @State private var clearProgress: Double = 0
     @State private var clearProgressText = ""
     @State private var keyMonitor: Any?
+    @State private var previewReveal = PreviewReveal()
     @State private var flagsMonitor: Any?
     @State private var scrollTarget: ClipItem.ID?
     @State private var showCommandPalette = false
@@ -263,7 +264,7 @@ struct MainWindowView: View {
                 // Space: Quick Look
                 if event.keyCode == 49, selectedItems.count == 1,
                    let item = store.items.first(where: { selectedItems.contains($0.persistentModelID) }) {
-                    QuickLookHelper.shared.toggle(item: item)
+                    QuickLookHelper.shared.toggle(item: item, reveal: previewReveal)
                     return nil
                 }
                 // Cmd+A: select all
@@ -289,6 +290,7 @@ struct MainWindowView: View {
                 NSEvent.removeMonitor(monitor)
                 flagsMonitor = nil
             }
+            previewReveal.itemID = nil
             OptionKeyMonitor.shared.isOptionPressed = false
             // 关闭主窗口时归还浏览历史产生的解码脏页（与快捷面板 dismiss 保持一致）
             ImageCache.shared.reclaimFreedMemory()
@@ -760,7 +762,7 @@ struct MainWindowView: View {
             },
             commandPaletteContent: { item in
                 CommandPaletteContent(
-                    item: item,
+                    item: item, reveal: previewReveal,
                     isMultiSelected: selectedItems.count > 1,
                     manualRules: manualRulesForPalette(item: item),
                     preservedGroupNames: SmartGroupRetention.preservedGroupNames(in: modelContext),
@@ -1072,7 +1074,7 @@ struct MainWindowView: View {
             pasteboard.setString(code, forType: .string)
             ToastCenter.shared.show(ToastDescriptor(message: L10n.tr("action.copied"), icon: .success))
         case .openInPreview:
-            QuickLookHelper.shared.present(item: item)
+            QuickLookHelper.shared.present(item: item, reveal: previewReveal)
         case .addToRelay:
             let items = selectedItems.count > 1 ? selectedClipItems : [item]
             RelayManager.shared.addToQueue(clipItems: items)
@@ -1345,7 +1347,7 @@ struct MainWindowView: View {
     @ViewBuilder
     private var detailView: some View {
         if selectedItems.count == 1, let item = selectedItem {
-            ClipDetailView(item: item, clipboardManager: clipboardManager,
+            ClipDetailView(item: item, reveal: previewReveal, clipboardManager: clipboardManager,
                            showCommandPalette: $showCommandPalette, onPinChange: { selectedItems.removeAll() })
                 .environment(\.studioGroups, StudioGroups(store: store, assign: assignToGroup,
                                                           remove: removeFromGroup, create: showNewGroupAlert))
@@ -1803,8 +1805,6 @@ struct MainSplitSizing: NSViewRepresentable {
     final class Anchor: NSView {
         private static let key = "MainManagerWindow.columnWidths"
         private weak var split: NSSplitView?
-        private var previousWidth: CGFloat = 0
-        private var previousColumns: [CGFloat] = []
         var defaults: UserDefaults = .standard
         var showsSidebar: Bool? {
             didSet {
@@ -1815,8 +1815,6 @@ struct MainSplitSizing: NSViewRepresentable {
         }
 
         func detach() {
-            NotificationCenter.default.removeObserver(self, name: NSSplitView.didResizeSubviewsNotification,
-                                                      object: split)
             split = nil
         }
 
@@ -1843,27 +1841,32 @@ struct MainSplitSizing: NSViewRepresentable {
                 splitView.setPosition(history, ofDividerAt: 0)
             }
             split = splitView
-            previousWidth = splitView.bounds.width
-            previousColumns = splitView.arrangedSubviews.dropLast().map { $0.frame.width }
-            NotificationCenter.default.addObserver(self, selector: #selector(resized),
-                name: NSSplitView.didResizeSubviewsNotification, object: splitView)
+            (splitView.window as? CallbackWindow)?.beginDividerDrag = { [weak self] point in
+                self?.beginDrag(at: point)
+            }
         }
 
-        @objc private func resized() {
-            guard let split, let showsSidebar,
-                  split.arrangedSubviews.count == (showsSidebar ? 3 : 2) else { return }
-            let columns = split.arrangedSubviews.dropLast().map { $0.frame.width }
-            defer {
-                previousWidth = split.bounds.width
-                previousColumns = columns
+        // Resize notifications also fire for tiling and programmatic setPosition.
+        // Only commit the column at the actual divider, never its constrained neighbours.
+        private func beginDrag(at point: NSPoint) -> (() -> Void)? {
+            guard let split, let parent = split.superview, let showsSidebar,
+                  split.arrangedSubviews.count == (showsSidebar ? 3 : 2),
+                  split.hitTest(parent.convert(point, from: nil)) === split else { return nil }
+            let x = split.convert(point, from: nil).x
+            let columns = split.arrangedSubviews.dropLast()
+            guard let index = columns.indices.min(by: {
+                abs(columns[$0].frame.maxX - x) < abs(columns[$1].frame.maxX - x)
+            }) else { return nil }
+            let column = columns[index]
+            let start = column.frame.width
+            let total = split.bounds.width
+            return { [weak self, weak split, weak column] in
+                guard let self, let split, split === self.split, let column,
+                      split.bounds.width == total, column.frame.width != start else { return }
+                var saved = self.widths
+                saved[showsSidebar && index == 0 ? "sidebar" : "history"] = column.frame.width
+                self.defaults.set(saved, forKey: Self.key)
             }
-            // AppKit also posts during window resizing and sidebar transitions.
-            guard !split.inLiveResize, previousWidth == split.bounds.width,
-                  previousColumns != columns else { return }
-            var saved = widths
-            if showsSidebar { saved["sidebar"] = columns[0] }
-            saved["history"] = columns.last
-            defaults.set(saved, forKey: Self.key)
         }
     }
 
