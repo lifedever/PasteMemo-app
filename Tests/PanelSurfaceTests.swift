@@ -130,7 +130,11 @@ struct PanelSurfaceTests {
         let original = modifiers.isOptionPressed
         defer { modifiers.isOptionPressed = original }
         var used: [String] = []
-        for owner in [CommandPalettePanel.Host.main, .quick] {
+        let origins: [(CommandPalettePanel.Host, Bool, Bool)] = [
+            (.main, true, true), (.quick, false, false), (.quick, true, true),
+            (.quick, false, true), (.quick, true, false)  // 贴边方向与按钮位置可以不同
+        ]
+        for (owner, toolbar, opensDown) in origins {
             var dismissals = 0
             func card(_ item: ClipItem) -> AnyView {
                 AnyView(CommandPaletteContent(
@@ -139,27 +143,44 @@ struct PanelSurfaceTests {
                         if case .openLink(let url, _, _) = $0 { used.append(url) }
                         else { used.append($0.label) }
                     },
-                    onDismiss: { dismissals += 1 }, host: owner
+                    onDismiss: { dismissals += 1 }, host: owner, toolbar: toolbar, opensDown: opensDown
                 ).modelContainer(db))
             }
-            let view = NSHostingView(rootView: card(first))
-            view.sizingOptions = []
-            let rect = NSRect(x: -15_100, y: -15_100, width: CommandPaletteContent.cardWidth,
-                              height: CommandPaletteContent.cardHeight)
+            let size = NSSize(width: CommandPaletteContent.cardWidth, height: CommandPaletteContent.cardHeight)
+            let rect = NSRect(x: -15_100, y: -15_100, width: size.width + 2 * PaletteStage.inset,
+                              height: size.height + 2 * PaletteStage.inset)
             let window = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                                  backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.alphaValue = 0
-            window.contentView = view
             window.orderBack(nil)
             defer { window.close() }
 
-            func send(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws {
-                let event = try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+            // 和真实菜单一样先建立窗口，再通过动画容器挂载 SwiftUI 内容。
+            func install(_ item: ClipItem) -> NSHostingView<AnyView> {
+                let host = NSHostingView(rootView: card(item))
+                host.sizingOptions = []
+                host.safeAreaRegions = []
+                PaletteStage(content: host, size: size).installCard(in: window)
+                return host
+            }
+            func event(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws -> NSEvent {
+                try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                     timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: key == 35 ? "p" : "",
                     charactersIgnoringModifiers: key == 35 ? "p" : "", isARepeat: false, keyCode: key))
-                NSApp.sendEvent(event)
             }
+            func send(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws {
+                NSApp.sendEvent(try event(type, flags: flags, key: key))
+            }
+            let view = install(first)
+            let field = try #require(window.firstResponder as? NSTextView)
+            #expect(field.isFieldEditor && field.isEditable)
+            // 离屏窗口不抢系统键盘。NSApp 测监听器，窗口直接收到首个按键，不手动插入文字。
+            try send(.keyDown, key: 35)
+            try send(.keyDown, key: 9)
+            #expect(used.isEmpty)
+            window.sendEvent(try event(.keyDown, key: 35))
+            #expect(field.string == "p")
             try await Task.sleep(for: .milliseconds(100))
             modifiers.isOptionPressed = false
             try send(.flagsChanged, flags: .option, key: 58)
@@ -168,14 +189,6 @@ struct PanelSurfaceTests {
             try send(.flagsChanged, key: 58)
             #expect(!QuickLookHelper.shared.allowsPreview(sensitive))
 
-            let field = try #require(window.firstResponder as? NSTextView)
-            #expect(field.isFieldEditor && field.isEditable)
-            // 离屏窗口不抢占用户键盘。NSApp 发送按键来测试监听器，再向获得焦点的编辑器提交输入。
-            try send(.keyDown, key: 35)
-            try send(.keyDown, key: 9)
-            #expect(used.isEmpty)
-            field.insertText("p", replacementRange: NSRange(location: 0, length: 0))
-            try await Task.sleep(for: .milliseconds(50))
             view.rootView = card(second)
             try await Task.sleep(for: .milliseconds(100))
             #expect(window.firstResponder === field)
@@ -184,6 +197,9 @@ struct PanelSurfaceTests {
             field.setMarkedText("fu", selectedRange: NSRange(location: 2, length: 0),
                                 replacementRange: NSRange(location: 0, length: 1))
             #expect(field.hasMarkedText())
+            view.rootView = card(second)
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(window.firstResponder === field && field.hasMarkedText())
             try send(.keyDown, key: 36)
             #expect(used.isEmpty && dismissals == 0)
             field.insertText("复制", replacementRange: field.markedRange())
@@ -202,12 +218,11 @@ struct PanelSurfaceTests {
 
             // 新一次打开不继承查询，方向键只移动选中项，Esc 和 ⌘K 都可直接关闭。
             for key: UInt16 in [53, 40] {
-                let reopened = NSHostingView(rootView: card(second))
-                reopened.sizingOptions = []
-                window.contentView = reopened
-                try await Task.sleep(for: .milliseconds(100))
+                _ = install(second)
                 let search = try #require(window.firstResponder as? NSTextView)
                 #expect(search.isFieldEditor && search.string.isEmpty)
+                window.sendEvent(try event(.keyDown, key: 35))
+                #expect(search.string == "p")
                 try send(.keyDown, key: 125)
                 try send(.keyDown, key: 126)
                 let previous = dismissals
