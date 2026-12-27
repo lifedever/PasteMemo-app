@@ -11,7 +11,7 @@ struct StudioGeometryTests {
     func shelf() {
         let frame = ShelfPlacement.frame(dock: .bottom, height: ShelfPlacement.height,
                                         visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1020))
-        #expect(frame.width == 1120)
+        #expect(frame.width == 1728)
         #expect(frame.height == 53 + 6 + ShelfCardMetrics.height + 14 + 40)
         #expect(ShelfCardMetrics.height == 151)
         #expect(ShelfCardMetrics.metaHeight == 33)

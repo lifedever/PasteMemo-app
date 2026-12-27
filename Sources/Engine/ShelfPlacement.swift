@@ -9,12 +9,8 @@ enum ShelfPlacement {
         case bottom
     }
 
-    /// 条的左右两边离屏幕可用区域的距离
-    static let horizontalMargin: CGFloat = 10
     /// 条离所贴那条边（程序坞上沿 / 菜单栏下沿）的距离
     static let edgeGap: CGFloat = 8
-    /// 宽屏上不铺满：超过这个宽度就居中限宽，免得看一遍要横扫整块屏幕
-    static let maxWidth: CGFloat = 1120
     /// 固定高度包含顶栏 53、卡片区 171（上 6、卡片 151、下 14）和底栏 40。
     static let height: CGFloat = 264
 
@@ -36,14 +32,12 @@ enum ShelfPlacement {
         }
     }
 
-    /// 贴边条窗口的 frame。
+    /// 横向铺满当前屏幕的可用区域，避开侧面的程序坞。
     static func frame(dock: Dock, height: CGFloat, visibleFrame: CGRect) -> CGRect {
-        let width = min(visibleFrame.width - horizontalMargin * 2, maxWidth).rounded()
-        let x = (visibleFrame.midX - width / 2).rounded()
         let y: CGFloat = switch dock {
         case .bottom: visibleFrame.minY + edgeGap
         case .top: visibleFrame.maxY - edgeGap - height
         }
-        return CGRect(x: x, y: y.rounded(), width: width, height: height)
+        return CGRect(x: visibleFrame.minX, y: y.rounded(), width: visibleFrame.width, height: height)
     }
 }
