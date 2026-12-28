@@ -122,6 +122,33 @@ struct SettingsReviewTests {
         #expect(a != b)
     }
 
+    @Test func accentRingsFitInsideClippedRow() throws {
+        _ = NSApplication.shared
+        for width in [480.0, 974.0] {
+            let layout = SettingsLayout(width: width)
+            for choice in [SettingsAccent.orange, .nativeClear] {
+                let picker = SettingsAccentPicker(accent: .constant(choice))
+                    .environment(\.settingsLayout, layout)
+                    .environment(\.colorScheme, .light)
+                    .padding(.vertical, 10).clipped().background(Color.white)
+                let host = NSHostingView(rootView: picker)
+                host.appearance = NSAppearance(named: .aqua)
+                host.frame.size = host.fittingSize
+                host.layoutSubtreeIfNeeded()
+                let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+                let edge = choice == .orange ? 0 : rep.pixelsWide - 1
+                let step = choice == .orange ? 1 : -1
+                let y = rep.pixelsHigh / 2
+                let margin = try #require(rep.colorAt(x: edge, y: y)?.usingColorSpace(.sRGB))
+                #expect(margin.greenComponent > 0.97)
+                let ring = try #require(rep.colorAt(x: edge + step * Int(3 * scale), y: y)?.usingColorSpace(.sRGB))
+                #expect(ring.greenComponent < 0.65)
+            }
+        }
+    }
+
     @Test func packagedArtBudget() throws {
         let names = Set(SettingsArtwork.allCases.map(\.rawValue))
         #expect(names == ["memo", "photo", "clip", "vista", "desktop", "desktop-dark"])
