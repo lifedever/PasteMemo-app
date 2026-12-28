@@ -71,10 +71,10 @@ struct GlassPanelTests {
 
     @Test func tabColorsKeepNativeClearNeutral() {
         for accent in SettingsAccent.allCases where accent != .nativeClear {
-            #expect(accent.tabTint(dark: false) == accent.color.opacity(0.15))
-            #expect(accent.tabTint(dark: true) == accent.color.opacity(0.25))
-            #expect(accent.tabBackground == accent.color.opacity(0.04))
-            #expect(accent.legacyTabBackground == accent.color.opacity(0.11))
+            #expect(accent.tabTint(dark: false) == accent.color.opacity(0.10))
+            #expect(accent.tabTint(dark: true) == accent.color.opacity(0.17))
+            #expect(accent.tabBackground == accent.color.opacity(0.025))
+            #expect(accent.legacyTabBackground == accent.color.opacity(0.075))
         }
         let clear = SettingsAccent.nativeClear
         #expect(clear.tabTint(dark: false) == Color.black.opacity(0.07))
