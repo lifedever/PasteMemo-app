@@ -169,6 +169,62 @@ struct StudioReviewTests {
         #expect(measure("Example", sensitive: true, hidden: true).height < 350)
     }
 
+    @Test("文字放大按实际换行和末行收高，长文保留可滚动区域")
+    func zoomTextViewport() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        defer { withExtendedLifetime(db) {} }
+        func scrollView(_ view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView, scroll.documentView is NSTextView { return scroll }
+            return view.subviews.lazy.compactMap { scrollView($0) }.first
+        }
+        let paragraph = "示例段落：中英文混排 SwiftUI 排版，包含标点与换行。"
+        let window = NSPanel(contentRect: CGRect(x: -15000, y: -15000, width: 664, height: 700),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.alphaValue = 0
+        window.orderBack(nil)
+        defer { window.close() }
+        for count in [6, 12, 100] {
+            let text = String(repeating: paragraph + "\n", count: count)
+            let item = ClipItem(content: text, contentType: .text)
+            db.mainContext.insert(item)
+            if count == 12 {
+                let rich = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 21)])
+                item.richTextType = "rtf"
+                item.richTextData = rich.rtf(from: NSRange(location: 0, length: rich.length))
+            }
+            let overlay = ClipZoomOverlay(item: item, previewReveal: PreviewReveal(), searchText: "示例", closeZoom: {})
+            let host = NSHostingView(rootView: overlay.modelContainer(db).frame(width: 664, height: 700))
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(450))
+            host.layoutSubtreeIfNeeded()
+            let scroll = try #require(scrollView(host))
+            let view = try #require(scroll.documentView as? NSTextView)
+            let layout = try #require(view.textLayoutManager)
+            layout.ensureLayout(for: layout.documentRange)
+            host.layoutSubtreeIfNeeded()
+            let viewport = scroll.contentSize.height
+            let bottom = layout.usageBoundsForTextContainer.maxY + view.textContainerInset.height
+            if count == 12 {
+                // 确认已经换成异步解码的富文本，不能只量首帧纯文本。
+                let font = view.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+                #expect(font?.pointSize == 21)
+            }
+            if count < 100 {
+                #expect(bottom <= viewport)
+                #expect(view.frame.height <= viewport)
+                #expect(scroll.verticalScroller?.isHidden == true)
+            } else {
+                #expect(bottom > viewport)
+                #expect(viewport >= 620)
+                #expect(view.textContainerInset.width >= 10)
+                view.scrollToEndOfDocument(nil)
+                #expect(view.visibleRect.maxY >= bottom)
+            }
+        }
+    }
+
     @Test("文件、号码、颜色放大层随内容收高，避免整张空白卡片")
     func intrinsicZoom() async throws {
         _ = NSApplication.shared

@@ -24,7 +24,7 @@ struct NativeTextView: NSViewRepresentable {
     var textColor: NSColor = .labelColor
     /// 快捷面板预览区去掉滚动条槽轨，只留滑块。
     var hidesScrollerTrack: Bool = false
-    var fitsPreviewHeight = false
+    var zoomedText = false
     var onTextChange: ((String) -> Void)?
     var onEscape: (() -> Void)?
 
@@ -68,12 +68,22 @@ struct NativeTextView: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
-        guard fitsPreviewHeight, let width = proposal.width, width > 10, width.isFinite,
+        guard zoomedText, text.utf8.count <= Self.renderabilityScanLimit,
+              let width = proposal.width, width.isFinite,
               let view = nsView.documentView as? NSTextView, let storage = view.textStorage else { return nil }
-        let limit = proposal.height ?? .greatestFiniteMagnitude
-        let bounds = storage.boundingRect(with: CGSize(width: width - 10, height: limit),
-                                          options: [.usesLineFragmentOrigin])
-        return CGSize(width: width, height: min(limit, ceil(bounds.height) + 4))
+        let inset = view.textContainerInset
+        let available = width - 2 * inset.width
+        guard available > 10 else { return nil }
+        // 与 NSTextView 同用 TextKit 2 排版，包括富文本行距和末尾换行。
+        // 在独立容器里试排，避免 SwiftUI 询问候选尺寸时改动可见文本的选区。
+        let content = NSTextContentStorage()
+        let layout = NSTextLayoutManager()
+        content.addTextLayoutManager(layout)
+        layout.textContainer = NSTextContainer(size: CGSize(width: available, height: .greatestFiniteMagnitude))
+        content.textStorage?.setAttributedString(storage)
+        layout.ensureLayout(for: layout.documentRange)
+        let height = ceil(layout.usageBoundsForTextContainer.maxY) + 2 * inset.height
+        return CGSize(width: width, height: min(proposal.height ?? height, height))
     }
 
     func makeCoordinator() -> Coordinator {
@@ -99,7 +109,7 @@ struct NativeTextView: NSViewRepresentable {
         textView.textColor = textColor
         textView.backgroundColor = .clear
         textView.drawsBackground = false
-        textView.textContainerInset = .zero
+        textView.textContainerInset = zoomedText ? NSSize(width: 10, height: 4) : .zero
         textView.delegate = context.coordinator
         // Horizontal scroll must stay off so that text/images wrap to the container width.
         textView.textContainer?.widthTracksTextView = true
@@ -207,7 +217,7 @@ struct NativeTextView: NSViewRepresentable {
         let widthLocal = currentWidth
         let coordinator = context.coordinator
         let token = coordinator.beginDecodeToken()
-        let fitsHeight = fitsPreviewHeight
+        let fitsHeight = zoomedText
         let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         Task { @MainActor in
             // NSAttributedString isn't Sendable in Swift 6, but we're only ever moving the

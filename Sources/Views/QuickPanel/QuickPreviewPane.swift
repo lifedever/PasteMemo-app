@@ -261,11 +261,17 @@ struct QuickPreviewPane: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
                     .fixedSize(horizontal: false, vertical: true)
-                nativeText.padding(20)
+                zoomedNativeText
             }
+        } else if enlarged {
+            zoomedNativeText
         } else {
-            nativeText.padding(enlarged ? 20 : 14)
+            nativeText.padding(14)
         }
+    }
+
+    private var zoomedNativeText: some View {
+        nativeText.padding(.horizontal, 10).padding(.vertical, 12)
     }
 
     private var nativeText: some View {
@@ -278,7 +284,7 @@ struct QuickPreviewPane: View {
             searchText: item.contentType == .text ? searchText : "",
             fontSize: previewFontSize,
             hidesScrollerTrack: true,
-            fitsPreviewHeight: enlarged && item.content.utf8.count <= NativeTextView.renderabilityScanLimit
+            zoomedText: enlarged
         )
         .id(item.persistentModelID)
         .frame(maxWidth: .infinity, maxHeight: enlarged ? nil : .infinity)
@@ -909,11 +915,13 @@ struct QuickPreviewPane: View {
 
 struct PanelZoomEntrance: ViewModifier {
     let enabled: Bool
+    // 缩放原生滚动视图会让文档尺寸按动画首帧的比例取整，文字卡片只淡入。
+    var scales = true
     @State private var entered = false
 
     func body(content: Content) -> some View {
         content.keyframeAnimator(initialValue: CGFloat(1), trigger: entered) { view, scale in
-            view.scaleEffect(scale).opacity(min(1, max(0, (scale - 0.92) / 0.08)))
+            view.scaleEffect(scales ? scale : 1).opacity(min(1, max(0, (scale - 0.92) / 0.08)))
         } keyframes: { _ in
             MoveKeyframe(CGFloat(0.92))
             LinearKeyframe(CGFloat(1.01), duration: 0.18,
@@ -1008,8 +1016,8 @@ struct ClipZoomOverlay: View {
                 .onTapGesture { closeZoom() }
             card
                 .padding(.horizontal, 20)
-                .padding(.vertical, 24)
-                .modifier(PanelZoomEntrance(enabled: !reduceMotion))
+                .padding(.vertical, textCard ? 12 : 24)
+                .modifier(PanelZoomEntrance(enabled: !reduceMotion, scales: !textCard))
         }
     }
 }
