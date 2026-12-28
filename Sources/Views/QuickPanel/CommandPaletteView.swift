@@ -659,6 +659,7 @@ struct CommandPaletteContent: View {
         if (command && code == 3) || (!filtering && !command && !hasControl && event.characters == "/") {
             filtering = true
             filterFocused = true
+            (event.window?.contentView as? PaletteStage)?.focusSearch()
             return nil
         }
         if filtering {

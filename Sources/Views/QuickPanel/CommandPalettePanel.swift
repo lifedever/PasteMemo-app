@@ -423,6 +423,23 @@ final class PaletteStage: NSView {
         layoutSubtreeIfNeeded()
     }
 
+    /// 仅主动搜索时同步挂载输入框并交接焦点，不能让紧接着的首键落到面板上。
+    func focusSearch() {
+        guard let panel = window else { return }
+        content.layoutSubtreeIfNeeded()
+        // 菜单内唯一可编辑的控件是「搜索操作」。仅在卡片内查找，避开父窗口的搜索框。
+        func searchField(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            for child in view.subviews {
+                if let field = searchField(in: child) { return field }
+            }
+            return nil
+        }
+        if let field = searchField(in: content), field.currentEditor() == nil {
+            panel.makeFirstResponder(field)
+        }
+    }
+
     func containsCard(_ point: NSPoint) -> Bool {
         motionView.frame.contains(point)
     }

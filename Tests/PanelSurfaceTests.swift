@@ -184,8 +184,9 @@ struct PanelSurfaceTests {
             used.removeAll()
             dismissals = 0
             let view = install(first)
+            if toolbar { try await Task.sleep(for: .milliseconds(330)) }
             try send(.keyDown, key: 44)
-            try await Task.sleep(for: .milliseconds(80))
+            // 不等下一轮 RunLoop，首键必须直接进入操作搜索框。
             let field = try #require(window.firstResponder as? NSTextView)
             #expect(field.isFieldEditor && field.isEditable)
             // 离屏窗口不抢系统键盘。NSApp 测监听器，窗口直接收到首个按键，不手动插入文字。
@@ -197,6 +198,8 @@ struct PanelSurfaceTests {
             #expect(used.isEmpty)
             window.sendEvent(try event(.keyDown, key: 35))
             #expect(field.string == "p")
+            try await Task.sleep(for: .milliseconds(80))
+            #expect(window.firstResponder === field && field.string == "p")
             try await Task.sleep(for: .milliseconds(100))
             modifiers.isOptionPressed = false
             try send(.flagsChanged, flags: .option, key: 58)
@@ -254,13 +257,18 @@ struct PanelSurfaceTests {
             // 重新打开不继承查询。⌘F 进入搜索，Esc 分两步退出，⌘K 直接关闭。
             for key: UInt16 in [53, 40] {
                 _ = install(second)
+                if key == 53 { try await Task.sleep(for: .milliseconds(330)) }
                 #expect(!(window.firstResponder is NSTextView))
                 try send(.keyDown, flags: .command, key: 3)
-                try await Task.sleep(for: .milliseconds(80))
                 let search = try #require(window.firstResponder as? NSTextView)
                 #expect(search.isFieldEditor && search.string.isEmpty)
                 window.sendEvent(try event(.keyDown, key: 35))
                 #expect(search.string == "p")
+                try await Task.sleep(for: .milliseconds(80))
+                #expect(window.firstResponder === search && search.string == "p")
+                window.sendEvent(try event(.keyDown, key: 5))
+                window.sendEvent(try event(.keyDown, key: 35))
+                #expect(search.string == "pgp")
                 try send(.keyDown, key: 125)
                 try send(.keyDown, key: 126)
                 let previous = dismissals
