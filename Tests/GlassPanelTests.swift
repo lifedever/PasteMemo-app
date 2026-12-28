@@ -227,7 +227,7 @@ struct GlassPanelTests {
     @Test func paletteGeometry() {
         let parent = CGRect(x: -1180, y: 98, width: 842, height: 594)
         let screen = CGRect(x: -1440, y: 0, width: 1440, height: 860)
-        let size = CGSize(width: 272, height: 334)
+        let size = CGSize(width: CommandPaletteContent.cardWidth, height: CommandPaletteContent.cardHeight)
         for top in [true, false] {
             let frame = CommandPalettePanel.actionFrame(size: size, parent: parent, screen: screen, toolbar: top)
             #expect(screen.contains(frame))
@@ -284,7 +284,7 @@ struct GlassPanelTests {
 
     @Test("菜单朝触发按钮收起，工具栏在上、操作胶囊在下")
     func paletteAnchor() throws {
-        let size = CGSize(width: 272, height: 334)
+        let size = CGSize(width: CommandPaletteContent.cardWidth, height: CommandPaletteContent.cardHeight)
         let stage = PaletteStage(content: NSView(), size: size)
         let layer = try #require(stage.motionLayer)
         let stageBounds = stage.convert(stage.bounds, to: nil)
@@ -301,7 +301,7 @@ struct GlassPanelTests {
 
     @Test func paletteMotion() throws {
         for down in [true, false] {
-            let size = CGSize(width: 272, height: 334)
+            let size = CGSize(width: CommandPaletteContent.cardWidth, height: CommandPaletteContent.cardHeight)
             let entry = CommandPalettePanel.motion(opening: true, down: down, size: size)
             let exit = CommandPalettePanel.motion(opening: false, down: down, size: size)
             #expect(entry.duration == 0.26 && exit.duration == 0.15)

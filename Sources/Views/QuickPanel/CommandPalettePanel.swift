@@ -418,22 +418,9 @@ final class PaletteStage: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    /// 动画容器隔开了窗口和 SwiftUI 根视图，单靠 FocusState 可能没有任何输入接收者。
-    /// 只在初次装入菜单时交接焦点。刷新条目不能重选文字或打断输入法组字。
     func installCard(in panel: NSPanel) {
         panel.contentView = self
         layoutSubtreeIfNeeded()
-        // 菜单内唯一可编辑的控件是「搜索操作」。仅在卡片内查找，避开父窗口的搜索框。
-        func searchField(in view: NSView) -> NSTextField? {
-            if let field = view as? NSTextField, field.isEditable { return field }
-            for child in view.subviews {
-                if let field = searchField(in: child) { return field }
-            }
-            return nil
-        }
-        if let field = searchField(in: content), field.currentEditor() == nil {
-            panel.makeFirstResponder(field)
-        }
     }
 
     func containsCard(_ point: NSPoint) -> Bool {

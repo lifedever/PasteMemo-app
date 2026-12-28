@@ -244,7 +244,7 @@ struct CommandPaletteContent: View {
     @State private var departing = false
 
     @State private var selectedIndex = 0
-    @State private var filtering = true
+    @State private var filtering = false
     @State private var query = ""
     @FocusState private var filterFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -424,22 +424,28 @@ struct CommandPaletteContent: View {
     private var secondaryInk: Color { .pm(scheme == .dark ? 0xb6b5bd : 0x54545e) }
     private var mutedInk: Color { .pm(scheme == .dark ? 0xa09fa9 : 0x686670) }
 
+    private var searchIcon: some View {
+        Image(systemName: "magnifyingglass").frame(width: 16).foregroundStyle(secondaryInk)
+    }
+
+    private func endSearch() {
+        query = ""
+        filtering = false
+        filterFocused = false
+    }
+
     private var paletteBody: some View {
         let rows = actions
         return VStack(spacing: 0) {
             HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass").font(.system(size: 14))
-                    .frame(width: 16).foregroundStyle(secondaryInk)
                 if filtering {
+                    searchIcon
                     TextField(L10n.tr("cmd.search"), text: $query)
                         .accessibilityLabel(L10n.tr("cmd.search"))
                         .textFieldStyle(.plain)
                         .focused($filterFocused)
                         .onAppear { filterFocused = true }
-                    Button {
-                        query = ""
-                        filtering = false
-                    } label: {
+                    Button(action: endSearch) {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(secondaryInk)
                     }
@@ -448,10 +454,14 @@ struct CommandPaletteContent: View {
                 } else {
                     // 搜索框真正进入编辑态后，字母键不能触发粘贴或删除。
                     Button { filtering = true } label: {
-                        Text(L10n.tr("cmd.search"))
-                            .foregroundStyle(mutedInk)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                        HStack(spacing: 9) {
+                            searchIcon
+                            Text(L10n.tr("cmd.search")).foregroundStyle(mutedInk)
+                            Spacer(minLength: 0)
+                            PanelKeycaps(keys: ["/"], ink: secondaryInk)
+                        }
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -503,10 +513,11 @@ struct CommandPaletteContent: View {
         .frame(height: Self.cardHeight)
     }
 
-    static let cardWidth: CGFloat = 272
-    static let cardHeight: CGFloat = 7 + 36 + 32 + 7 * 36 + 7
+    static let cardWidth: CGFloat = 304
+    private static let visibleRows = 8
+    static let cardHeight: CGFloat = 7 + 36 + 32 + CGFloat(visibleRows) * 36 + 7
     static func rowDuration(index: Int, down: Bool) -> Double {
-        0.160 + 0.011 * Double(down ? min(index, 6) : max(0, 7 - index))
+        0.160 + 0.011 * Double(down ? min(index, visibleRows - 1) : max(0, visibleRows - index))
     }
     private var entryDelay: TimeInterval { CommandPalettePanel.glassSettleDelay }
 
@@ -589,7 +600,9 @@ struct CommandPaletteContent: View {
                 .font(.system(size: 14)).foregroundStyle(danger ? red : primaryInk)
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
-            PanelKeycaps(keys: keycaps(for: action, digit: digit), ink: secondaryInk)
+            if !filtering {
+                PanelKeycaps(keys: keycaps(for: action, digit: digit), ink: secondaryInk)
+            }
         }
         .padding(.horizontal, 10).frame(height: 36)
         .background {
@@ -640,17 +653,23 @@ struct CommandPaletteContent: View {
         guard !departing else { return event }
         let code = Int(event.keyCode)
         let hasControl = event.modifierFlags.contains(.control)
-        if code == 3, event.modifierFlags.contains(.command) {
+        if (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
+        let command = event.modifierFlags.contains(.command)
+        let plain = event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+        if (command && code == 3) || (!filtering && !command && !hasControl && event.characters == "/") {
             filtering = true
             filterFocused = true
             return nil
         }
-        if (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return event }
-        if query.isEmpty {
-            let command = event.modifierFlags.contains(.command)
-            // 搜索框有内容时，复制和删除交给文本编辑器。单字母只在退出搜索后执行。
+        if filtering {
+            if code == 53 { endSearch(); return nil }
+            // 搜索框即使为空也保留文字编辑键和空格。
+            if ![126, 125, 36].contains(code),
+               !(hasControl && (code == 35 || code == 45)),
+               !(command && (code == 40 || code == 13)) { return event }
+        } else {
             if command && code == 8 && actions.contains(.copy) { execute(.copy); return nil }
-            if !filtering, host == .main, !command, code == 9, actions.contains(.copy) {
+            if host == .main, plain, code == 9, actions.contains(.copy) {
                 execute(.copy)
                 return nil
             }
@@ -658,14 +677,11 @@ struct CommandPaletteContent: View {
                 execute(pin); return nil
             }
             if command && code == 51 && actions.contains(.delete) { execute(.delete); return nil }
-            if code == 49 && !command && showsPreviewKey && actions.contains(.zoom) {
+            if code == 49 && plain && showsPreviewKey && actions.contains(.zoom) {
                 if !event.isARepeat { execute(.zoom) }
                 return nil
             }
         }
-        if filtering, ![53, 126, 125, 36].contains(code),
-           !(hasControl && (code == 35 || code == 45)),
-           !(event.modifierFlags.contains(.command) && (code == 40 || code == 13)) { return event }
         switch code {
         case 53: dismiss(); return nil // Esc
         case 40 where event.modifierFlags.contains(.command): // Cmd+K
@@ -676,26 +692,14 @@ struct CommandPaletteContent: View {
             moveSelection(by: -1); return nil
         case 125: // Down
             moveSelection(by: 1); return nil
-        case 35: // P
-            if hasControl {
-                moveSelection(by: -1)
-                return nil
-            }
-            if let match = actions.first(where: { $0.keyCode == code }) {
-                execute(match); return nil
-            }
-            return event
-        case 45: // N
-            if hasControl {
-                moveSelection(by: 1)
-                return nil
-            }
-            return event
+        case 35 where hasControl: moveSelection(by: -1); return nil
+        case 45 where hasControl: moveSelection(by: 1); return nil
         case 36:
             let rows = actions
             if rows.indices.contains(selectedIndex) { execute(rows[selectedIndex]) }
             return nil
         default:
+            guard plain else { return event }
             if let match = actions.first(where: { $0.keyCode == code }) {
                 execute(match); return nil
             }

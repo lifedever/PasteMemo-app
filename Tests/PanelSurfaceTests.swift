@@ -116,7 +116,7 @@ struct PanelSurfaceTests {
         #expect(summary == "\(L10n.tr("detail.fileCount"))  ·  2")
     }
 
-    @Test("主窗和面板菜单默认聚焦搜索，打字不执行操作，回车用当前记录，松开 Option 恢复遮罩")
+    @Test("主窗和面板菜单首键执行操作，主动搜索后打字不执行操作，回车用当前记录，松开 Option 恢复遮罩")
     func paletteTracksUpdatedSelection() async throws {
         _ = NSApplication.shared
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
@@ -126,6 +126,7 @@ struct PanelSurfaceTests {
         sensitive.isSensitive = true
         for item in [first, second, sensitive] { db.mainContext.insert(item) }
         try db.mainContext.save()
+        first.ocrText = "Recognized text"
         let modifiers = OptionKeyMonitor.shared
         let original = modifiers.isOptionPressed
         defer { modifiers.isOptionPressed = original }
@@ -165,19 +166,34 @@ struct PanelSurfaceTests {
                 return host
             }
             func event(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws -> NSEvent {
-                try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
-                    timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: key == 35 ? "p" : "",
-                    charactersIgnoringModifiers: key == 35 ? "p" : "", isARepeat: false, keyCode: key))
+                let text = [35: "p", 5: "g", 44: "/", 3: "f"][key] ?? ""
+                return try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                    timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text,
+                    charactersIgnoringModifiers: text, isARepeat: false, keyCode: key))
             }
             func send(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws {
                 NSApp.sendEvent(try event(type, flags: flags, key: key))
             }
+            _ = install(first)
+            #expect(!(window.firstResponder is NSTextView))
+            try send(.keyDown, flags: .command, key: 2) // ⌘D 不能当成 D 删除
+            #expect(used.isEmpty)
+            try send(.keyDown, key: 5)
+            #expect(used == [CommandAction.pasteOCR.label])
+            #expect(dismissals == 1)
+            used.removeAll()
+            dismissals = 0
             let view = install(first)
+            try send(.keyDown, key: 44)
+            try await Task.sleep(for: .milliseconds(80))
             let field = try #require(window.firstResponder as? NSTextView)
             #expect(field.isFieldEditor && field.isEditable)
             // 离屏窗口不抢系统键盘。NSApp 测监听器，窗口直接收到首个按键，不手动插入文字。
             try send(.keyDown, key: 35)
             try send(.keyDown, key: 9)
+            try send(.keyDown, key: 5)
+            try send(.keyDown, key: 49)
+            try send(.keyDown, flags: .command, key: 51)
             #expect(used.isEmpty)
             window.sendEvent(try event(.keyDown, key: 35))
             #expect(field.string == "p")
@@ -216,9 +232,31 @@ struct PanelSurfaceTests {
             #expect(dismissals == 1)
             used.removeAll()
 
-            // 新一次打开不继承查询，方向键只移动选中项，Esc 和 ⌘K 都可直接关闭。
+            // 鼠标单击搜索后，Esc 先回到操作列表，G 随即重新生效。
+            _ = install(first)
+            let point = NSPoint(x: rect.width / 2, y: rect.height - PaletteStage.inset - 25)
+            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                let click = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(click)
+            }
+            try await Task.sleep(for: .milliseconds(80))
+            let clicked = try #require(window.firstResponder as? NSTextView)
+            window.sendEvent(try event(.keyDown, key: 5))
+            #expect(clicked.string == "g")
+            try send(.keyDown, key: 53)
+            try await Task.sleep(for: .milliseconds(80))
+            try send(.keyDown, key: 5)
+            #expect(used == [CommandAction.pasteOCR.label])
+            used.removeAll()
+
+            // 重新打开不继承查询。⌘F 进入搜索，Esc 分两步退出，⌘K 直接关闭。
             for key: UInt16 in [53, 40] {
                 _ = install(second)
+                #expect(!(window.firstResponder is NSTextView))
+                try send(.keyDown, flags: .command, key: 3)
+                try await Task.sleep(for: .milliseconds(80))
                 let search = try #require(window.firstResponder as? NSTextView)
                 #expect(search.isFieldEditor && search.string.isEmpty)
                 window.sendEvent(try event(.keyDown, key: 35))
@@ -226,6 +264,12 @@ struct PanelSurfaceTests {
                 try send(.keyDown, key: 125)
                 try send(.keyDown, key: 126)
                 let previous = dismissals
+                if key == 53 {
+                    try send(.keyDown, key: 53)
+                    try await Task.sleep(for: .milliseconds(80))
+                    #expect(dismissals == previous)
+                    #expect(!(window.firstResponder is NSTextView))
+                }
                 try send(.keyDown, flags: key == 40 ? .command : [], key: key)
                 #expect(dismissals == previous + 1)
                 #expect(used.isEmpty)
@@ -409,13 +453,13 @@ struct PanelSurfaceTests {
         #expect(menu.keycaps(for: .delete, digit: nil) == ["⌘", "⌫"])
         #expect(CommandPaletteContent.rowDuration(index: 0, down: true) < CommandPaletteContent.rowDuration(index: 6, down: true))
         #expect(CommandPaletteContent.rowDuration(index: 0, down: false) > CommandPaletteContent.rowDuration(index: 6, down: false))
-        let card = menu.frame(width: 272).frame(maxHeight: 390).fixedSize(horizontal: false, vertical: true)
+        let card = menu.frame(width: CommandPaletteContent.cardWidth).frame(maxHeight: 390).fixedSize(horizontal: false, vertical: true)
         let probe = NSHostingView(rootView: card)
         probe.sizingOptions = [.intrinsicContentSize]
-        probe.frame = CGRect(x: 0, y: 0, width: 272, height: 334)
+        probe.frame = CGRect(x: 0, y: 0, width: 304, height: 370)
         probe.layoutSubtreeIfNeeded()
-        #expect(probe.intrinsicContentSize.height > 200)
-        #expect(probe.intrinsicContentSize.height == 334)
+        #expect(probe.intrinsicContentSize.width == 304)
+        #expect(probe.intrinsicContentSize.height == 370)
     }
 
     private func findTable(_ view: NSView) -> NSTableView? {
