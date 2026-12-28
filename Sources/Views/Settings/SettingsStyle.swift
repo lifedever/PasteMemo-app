@@ -8,7 +8,7 @@ extension Color {
 }
 
 enum SettingsAccent: String, CaseIterable {
-    case orange, blue, purple, pink, teal, graphite
+    case orange, blue, purple, pink, teal, graphite, nativeClear
 
     var color: Color {
         switch self {
@@ -18,6 +18,23 @@ enum SettingsAccent: String, CaseIterable {
         case .pink: .pm(0xdd4576)
         case .teal: .pm(0x078c81)
         case .graphite: .pm(0x646776)
+        // 实色按钮和勾选标记仍需与白色文字保持对比。
+        case .nativeClear: .pm(0x707070)
+        }
+    }
+}
+
+struct AccentSwatch: View {
+    let choice: SettingsAccent
+
+    var body: some View {
+        if choice == .nativeClear {
+            Circle().fill(.thinMaterial)
+                .overlay(Circle().fill(LinearGradient(colors: [.white.opacity(0.52), .clear, .black.opacity(0.10)],
+                                                      startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .overlay(Circle().strokeBorder(.primary.opacity(0.26), lineWidth: 1))
+        } else {
+            Circle().fill(choice.color.gradient)
         }
     }
 }

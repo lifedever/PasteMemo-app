@@ -33,6 +33,13 @@ extension SettingsAccent {
         }
     }
 
+    func selectionTint(dark: Bool, glass: Bool) -> Color {
+        if self == .nativeClear {
+            return dark ? .white.opacity(0.14) : .black.opacity(0.07)
+        }
+        return color.opacity(dark ? 0.32 : (glass ? 0.23 : 0.14))
+    }
+
     var paper: Paper {
         switch self {
         case .orange: Paper(0xfff6e9, 0xf9e1ce, 0x3a302a, 0x5b382c, 0xfff4c8, 0xb5784d, 0xffac4d, 0xf47b33, 0xe5551b, 0xffb943)
@@ -40,6 +47,7 @@ extension SettingsAccent {
         case .purple: Paper(0xf7f5ff, 0xe2dcfc, 0x302b40, 0x433465, 0xffe9f4, 0x8065a4, 0xbf9dfe, 0x8967e4, 0x5841c2, 0xc5a5f8)
         case .pink: Paper(0xfff5f5, 0xf8dce6, 0x3a2831, 0x603043, 0xfff0e2, 0x9d536e, 0xff9e95, 0xe4587e, 0xb23161, 0xff9f9e)
         case .teal: Paper(0xeffaf7, 0xccebe6, 0x203331, 0x194842, 0xe4fbdd, 0x437d76, 0x63d4bd, 0x17a494, 0x08766f, 0x75dac3)
+        case .nativeClear: Paper(0xfafafa, 0xe9e9e9, 0x292929, 0x414141, 0xffffff, 0x737373, 0xffffff, 0x999999, 0x545454, 0xcacaca)
         case .graphite: Paper(0xf6f6f8, 0xe0e1e8, 0x303136, 0x444651, 0xf9fafc, 0x666a78, 0xa7aeba, 0x777d8f, 0x494d5a, 0xb1b5bf)
         }
     }
@@ -52,6 +60,7 @@ extension SettingsAccent {
         case .purple: return .pm(0x6742c8)
         case .pink: return .pm(0xb32860)
         case .teal: return .pm(0x067d76)
+        case .nativeClear: return .black
         case .graphite: return .pm(0x494c5f)
         }
     }
@@ -68,7 +77,7 @@ struct StudioSelection: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let dark = scheme == .dark
-        let tint = accent.color.opacity(dark ? 0.32 : (glass ? 0.23 : 0.14))
+        let tint = accent.selectionTint(dark: dark, glass: glass)
         Group {
             if #available(macOS 26, *), glass, !solid {
                 Color.clear.glassEffect(.regular.tint(tint), in: shape)

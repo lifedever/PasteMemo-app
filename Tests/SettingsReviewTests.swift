@@ -146,7 +146,8 @@ struct SettingsReviewTests {
             }
             let keys = ["appearanceIntro.title","appearanceIntro.detail","appearanceIntro.recommended",
                         "appearanceIntro.chooseColor","appearanceIntro.chooseLayout",
-                        "appearanceIntro.confirm","appearanceIntro.later","appearanceIntro.hint","appearanceIntro.new","appearanceIntro.reopen","settings.search.sync"]
+                        "appearanceIntro.confirm","appearanceIntro.later","appearanceIntro.hint","appearanceIntro.new","appearanceIntro.reopen","settings.search.sync",
+                        "settings.accent.nativeClear"]
             let missing = keys.filter { (strings[$0] ?? "").isEmpty }
             #expect(missing.isEmpty, "\(lang.code) \(missing)")
         }

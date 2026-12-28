@@ -375,14 +375,14 @@ struct AppearancePane: View {
                             let selected = choice == accent
                             let title = L10n.tr("settings.accent." + choice.rawValue)
                             Button { accent = choice } label: {
-                                Circle().fill(choice.color.gradient)
+                                AccentSwatch(choice: choice)
                                     .frame(width: layout.small ? 22 : 25, height: layout.small ? 22 : 25)
                                     .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
                                     .overlay {
                                         if selected {
                                             Circle().strokeBorder(choice.color, lineWidth: 2).padding(-4)
                                             Image(systemName: "checkmark")
-                                                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                                .font(.system(size: 12, weight: .bold)).foregroundStyle(choice == .nativeClear ? Color.primary : .white)
                                         }
                                     }
                             }

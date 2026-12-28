@@ -391,7 +391,7 @@ struct AppearanceIntroTests {
         }
     }
 
-    @Test func sixLivePreviewsDoNotChangePreferences() throws {
+    @Test func allLivePreviewsDoNotChangePreferences() throws {
         _ = NSApplication.shared
         try isolated { defaults in
             let intro = AppearanceIntro(defaults: defaults)
@@ -422,7 +422,7 @@ struct AppearanceIntroTests {
                     host.cacheDisplay(in: sample, to: rep)
                     images.insert(try #require(rep.representation(using: .png, properties: [:])))
                 }
-                #expect(images.count == 6)
+                #expect(images.count == SettingsAccent.allCases.count)
                 #expect(defaults.object(forKey: "settingsAccent") == nil)
             }
         }

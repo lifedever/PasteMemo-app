@@ -7,14 +7,14 @@ import Testing
 @Suite("Studio appearance")
 @MainActor
 struct StudioAppearanceTests {
-    @Test("All six existing accent values work with the same preference and either appearance")
+    @Test("All seven accent values work with the same preference and either appearance")
     func accents() throws {
         let key = "StudioAppearanceTests." + UUID().uuidString
         let prefs = try #require(UserDefaults(suiteName: key))
         defer { prefs.removePersistentDomain(forName: key) }
         let stored = AppStorage(wrappedValue: SettingsAccent.orange, "settingsAccent", store: prefs)
         #expect(stored.wrappedValue == .orange)
-        #expect(SettingsAccent.allCases.map(\.rawValue) == ["orange", "blue", "purple", "pink", "teal", "graphite"])
+        #expect(SettingsAccent.allCases.map(\.rawValue) == ["orange", "blue", "purple", "pink", "teal", "graphite", "nativeClear"])
         var colors = Set<Int>()
         for accent in SettingsAccent.allCases {
             prefs.set(accent.rawValue, forKey: "settingsAccent")
@@ -23,7 +23,17 @@ struct StudioAppearanceTests {
             #expect(accent.ink(dark: false) != accent.ink(dark: true))
             colors.insert(accent.paper.middle)
         }
-        #expect(colors.count == 6)
+        #expect(colors.count == SettingsAccent.allCases.count)
+    }
+
+    @Test func nativeClearUsesNeutralSelection() {
+        let accent = SettingsAccent.nativeClear
+        for glass in [true, false] {
+            #expect(accent.selectionTint(dark: false, glass: glass) == Color.black.opacity(0.07))
+            #expect(accent.selectionTint(dark: true, glass: glass) == Color.white.opacity(0.14))
+        }
+        #expect(accent.ink(dark: false) == Color.black)
+        #expect(accent.ink(dark: true) == Color.pm(0xffffff))
     }
 
     @Test("Mouse and keyboard samples stay inside the photograph in the bundled layer")

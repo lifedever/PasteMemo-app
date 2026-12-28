@@ -69,6 +69,15 @@ struct GlassPanelTests {
         }
     }
 
+    @Test func tabClickSkipsPointerDetourAndDragTracksReturn() {
+        // Third tab spans 168...248, center 208. A click at 176 must never target 176.
+        let press = TabSliderMotion.dragPosition(start: 176, current: 176, previous: nil)
+        #expect(press == nil)
+        let moved = TabSliderMotion.dragPosition(start: 176, current: 138, previous: press)
+        #expect(moved == 138)
+        #expect(TabSliderMotion.dragPosition(start: 176, current: 176, previous: moved) == 176)
+    }
+
     @Test func layouts() throws {
         #expect(QuickPanelPresentation.allCases.map(\.rawValue) == ["list", "window", "shelf"])
         let state = QuickPanelLayoutState(width: 842)

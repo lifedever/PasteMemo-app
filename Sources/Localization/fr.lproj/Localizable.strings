@@ -1249,6 +1249,7 @@ Utilisez %@ pour coller un par un.";
 "settings.accent.pink" = "Framboise";
 "settings.accent.teal" = "Sarcelle";
 "settings.accent.graphite" = "Graphite";
+"settings.accent.nativeClear" = "Transparent";
 "settings.menuBar" = "Barre des menus";
 "settings.sample.photo" = "Soleil couchant";
 "settings.sample.text" = "À demain";
