@@ -1,14 +1,21 @@
 import SwiftUI
 import AppKit
 
+/// 顶部选中标签和底栏主按钮共用配色。标签把着色交给玻璃，按钮在已有玻璃上平涂。
+struct PanelHighlight {
+    let tint: Color
+    let base: Color
+}
+
 extension SettingsAccent {
-    func tabTint(dark: Bool) -> Color {
-        if self == .nativeClear { return selectionTint(dark: dark, glass: true) }
-        return color.opacity(dark ? 0.17 : 0.10)
+    func panelHighlight(dark: Bool) -> PanelHighlight {
+        if self == .nativeClear {
+            return PanelHighlight(tint: selectionTint(dark: dark, glass: true), base: .clear)
+        }
+        return PanelHighlight(tint: color.opacity(dark ? 0.17 : 0.10), base: color.opacity(0.025))
     }
 
-    var tabBackground: Color { self == .nativeClear ? .clear : color.opacity(0.025) }
-    var legacyTabBackground: Color { color.opacity(self == .nativeClear ? 0.18 : 0.075) }
+    var legacyPanelHighlight: Color { color.opacity(self == .nativeClear ? 0.18 : 0.075) }
 }
 
 /// 按键事件先把动画交给合成器，主线程随后才能开始切换列表和瀑布流。
@@ -75,8 +82,7 @@ final class TabSliderStage: NSView {
 struct TabSlider: NSViewRepresentable {
     let driver: TabSliderDriver
     let rect: CGRect
-    let tint: Color
-    let background: Color
+    let highlight: PanelHighlight
     let dragging: Bool
     let reduced: Bool
 
@@ -91,11 +97,11 @@ struct TabSlider: NSViewRepresentable {
 
     func updateNSView(_ stage: TabSliderStage, context: Context) {
         stage.place(rect, animated: !dragging && !reduced)
-        stage.capsule.layer?.backgroundColor = NSColor(background).cgColor
+        stage.capsule.layer?.backgroundColor = NSColor(highlight.base).cgColor
         stage.capsule.layer?.cornerRadius = rect.height / 2
         if let glass = stage.capsule.subviews.first as? NSGlassEffectView {
             glass.cornerRadius = rect.height / 2
-            glass.tintColor = NSColor(tint)
+            glass.tintColor = NSColor(highlight.tint)
         }
     }
 }

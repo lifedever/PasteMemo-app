@@ -85,18 +85,20 @@ struct GlassPanelTests {
         }
     }
 
-    @Test func tabColorsKeepNativeClearNeutral() {
+    @Test func panelHighlightColorsKeepNativeClearNeutral() {
         for accent in SettingsAccent.allCases where accent != .nativeClear {
-            #expect(accent.tabTint(dark: false) == accent.color.opacity(0.10))
-            #expect(accent.tabTint(dark: true) == accent.color.opacity(0.17))
-            #expect(accent.tabBackground == accent.color.opacity(0.025))
-            #expect(accent.legacyTabBackground == accent.color.opacity(0.075))
+            #expect(accent.panelHighlight(dark: false).tint == accent.color.opacity(0.10))
+            #expect(accent.panelHighlight(dark: true).tint == accent.color.opacity(0.17))
+            #expect(accent.panelHighlight(dark: false).base == accent.color.opacity(0.025))
+            #expect(accent.panelHighlight(dark: true).base == accent.color.opacity(0.025))
+            #expect(accent.legacyPanelHighlight == accent.color.opacity(0.075))
         }
         let clear = SettingsAccent.nativeClear
-        #expect(clear.tabTint(dark: false) == Color.black.opacity(0.07))
-        #expect(clear.tabTint(dark: true) == Color.white.opacity(0.14))
-        #expect(clear.tabBackground == .clear)
-        #expect(clear.legacyTabBackground == clear.color.opacity(0.18))
+        #expect(clear.panelHighlight(dark: false).tint == Color.black.opacity(0.07))
+        #expect(clear.panelHighlight(dark: true).tint == Color.white.opacity(0.14))
+        #expect(clear.panelHighlight(dark: false).base == .clear)
+        #expect(clear.panelHighlight(dark: true).base == .clear)
+        #expect(clear.legacyPanelHighlight == clear.color.opacity(0.18))
     }
 
     @Test func tabSlideIsIndependentOfContentLayout() throws {

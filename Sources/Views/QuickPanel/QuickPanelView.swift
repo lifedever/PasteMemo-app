@@ -135,6 +135,7 @@ struct QuickPanelView: View {
         let ink = NSColor(accent.ink(dark: false))
         return Color(nsColor: ink.blended(withFraction: 0.27, of: .black) ?? ink)
     }
+    private var panelHighlight: PanelHighlight { accent.panelHighlight(dark: colorScheme == .dark) }
     private var toolInk: Color { colorScheme == .dark ? .secondary : .pm(0x54545e) }
     private var hintInk: Color { colorScheme == .dark ? Color(nsColor: .placeholderTextColor) : toolInk }
     private var searchIconInk: AnyShapeStyle {
@@ -1248,8 +1249,7 @@ struct QuickPanelView: View {
             let w = base.width * (dragging ? Self.tabSliderGrowX : 1)
             let h = base.height * (dragging ? Self.tabSliderGrowY : 1)
             let rect = CGRect(x: base.midX - w / 2, y: base.midY - h / 2, width: w, height: h)
-            TabSlider(driver: tabDriver, rect: rect, tint: accent.tabTint(dark: colorScheme == .dark),
-                      background: accent.tabBackground,
+            TabSlider(driver: tabDriver, rect: rect, highlight: panelHighlight,
                       dragging: dragging, reduced: reduceMotion)
                 .allowsHitTesting(false)
         }
@@ -2182,7 +2182,16 @@ struct QuickPanelView: View {
             .padding(.horizontal, layoutState.width >= 620 ? 10 : 7)
             .frame(height: 32)
             .foregroundStyle((key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)) ? activeInk : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
-            .background(key == "↩" ? accent.color.opacity(0.18) : Color.clear, in: Capsule())
+            .background {
+                if key == "↩" {
+                    if #available(macOS 26.0, *) {
+                        let highlight = panelHighlight
+                        Capsule().fill(highlight.base).overlay(Capsule().fill(highlight.tint))
+                    } else {
+                        Capsule().fill(accent.legacyPanelHighlight)
+                    }
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(StudioPress())
@@ -3785,7 +3794,7 @@ struct LegacyPanelTabs<Filter: Hashable>: View {
                                 .padding(.horizontal, 10)
                                 .frame(height: 28)
                                 .contentShape(Capsule())
-                                .background(selected ? accent.legacyTabBackground : .clear, in: Capsule())
+                                .background(selected ? accent.legacyPanelHighlight : .clear, in: Capsule())
                         }
                         .buttonStyle(StudioPress())
                         .accessibilityAddTraits(selected ? .isSelected : [])
