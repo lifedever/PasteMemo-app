@@ -913,22 +913,52 @@ struct QuickPreviewPane: View {
     }
 }
 
-struct PanelZoomEntrance: ViewModifier {
+/// 视图始终按最终尺寸布局。仅对承载卡片的图层做入场动画，
+/// 避免缩放时 AppKit 给原生滚动区和文档分别取整。
+struct PanelZoomEntrance<Content: View>: NSViewControllerRepresentable {
     let enabled: Bool
-    // 缩放原生滚动视图会让文档尺寸按动画首帧的比例取整，文字卡片只淡入。
-    var scales = true
-    @State private var entered = false
+    @ViewBuilder let content: () -> Content
 
-    func body(content: Content) -> some View {
-        content.keyframeAnimator(initialValue: CGFloat(1), trigger: entered) { view, scale in
-            view.scaleEffect(scales ? scale : 1).opacity(min(1, max(0, (scale - 0.92) / 0.08)))
-        } keyframes: { _ in
-            MoveKeyframe(CGFloat(0.92))
-            LinearKeyframe(CGFloat(1.01), duration: 0.18,
-                           timingCurve: .bezier(startControlPoint: .init(x: 0.22, y: 0.76), endControlPoint: .init(x: 0.2, y: 1)))
-            LinearKeyframe(CGFloat(1), duration: 0.06, timingCurve: .easeOut)
+    final class Host: NSHostingController<AnyView> {
+        var animated = false
+        private var entered = false
+
+        override func viewDidLayout() {
+            super.viewDidLayout()
+            guard !entered, view.window != nil, !view.bounds.isEmpty, let layer = view.layer else { return }
+            entered = true
+            guard animated else { return }
+
+            let zoom = CAKeyframeAnimation(keyPath: "transform")
+            zoom.values = [0.92, 1.01, 1.0].map { (scale: CGFloat) in
+                var pose = CATransform3DMakeScale(scale, scale, 1)
+                pose.m41 = (1 - scale) * layer.bounds.width * (0.5 - layer.anchorPoint.x)
+                pose.m42 = (1 - scale) * layer.bounds.height * (0.5 - layer.anchorPoint.y)
+                return NSValue(caTransform3D: pose)
+            }
+            zoom.keyTimes = [0, 0.75, 1]
+            zoom.timingFunctions = [CAMediaTimingFunction(controlPoints: 0.22, 0.76, 0.2, 1),
+                                    CAMediaTimingFunction(name: .easeOut)]
+            zoom.duration = 0.24
+            layer.add(zoom, forKey: "previewZoom")
+
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = 0.12
+            layer.add(fade, forKey: "previewFade")
         }
-        .onAppear { if enabled { entered = true } }
+    }
+
+    func makeNSViewController(context: Context) -> Host {
+        let host = Host(rootView: AnyView(content().environment(\.self, context.environment)))
+        host.animated = enabled
+        host.view.wantsLayer = true
+        return host
+    }
+
+    func updateNSViewController(_ host: Host, context: Context) {
+        host.rootView = AnyView(content().environment(\.self, context.environment))
     }
 }
 
@@ -1014,10 +1044,13 @@ struct ClipZoomOverlay: View {
             Color.black.opacity(0.4)
                 .contentShape(Rectangle())
                 .onTapGesture { closeZoom() }
-            card
-                .padding(.horizontal, 20)
-                .padding(.vertical, textCard ? 12 : 24)
-                .modifier(PanelZoomEntrance(enabled: !reduceMotion, scales: !textCard))
+            PanelZoomEntrance(enabled: !reduceMotion) {
+                card
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, textCard ? 12 : 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.clear.contentShape(Rectangle()).onTapGesture { closeZoom() })
+            }
         }
     }
 }

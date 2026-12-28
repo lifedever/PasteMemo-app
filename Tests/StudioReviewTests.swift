@@ -169,7 +169,7 @@ struct StudioReviewTests {
         #expect(measure("Example", sensitive: true, hidden: true).height < 350)
     }
 
-    @Test("文字放大按实际换行和末行收高，长文保留可滚动区域")
+    @Test("放大弹性动画不改变文档布局，长文保留可滚动区域")
     func zoomTextViewport() async throws {
         _ = NSApplication.shared
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
@@ -178,13 +178,25 @@ struct StudioReviewTests {
             if let scroll = view as? NSScrollView, scroll.documentView is NSTextView { return scroll }
             return view.subviews.lazy.compactMap { scrollView($0) }.first
         }
+        func entrance(_ view: NSView) -> CAKeyframeAnimation? {
+            if let motion = view.layer?.animation(forKey: "previewZoom") as? CAKeyframeAnimation { return motion }
+            return view.subviews.lazy.compactMap { entrance($0) }.first
+        }
         let paragraph = "示例段落：中英文混排 SwiftUI 排版，包含标点与换行。"
         let window = NSPanel(contentRect: CGRect(x: -15000, y: -15000, width: 664, height: 700),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.alphaValue = 0
         window.orderBack(nil)
         defer { window.close() }
-        for count in [6, 12, 100] {
+        for enabled in [true, false] {
+            let host = NSHostingView(rootView: PanelZoomEntrance(enabled: enabled) {
+                Color.clear.frame(width: 664, height: 700)
+            })
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            #expect((entrance(host) != nil) == enabled)
+        }
+        for count in [6, 8, 12, 100] {
             let text = String(repeating: paragraph + "\n", count: count)
             let item = ClipItem(content: text, contentType: .text)
             db.mainContext.insert(item)
@@ -193,10 +205,20 @@ struct StudioReviewTests {
                 item.richTextType = "rtf"
                 item.richTextData = rich.rtf(from: NSRange(location: 0, length: rich.length))
             }
-            let overlay = ClipZoomOverlay(item: item, previewReveal: PreviewReveal(), searchText: "示例", closeZoom: {})
+            item.isSensitive = count == 8
+            let reveal = QuickLookHelper.shared.zoomReveal(for: item, from: PreviewReveal())
+            let overlay = ClipZoomOverlay(item: item, previewReveal: reveal, searchText: "示例", closeZoom: {})
             let host = NSHostingView(rootView: overlay.modelContainer(db).frame(width: 664, height: 700))
             window.contentView = host
             host.layoutSubtreeIfNeeded()
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                #expect(entrance(host) == nil)
+            } else {
+                let animation = try #require(entrance(host))
+                let poses = try #require(animation.values as? [NSValue])
+                #expect(poses.map { $0.caTransform3DValue.m11 } == [0.92, 1.01, 1])
+                #expect(animation.duration == 0.24)
+            }
             try await Task.sleep(for: .milliseconds(450))
             host.layoutSubtreeIfNeeded()
             let scroll = try #require(scrollView(host))
