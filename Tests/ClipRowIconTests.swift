@@ -29,7 +29,7 @@ struct ClipRowIconTests {
     }
 
     @Test("History icons are neutral while samples and actual thumbnails retain color")
-    func leadingIcons() throws {
+    func leadingIcons() async throws {
         _ = NSApplication.shared
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let red = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
@@ -49,6 +49,19 @@ struct ClipRowIconTests {
         site.faviconData = data
         let image = clip(.image, "[Image]")
         image.imageData = data
+        // ImageRenderer 只采一帧。先挂载真实行，等后台缩略图完成再核对各布局的颜色。
+        let host = NSHostingView(rootView: ClipRow(item: image).frame(width: 340, height: 50).modelContainer(db))
+        let window = NSWindow(contentRect: NSRect(x: -12000, y: -12000, width: 340, height: 50),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ImageCache.shared.cachedThumbnail(for: image.itemID, size: 36) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(ImageCache.shared.cachedThumbnail(for: image.itemID, size: 36) != nil)
         let sms = clip(.text)
         sms.smsMessageText = "Example"
         let agent = clip(.text)

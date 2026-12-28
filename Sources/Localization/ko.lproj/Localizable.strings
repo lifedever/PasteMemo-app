@@ -1247,6 +1247,7 @@
 "settings.accent.pink" = "베리색";
 "settings.accent.teal" = "청록색";
 "settings.accent.graphite" = "흑연색";
+"settings.accent.nativeClear" = "투명";
 "settings.menuBar" = "메뉴 막대";
 "settings.sample.photo" = "산 너머 노을";
 "settings.sample.text" = "내일 오후에 봐요";

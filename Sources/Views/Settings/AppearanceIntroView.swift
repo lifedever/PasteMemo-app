@@ -49,7 +49,7 @@ struct AppearanceIntroView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 39, alignment: .leading)
-                    HStack(spacing: 21) {
+                    HStack(spacing: 12) {
                         ForEach(SettingsAccent.allCases, id: \.self) { swatch($0) }
                     }
                     .accessibilityElement(children: .contain)
@@ -184,13 +184,13 @@ struct AppearanceIntroView: View {
         return Button {
             intro.selection = choice
         } label: {
-            Circle().fill(choice.color.gradient)
+            AccentSwatch(choice: choice)
                 .frame(width: 29, height: 29)
                 .overlay(Circle().strokeBorder(.white.opacity(0.23), lineWidth: 0.8))
                 .overlay {
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                            .font(.system(size: 13, weight: .bold)).foregroundStyle(choice == .nativeClear ? Color.primary : .white)
                             .transition(.opacity.combined(with: .scale))
                     }
                 }

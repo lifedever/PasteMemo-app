@@ -28,6 +28,27 @@ struct ClipRowLayoutTests {
         }
     }
 
+    @Test func imageRowsDoNotDecodeDuringLayout() async throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 120, pixelsHigh: 80,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let data = try #require(bitmap.representation(using: .png, properties: [:]))
+        for layout in [ClipRow.Layout.standard, .quick, .compact] {
+            let item = ClipItem(content: "[Image]", contentType: .image, imageData: data)
+            db.mainContext.insert(item)
+            let view = ClipRow(item: item, layout: layout).frame(height: 54).modelContainer(db)
+            let before = try render(view)
+            #expect(ImageCache.shared.cachedThumbnail(for: item.itemID, size: 36) == nil)
+            await ImageCache.shared.thumbnailTask(for: data, key: item.itemID, size: 36).value
+            #expect(ImageCache.shared.cachedThumbnail(for: item.itemID, size: 36) != nil)
+            let after = try render(view)
+            #expect(before.size == after.size)
+            #expect(before.tiffRepresentation != after.tiffRepresentation)
+        }
+    }
+
     @Test func timeIsOnTitleLine() throws {
         let main = try changedLines { ClipRow(item: $0).frame(height: 57) }
         let quick = try changedLines { QuickClipRow(item: $0, isSelected: false) }

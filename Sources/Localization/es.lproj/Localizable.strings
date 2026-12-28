@@ -1249,6 +1249,7 @@ Usa %@ para pegar uno por uno.";
 "settings.accent.pink" = "Frambuesa";
 "settings.accent.teal" = "Turquesa";
 "settings.accent.graphite" = "Grafito";
+"settings.accent.nativeClear" = "Transparente";
 "settings.menuBar" = "Barra de menús";
 "settings.sample.photo" = "Atardecer";
 "settings.sample.text" = "Hasta mañana";

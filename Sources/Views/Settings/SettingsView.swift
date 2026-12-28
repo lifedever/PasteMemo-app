@@ -325,6 +325,39 @@ struct GeneralPane: View {
 
 // MARK: - Appearance Pane
 
+struct SettingsAccentPicker: View {
+    @Environment(\.settingsLayout) private var layout
+    @Binding var accent: SettingsAccent
+
+    var body: some View {
+        HStack(spacing: layout.small ? 10 : 13) {
+            ForEach(SettingsAccent.allCases, id: \.self) { choice in
+                let selected = choice == accent
+                let title = L10n.tr("settings.accent." + choice.rawValue)
+                Button { accent = choice } label: {
+                    AccentSwatch(choice: choice)
+                        .frame(width: layout.small ? 22 : 25, height: layout.small ? 22 : 25)
+                        .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
+                        .overlay {
+                            if selected {
+                                Circle().strokeBorder(choice.color, lineWidth: 2).padding(-4)
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 12, weight: .bold)).foregroundStyle(choice == .nativeClear ? Color.primary : .white)
+                            }
+                        }
+                }
+                .buttonStyle(StudioPress(scale: 0.94, duration: 0.16))
+                .modifier(StudioHover(zoom: 1.09))
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help(title)
+            }
+        }
+        // SettingsGroup 会裁切行内容，首尾给选中圈外扩的 4 pt 和悬停放大留出空间。
+        .padding(.horizontal, 6)
+    }
+}
+
 struct AppearancePane: View {
     @Environment(\.settingsLayout) private var layout
     @AppStorage("appearanceMode") private var appearanceMode = "system"
@@ -370,29 +403,7 @@ struct AppearancePane: View {
                         EmptyView()
                     }
                     .accessibilityHidden(true)
-                    HStack(spacing: layout.small ? 10 : 13) {
-                        ForEach(SettingsAccent.allCases, id: \.self) { choice in
-                            let selected = choice == accent
-                            let title = L10n.tr("settings.accent." + choice.rawValue)
-                            Button { accent = choice } label: {
-                                Circle().fill(choice.color.gradient)
-                                    .frame(width: layout.small ? 22 : 25, height: layout.small ? 22 : 25)
-                                    .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
-                                    .overlay {
-                                        if selected {
-                                            Circle().strokeBorder(choice.color, lineWidth: 2).padding(-4)
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                                        }
-                                    }
-                            }
-                            .buttonStyle(StudioPress(scale: 0.94, duration: 0.16))
-                            .modifier(StudioHover(zoom: 1.09))
-                            .accessibilityLabel(title)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                            .help(title)
-                        }
-                    }
+                    SettingsAccentPicker(accent: $accent)
                 }
             }
             SettingsGroup(L10n.tr("settings.menuBar")) {

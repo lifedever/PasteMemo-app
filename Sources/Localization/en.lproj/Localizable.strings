@@ -1193,6 +1193,7 @@
 "settings.accent.pink" = "Berry";
 "settings.accent.teal" = "Teal";
 "settings.accent.graphite" = "Graphite";
+"settings.accent.nativeClear" = "Native Clear";
 "settings.menuBar" = "Menu Bar";
 "settings.sample.photo" = "Mountain sunset";
 "settings.sample.text" = "See you tomorrow";

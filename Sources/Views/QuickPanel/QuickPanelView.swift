@@ -2,6 +2,14 @@ import SwiftUI
 import SwiftData
 import Quartz
 
+enum TabSliderMotion {
+    // 零距离手势也接收单击。按下时先保持原位，避免先滑向落点再折向标签中心。
+    // 横向移动后即使拖回起点也继续跟手。
+    static func dragPosition(start: CGFloat, current: CGFloat, previous: CGFloat?) -> CGFloat? {
+        previous == nil && current == start ? nil : current
+    }
+}
+
 /// tabBar 的主过滤维度：所有模式共用 pinned/aiAgent/all；类型模式下追加 .type，分组模式下追加 .group
 private enum QuickFilter: Equatable, Hashable {
     case all
@@ -114,6 +122,7 @@ struct QuickPanelView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // 同色文字叠在玻璃选区上容易偏淡。只加深浅色模式的小字和图标，保留强调色本身。
     private var activeInk: Color {
+        if accent == .nativeClear { return .primary }
         if colorScheme == .dark { return accent.ink(dark: true) }
         let ink = NSColor(accent.ink(dark: false))
         return Color(nsColor: ink.blended(withFraction: 0.27, of: .black) ?? ink)
@@ -142,6 +151,9 @@ struct QuickPanelView: View {
     @State private var userTypedSlash = false
     @State private var picks = PanelSelection()
     @State private var selectedFilter: QuickFilter = .all
+    @State private var tabDriver = TabSliderDriver()
+    // 只用已完成筛选的分类决定内容布局，避免把上一页记录先排成新布局。
+    @State private var displayedFilter: QuickFilter = .all
     /// 各筛选标签在 tabBar 坐标系里的 frame，由子视图上报。滑块定位和拖拽命中都查它。
     @State private var tabFrames: [QuickFilter: CGRect] = [:]
     /// 拖拽中手指在 tabBar 坐标系里的 x。非 nil 即「正在拖」：滑块改为跟着这个值
@@ -227,7 +239,7 @@ struct QuickPanelView: View {
     private var isImageGridActive: Bool {
         !layoutState.isShelf
             && QuickPanelImageLayout(rawValue: imageLayoutRaw) == .grid
-            && selectedFilter == .type(.image)
+            && displayedFilter == .type(.image)
             && !displayOrderItems.isEmpty
     }
 
@@ -596,6 +608,7 @@ struct QuickPanelView: View {
             pill = nil
             let restoredFilter = restoredFilterOnShow()
             selectedFilter = restoredFilter
+            displayedFilter = restoredFilter
             isPanelPinned = false
             suggestionsArmed = false
             userTypedSlash = false
@@ -1018,6 +1031,7 @@ struct QuickPanelView: View {
         }
 
         store.applyFilters()
+        displayedFilter = primary
         scrollResetToken = UUID()
     }
 
@@ -1107,10 +1121,12 @@ struct QuickPanelView: View {
     /// 两种形态共用的分类标签胶囊。
     @available(macOS 26.0, *)
     private var tabCapsule: some View {
-        Group {
+        // 一帧只命中一次，避免每个标签都重建整排筛选项并计算拖动位置。
+        let highlighted = highlightedTab
+        return Group {
             HStack(spacing: 4) {
                 ForEach(filterItems, id: \.filter) { item in
-                    tabLabel(item.label, filter: item.filter)
+                    tabLabel(item.label, filter: item.filter, isActive: item.filter == highlighted)
                         .id(item.filter)
                 }
             }
@@ -1184,8 +1200,7 @@ struct QuickPanelView: View {
     /// 的手势在 SwiftUI 里优先级高于父级 `.gesture`，留着它会把
     /// `DragGesture(minimumDistance: 0)` 的 onChanged 吃掉，拖拽永远不触发。
     @ViewBuilder
-    private func tabLabel(_ label: String, filter: QuickFilter) -> some View {
-        let isActive = highlightedTab == filter
+    private func tabLabel(_ label: String, filter: QuickFilter, isActive: Bool) -> some View {
         HStack(spacing: 6) {
             StudioGlyph(symbol: filter.symbol, size: 14).frame(width: 15).accessibilityHidden(true)
             ZStack {
@@ -1225,18 +1240,11 @@ struct QuickPanelView: View {
             let dragging = tabDragX != nil && !reduceMotion
             let w = base.width * (dragging ? Self.tabSliderGrowX : 1)
             let h = base.height * (dragging ? Self.tabSliderGrowY : 1)
-            Color.clear
-                .frame(width: w, height: h)
-                // tint 按外观反向取：容器和滑块同为 .regular，不加 tint 在深色下会被
-                // 渲染成相近亮度、滑块直接消失在容器里。
-                .glassEffect(.regular.tint(sliderTint).interactive(), in: .capsule)
-                .background(accent.color.opacity(0.11), in: Capsule())
-                // 鼓大时保持中心不动，两边一起往外涨
-                .offset(x: base.midX - w / 2, y: base.midY - h / 2)
-                // 关键：动画只认 snapToken。拖拽中 token 恒定，位置逐帧变化直接落地
-                // ——加任何动画都会让滑块滞后于手指，就不跟手了。按下和松手时 token
-                // 变一次，鼓起/缩回和吸附到目标标签由同一条 spring 一起完成。
-                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.78), value: tabSliderSnapToken)
+            let rect = CGRect(x: base.midX - w / 2, y: base.midY - h / 2, width: w, height: h)
+            TabSlider(driver: tabDriver, rect: rect, tint: accent.tabTint(dark: colorScheme == .dark),
+                      background: accent.tabBackground,
+                      dragging: dragging, reduced: reduceMotion)
+                .allowsHitTesting(false)
         }
     }
 
@@ -1245,19 +1253,6 @@ struct QuickPanelView: View {
     /// 3pt 内边距，再大就会溢出横向 ScrollView 的内容高度、被裁掉上下两头。
     private static let tabSliderGrowX: CGFloat = 1.06
     private static let tabSliderGrowY: CGFloat = 1.20
-
-    /// 滑块动画的触发依据。拖拽中恒为 `(true, nil)`，手指怎么移都不触发动画；
-    /// 按下、松手、键盘切换会让它变一次，那一下才走 spring。
-    private struct TabSliderSnapToken: Equatable {
-        let dragging: Bool
-        let filter: QuickFilter?
-    }
-
-    private var tabSliderSnapToken: TabSliderSnapToken {
-        tabDragX != nil
-            ? TabSliderSnapToken(dragging: true, filter: nil)
-            : TabSliderSnapToken(dragging: false, filter: selectedFilter)
-    }
 
     /// 这排标签按显示顺序排好的 frame。`tabFrames` 是字典、无序，
     /// 插值和命中测试都得按屏幕上的左右顺序来。
@@ -1270,9 +1265,9 @@ struct QuickPanelView: View {
     /// 不一（「全部」vs「AI Agent」差一倍），只挪位置不插宽度的话滑块扫到窄标签上
     /// 会明显盖出去一截。
     private var tabSliderBaseFrame: CGRect? {
+        guard let x = tabDragX else { return tabFrames[selectedFilter] }
         let ordered = orderedTabs
         guard let first = ordered.first, let last = ordered.last else { return nil }
-        guard let x = tabDragX else { return tabFrames[selectedFilter] }
         guard ordered.count > 1 else { return first.frame }
         // 钳在首末标签的中心之间：再往外滑块就该整块探出这一排了
         let clamped = min(max(x, first.frame.midX), last.frame.midX)
@@ -1297,8 +1292,9 @@ struct QuickPanelView: View {
                     tabDragX = nil
                     return
                 }
-                if tabDragOrigin == nil { tabDragOrigin = tabHit(atX: value.location.x) }
-                tabDragX = value.location.x
+                if tabDragOrigin == nil { tabDragOrigin = tabHit(atX: value.startLocation.x) }
+                tabDragX = TabSliderMotion.dragPosition(start: value.startLocation.x,
+                                                        current: value.location.x, previous: tabDragX)
             }
             .onEnded { value in
                 let origin = tabDragOrigin
@@ -1318,13 +1314,12 @@ struct QuickPanelView: View {
     /// 从别处拖过来落在选中项上是普通选中，不能反手把人清回全部。
     private func commitTab(_ filter: QuickFilter, wasOrigin: Bool) {
         let target: QuickFilter = (wasOrigin && selectedFilter == filter) ? .all : filter
-        withAnimation(.snappy(duration: 0.28)) {
-            selectedFilter = target
-            // 必须和 selectedFilter 同一个事务里清掉：分两次写会让滑块先弹回旧位置
-            // 再滑到新位置，横扫到底松手时非常明显。
-            tabDragX = nil
-            isSearchFocused = true
-        }
+        tabDriver.select(tabFrames[target], reduced: reduceMotion)
+        selectedFilter = target
+        // 必须和 selectedFilter 同一个事务里清掉：分两次写会让滑块先弹回旧位置
+        // 再滑到新位置，横扫到底松手时非常明显。
+        tabDragX = nil
+        isSearchFocused = true
     }
 
     /// 手指是否还在这排标签的纵向范围内（横向越界不算，见 `tabHit`）。
@@ -1346,12 +1341,6 @@ struct QuickPanelView: View {
 
     private var availableGroupsForTab: [(name: String, icon: String, count: Int, preservesItems: Bool)] {
         store.sidebarCounts.byGroup.filter { $0.count > 0 }
-    }
-
-    /// 选中滑块相对容器的提亮/压暗量。深色外观往白走、浅色外观往黑走——两边都是
-    /// 「离容器更远一档」，所以同一个 .regular 容器上滑块都能显出来。
-    private var sliderTint: Color {
-        accent.color.opacity(colorScheme == .dark ? 0.39 : 0.23)
     }
 
     /// 点击、按键、滑动和筛选共用同一份可见顺序。
@@ -2795,6 +2784,7 @@ struct QuickPanelView: View {
 
     private func cycleTabFilter(_ delta: Int) {
         if let next = QuickPanelSettings.adjacentTab(in: filterItems.map(\.filter), from: selectedFilter, by: delta) {
+            tabDriver.select(tabFrames[next], reduced: reduceMotion)
             selectedFilter = next
         }
     }
@@ -3796,7 +3786,7 @@ struct LegacyPanelTabs<Filter: Hashable>: View {
                                 .padding(.horizontal, 10)
                                 .frame(height: 28)
                                 .contentShape(Capsule())
-                                .background(selected ? accent.color.opacity(0.18) : .clear, in: Capsule())
+                                .background(selected ? accent.legacyTabBackground : .clear, in: Capsule())
                         }
                         .buttonStyle(StudioPress())
                         .accessibilityAddTraits(selected ? .isSelected : [])

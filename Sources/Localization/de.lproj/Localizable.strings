@@ -1231,6 +1231,7 @@ Verwenden Sie %@ zum Einfügen.";
 "settings.accent.pink" = "Beere";
 "settings.accent.teal" = "Türkis";
 "settings.accent.graphite" = "Graphit";
+"settings.accent.nativeClear" = "Transparent";
 "settings.menuBar" = "Menüleiste";
 "settings.sample.photo" = "Abendrot";
 "settings.sample.text" = "Bis morgen";

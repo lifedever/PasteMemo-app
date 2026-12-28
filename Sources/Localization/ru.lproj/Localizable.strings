@@ -1219,6 +1219,7 @@
 "settings.accent.pink" = "Малиновый";
 "settings.accent.teal" = "Бирюзовый";
 "settings.accent.graphite" = "Графит";
+"settings.accent.nativeClear" = "Прозрачный";
 "settings.menuBar" = "Строка меню";
 "settings.sample.photo" = "Закат в горах";
 "settings.sample.text" = "До завтра";

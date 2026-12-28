@@ -1209,6 +1209,7 @@ Usa %@ per incollare uno per uno.";
 "settings.accent.pink" = "Lampone";
 "settings.accent.teal" = "Verde acqua";
 "settings.accent.graphite" = "Grafite";
+"settings.accent.nativeClear" = "Trasparente";
 "settings.menuBar" = "Barra dei menu";
 "settings.sample.photo" = "Tramonto";
 "settings.sample.text" = "A domani";
