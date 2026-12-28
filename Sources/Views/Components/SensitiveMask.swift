@@ -3,15 +3,17 @@ import SwiftUI
 struct SensitiveMask<Content: View>: View {
     let itemID: String
     let reveal: PreviewReveal
+    let compactMask: Bool
     private var isRevealed: Bool { reveal.itemID == itemID }
     private let content: () -> Content
     private var isOptionPressed: Bool { OptionKeyMonitor.shared.isOptionPressed }
 
     private static var AUTO_HIDE_SECONDS: TimeInterval { 30 }
 
-    init(itemID: String, reveal: PreviewReveal, @ViewBuilder content: @escaping () -> Content) {
+    init(itemID: String, reveal: PreviewReveal, compactMask: Bool = false, @ViewBuilder content: @escaping () -> Content) {
         self.itemID = itemID
         self.reveal = reveal
+        self.compactMask = compactMask
         self.content = content
     }
 
@@ -45,7 +47,7 @@ struct SensitiveMask<Content: View>: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: compactMask ? nil : .infinity)
     }
 
     private var revealedView: some View {

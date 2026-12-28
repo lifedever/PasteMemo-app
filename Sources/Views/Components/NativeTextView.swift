@@ -24,6 +24,7 @@ struct NativeTextView: NSViewRepresentable {
     var textColor: NSColor = .labelColor
     /// 快捷面板预览区去掉滚动条槽轨，只留滑块。
     var hidesScrollerTrack: Bool = false
+    var fitsPreviewHeight = false
     var onTextChange: ((String) -> Void)?
     var onEscape: (() -> Void)?
 
@@ -64,6 +65,15 @@ struct NativeTextView: NSViewRepresentable {
         if measureCache.count > 64 { measureCache.removeAll(keepingCapacity: true) }
         measureCache[key] = height
         return height
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        guard fitsPreviewHeight, let width = proposal.width, width > 10, width.isFinite,
+              let view = nsView.documentView as? NSTextView, let storage = view.textStorage else { return nil }
+        let limit = proposal.height ?? .greatestFiniteMagnitude
+        let bounds = storage.boundingRect(with: CGSize(width: width - 10, height: limit),
+                                          options: [.usesLineFragmentOrigin])
+        return CGSize(width: width, height: min(limit, ceil(bounds.height) + 4))
     }
 
     func makeCoordinator() -> Coordinator {
@@ -197,6 +207,7 @@ struct NativeTextView: NSViewRepresentable {
         let widthLocal = currentWidth
         let coordinator = context.coordinator
         let token = coordinator.beginDecodeToken()
+        let fitsHeight = fitsPreviewHeight
         let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         Task { @MainActor in
             // NSAttributedString isn't Sendable in Swift 6, but we're only ever moving the
@@ -213,6 +224,7 @@ struct NativeTextView: NSViewRepresentable {
                 RichTextCache.shared.set(itemID: id, data: dataLocal, width: widthLocal, value: attr)
             }
             textView.textStorage?.setAttributedString(attr)
+            if fitsHeight { scrollView.invalidateIntrinsicContentSize() }
         }
     }
 

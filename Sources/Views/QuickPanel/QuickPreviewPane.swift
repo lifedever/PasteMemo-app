@@ -151,7 +151,7 @@ struct QuickPreviewPane: View {
         Group {
             // 主窗口的遮罩还要保护 OCR 和属性区，统一由 ClipDetailView 包裹。
             if !mainContent && item.isSensitive {
-                SensitiveMask(itemID: item.itemID, reveal: reveal) { details }.id(item.persistentModelID)
+                SensitiveMask(itemID: item.itemID, reveal: reveal, compactMask: enlarged) { details }.id(item.persistentModelID)
             } else {
                 details
             }
@@ -251,7 +251,7 @@ struct QuickPreviewPane: View {
     }
 
     @ViewBuilder private var textPreview: some View {
-        if enlarged, !item.hasRichText, searchText.isEmpty,
+        if enlarged, (sensitiveTextZoom || !item.hasRichText), searchText.isEmpty,
            item.content.utf8.count <= NativeTextView.renderabilityScanLimit {
             ViewThatFits(in: .vertical) {
                 Text(verbatim: item.content)
@@ -277,10 +277,11 @@ struct QuickPreviewPane: View {
             itemID: item.itemID,
             searchText: item.contentType == .text ? searchText : "",
             fontSize: previewFontSize,
-            hidesScrollerTrack: true
+            hidesScrollerTrack: true,
+            fitsPreviewHeight: enlarged && item.content.utf8.count <= NativeTextView.renderabilityScanLimit
         )
         .id(item.persistentModelID)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: enlarged ? nil : .infinity)
     }
 
     @State private var colorDisplayFormat: ColorFormat?
@@ -955,35 +956,57 @@ struct ClipZoomOverlay: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @AppStorage(QuickPanelSettings.previewFontSizeKey) private var previewFontSizeStored = QuickPanelPreviewFontSize.defaultPoints
+
+    private var textCard: Bool {
+        if item.isSensitive { return item.isEditableText }
+        return item.contentType == .text && item.smsMessageText == nil && item.revealableFinderPath == nil
+    }
+
+    private func cardWidth(textCard: Bool) -> CGFloat {
+        if item.contentType == .image { return 930 }
+        guard textCard, (item.isSensitive || !item.hasRichText),
+              item.content.utf8.count <= NativeTextView.renderabilityScanLimit else { return 624 }
+        let points = max(16, QuickPanelPreviewFontSize.resolvedPoints(previewFontSizeStored))
+        let width = (item.content as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: points)]).width
+        // 两侧内边距、关闭按钮和原生文本容器的行内留白。
+        return min(624, max(240, ceil(width) + 2 * (12 + 20) + 40 + 10))
+    }
+
+    var card: some View {
+        let textCard = self.textCard
+        return QuickPreviewPane(item: item, reveal: previewReveal, searchText: searchText, presentation: .zoom,
+                         onOpenInFinder: onOpenInFinder)
+            .padding(.trailing, textCard ? 40 : 0)
+            .padding(.top, textCard ? 0 : 34)
+            .padding(12)
+            .frame(maxWidth: cardWidth(textCard: textCard))
+            .foregroundStyle(colorScheme == .dark ? Color.pm(0xf5f4f5) : Color.pm(0x24232a))
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.pm(0x2e2d32) : Color.pm(0xf2f1f2))
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.46 : 0.24), radius: 35, y: 15)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(.white.opacity(0.24)).allowsHitTesting(false))
+            .overlay(alignment: .topTrailing) {
+                Button(action: closeZoom) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14))
+                        .frame(width: 34, height: 34)
+                        .contentShape(Circle())
+                }
+                .accessibilityLabel(L10n.tr("quick.close"))
+                .buttonStyle(StudioPress()).padding(12)
+            }
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.4)
                 .contentShape(Rectangle())
                 .onTapGesture { closeZoom() }
-            QuickPreviewPane(item: item, reveal: previewReveal, searchText: searchText, presentation: .zoom,
-                             onOpenInFinder: onOpenInFinder)
-                .padding(.trailing, item.contentType == .text && item.smsMessageText == nil ? 28 : 0)
-                .padding(.top, item.contentType == .text && !item.isSensitive ? 0 : 34)
-                .padding(12)
-                .frame(maxWidth: item.contentType == .image ? 930 : 624)
-                .foregroundStyle(colorScheme == .dark ? Color.pm(0xf5f4f5) : Color.pm(0x24232a))
-                .background {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(colorScheme == .dark ? Color.pm(0x2e2d32) : Color.pm(0xf2f1f2))
-                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.46 : 0.24), radius: 35, y: 15)
-                }
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(.white.opacity(0.24)).allowsHitTesting(false))
-                .overlay(alignment: .topTrailing) {
-                    Button(action: closeZoom) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14))
-                            .frame(width: 34, height: 34)
-                            .contentShape(Circle())
-                    }
-                    .accessibilityLabel(L10n.tr("quick.close"))
-                    .buttonStyle(StudioPress()).padding(12)
-                }
+            card
                 .padding(.horizontal, 20)
                 .padding(.vertical, 24)
                 .modifier(PanelZoomEntrance(enabled: !reduceMotion))

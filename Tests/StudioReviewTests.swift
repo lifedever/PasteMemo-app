@@ -137,6 +137,38 @@ struct StudioReviewTests {
         withExtendedLifetime(db) {}
     }
 
+    @Test("文字放大卡片按内容收高，敏感文字和搜索结果不铺满面板")
+    func textZoomSize() throws {
+        _ = NSApplication.shared
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        defer { withExtendedLifetime(db) {} }
+        func measure(_ value: String, sensitive: Bool, search: String = "", rich: Bool = false, width: CGFloat = 640, hidden: Bool = false) -> CGSize {
+            let item = ClipItem(content: value, contentType: .text)
+            db.mainContext.insert(item)
+            item.isSensitive = sensitive
+            if rich { item.richTextType = "rtf" }
+            let reveal = PreviewReveal()
+            if sensitive && !hidden { reveal.itemID = item.itemID }
+            let overlay = ClipZoomOverlay(item: item, previewReveal: reveal, searchText: search, closeZoom: {})
+            return NSHostingController(rootView: overlay.card.modelContainer(db))
+                .sizeThatFits(in: CGSize(width: width, height: 530))
+        }
+        let lines = (1...8).map { "第\($0)行 文字预览" }.joined(separator: "\n")
+        for sensitive in [false, true] {
+            let short = measure("Example", sensitive: sensitive, rich: true)
+            let medium = measure(lines, sensitive: sensitive, search: "文字")
+            let long = measure(String(repeating: lines + "\n", count: 100), sensitive: sensitive)
+            let compact = measure("Example", sensitive: sensitive)
+            let wrapped = measure(lines, sensitive: sensitive, width: 195)
+            #expect(compact.width < 400 && compact.width < long.width)
+            #expect(wrapped.width <= 195 && wrapped.height > medium.height)
+            #expect(short.height > 0 && short.height < 150)
+            #expect(medium.height > short.height && medium.height < 420)
+            #expect(long.height > medium.height && long.height <= 530)
+        }
+        #expect(measure("Example", sensitive: true, hidden: true).height < 350)
+    }
+
     @Test("文件、号码、颜色放大层随内容收高，避免整张空白卡片")
     func intrinsicZoom() async throws {
         _ = NSApplication.shared
