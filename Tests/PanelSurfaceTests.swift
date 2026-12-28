@@ -488,10 +488,10 @@ struct PanelSurfaceTests {
         let card = menu.frame(width: CommandPaletteContent.cardWidth).frame(maxHeight: 390).fixedSize(horizontal: false, vertical: true)
         let probe = NSHostingView(rootView: card)
         probe.sizingOptions = [.intrinsicContentSize]
-        probe.frame = CGRect(x: 0, y: 0, width: 304, height: 370)
+        probe.frame = CGRect(x: 0, y: 0, width: 304, height: 376)
         probe.layoutSubtreeIfNeeded()
         #expect(probe.intrinsicContentSize.width == 304)
-        #expect(probe.intrinsicContentSize.height == 370)
+        #expect(probe.intrinsicContentSize.height == 376)
     }
 
     private func findTable(_ view: NSView) -> NSTableView? {

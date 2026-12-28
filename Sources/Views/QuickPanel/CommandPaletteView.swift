@@ -422,13 +422,6 @@ struct CommandPaletteContent: View {
     private var secondaryInk: Color { .pm(scheme == .dark ? 0xb6b5bd : 0x54545e) }
     private var mutedInk: Color { .pm(scheme == .dark ? 0xa09fa9 : 0x686670) }
 
-    private var searchIcon: some View {
-        Image(systemName: "magnifyingglass")
-            .fontWeight(.medium)
-            .frame(width: 16)
-            .foregroundStyle(filtering ? accent.ink(dark: scheme == .dark) : secondaryInk)
-    }
-
     private func endSearch() {
         query = ""
         filtering = false
@@ -440,44 +433,36 @@ struct CommandPaletteContent: View {
         return VStack(spacing: 0) {
             HStack(spacing: 9) {
                 if filtering {
-                    searchIcon
                     TextField(L10n.tr("cmd.search"), text: $query)
                         .accessibilityLabel(L10n.tr("cmd.search"))
                         .textFieldStyle(.plain)
                         .focused($filterFocused)
                         .onAppear { filterFocused = true }
+                        .padding(.leading, 16)
                     Button(action: endSearch) {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(secondaryInk)
                     }
                     .accessibilityLabel(L10n.tr("quick.close"))
                     .buttonStyle(.plain)
+                    .padding(.trailing, 16)
                 } else {
                     // 搜索框真正进入编辑态后，字母键不能触发粘贴或删除。
                     Button { filtering = true } label: {
-                        HStack(spacing: 9) {
-                            searchIcon
-                            Text(L10n.tr("cmd.searchHint")).foregroundStyle(secondaryInk)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
+                        Text(L10n.tr("cmd.searchHint"))
+                            .foregroundStyle(mutedInk)
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
             .font(.system(size: 14))
-            .padding(.horizontal, 10)
-            .frame(height: Self.rowHeight - Self.searchGap)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-                shape.fill(Color.primary.opacity(scheme == .dark ? 0.11 : 0.065))
-                    .overlay {
-                        shape.strokeBorder(filtering ? accent.color : Color.primary.opacity(0.16),
-                                           lineWidth: filtering ? 1.5 : 1)
-                    }
+            .frame(height: Self.searchHeight)
+            .overlay(alignment: .bottom) {
+                Divider().allowsHitTesting(false)
             }
-            .padding(.bottom, Self.searchGap)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
@@ -513,18 +498,18 @@ struct CommandPaletteContent: View {
                     if !rows.isEmpty { proxy.scrollTo(0, anchor: .top) }
                 }
             }
+            .padding(.horizontal, 7)
+            .padding(.vertical, Self.verticalInset)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, Self.verticalInset)
         .frame(height: Self.cardHeight)
     }
 
     static let cardWidth: CGFloat = 304
-    private static let verticalInset: CGFloat = 5
-    private static let searchGap: CGFloat = 4
+    private static let verticalInset: CGFloat = 6
+    private static let searchHeight: CGFloat = 40
     private static let visibleRows = 9
     private static let rowHeight: CGFloat = 36
-    static let cardHeight = 2 * verticalInset + CGFloat(1 + visibleRows) * rowHeight
+    static let cardHeight = searchHeight + 2 * verticalInset + CGFloat(visibleRows) * rowHeight
     static func rowDuration(index: Int, down: Bool) -> Double {
         0.160 + 0.011 * Double(down ? min(index, visibleRows - 1) : max(0, visibleRows - index))
     }
