@@ -182,6 +182,13 @@ struct PanelSurfaceTests {
                 used.removeAll()
                 dismissals = 0
             }
+            modifiers.isOptionPressed = false
+            _ = install(sensitive)
+            try send(.keyDown, key: 49)
+            #expect(used == [CommandAction.zoom.label])
+            #expect(dismissals == 1)
+            used.removeAll()
+            dismissals = 0
             _ = install(first)
             #expect(!(window.firstResponder is NSTextView))
             try send(.keyDown, flags: .command, key: 2) // ⌘D 不能当成 D 删除
@@ -457,14 +464,54 @@ struct PanelSurfaceTests {
         withExtendedLifetime(db) {}
     }
 
-    @Test func sensitiveMenuHidesZoomUntilRevealed() throws {
+    @Test func sensitiveZoomDisplaysLiteralText() throws {
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        defer { withExtendedLifetime(db) {} }
+        for (kind, value) in [(ClipContentType.link, "https://example.invalid/"), (.text, "/")] {
+            let item = ClipItem(content: value, contentType: kind)
+            db.mainContext.insert(item)
+            let pane = QuickPreviewPane(item: item, presentation: .zoom)
+            #expect(!pane.sensitiveTextZoom)
+            item.isSensitive = true
+            #expect(pane.sensitiveTextZoom)
+            #expect(!QuickPreviewPane(item: item).sensitiveTextZoom)
+        }
+    }
+
+    @Test func sensitiveTextAllowsLocalZoomOnly() throws {
+        let option = OptionKeyMonitor.shared
+        let old = option.isOptionPressed
+        defer { option.isOptionPressed = old }
+        option.isOptionPressed = false
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let item = ClipItem(content: "Private", contentType: .text)
         db.mainContext.insert(item)
         item.isSensitive = true
         let menu = CommandPaletteContent(item: item, isMultiSelected: false, onAction: { _ in },
                                          onDismiss: {}, host: .quick)
-        #expect(!menu.actions.contains(.zoom))
+        #expect(menu.actions.contains(.zoom))
+        #expect(!menu.keycaps(for: .zoom, digit: nil).isEmpty)
+        let helper = QuickLookHelper.shared
+        let inline = PreviewReveal()
+        let local = helper.zoomReveal(for: item, from: inline)
+        #expect(local.itemID == item.itemID)
+        #expect(inline.itemID == nil)
+        #expect(helper.openRoute(for: item, reveal: inline) == nil)
+        #expect(helper.previewRoute(for: item, reveal: inline) == nil)
+        let image = ClipItem(content: "[Image]", contentType: .image)
+        db.mainContext.insert(image)
+        image.isSensitive = true
+        let locked = CommandPaletteContent(item: image, isMultiSelected: false, onAction: { _ in },
+                                           onDismiss: {}, host: .quick)
+        #expect(!locked.actions.contains(.zoom))
+        #expect(!helper.allowsZoom(image, reveal: local))
+        #expect(!helper.allowsPreview(image, reveal: local))
+        local.hide(item.itemID)
+        #expect(local.itemID == nil)
+        option.isOptionPressed = true
+        let held = helper.zoomReveal(for: item, from: inline)
+        option.isOptionPressed = false
+        #expect(!helper.allowsPreview(item, reveal: held))
         item.isSensitive = false
         #expect(menu.actions.contains(.zoom))
         withExtendedLifetime(db) {}

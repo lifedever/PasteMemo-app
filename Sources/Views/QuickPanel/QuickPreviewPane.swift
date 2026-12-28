@@ -12,6 +12,8 @@ struct QuickPreviewPane: View {
     enum Presentation { case inline, zoom, mainContent }
     var presentation: Presentation = .inline
     private var enlarged: Bool { presentation == .zoom }
+    // 密码可能恰好是网址或路径。主动查看只显示原文，不解析为网页、文件或富文本。
+    var sensitiveTextZoom: Bool { enlarged && item.isSensitive && item.isEditableText }
     private var mainContent: Bool { presentation == .mainContent }
     var onOpenInFinder: () -> Void = { QuickPanelWindowController.shared.dismiss() }
     @AppStorage(OCRTaskCoordinator.enableOCRKey) private var ocrEnabled = true
@@ -99,7 +101,9 @@ struct QuickPreviewPane: View {
     }
 
     @ViewBuilder private var details: some View {
-        if presentation != .inline {
+        if sensitiveTextZoom {
+            textPreview
+        } else if presentation != .inline {
             // 放大只改变容器。短信、链接、代码、OCR 等沿用右栏的内容和交互。
             quickContentArea
                 .frame(maxWidth: .infinity)
@@ -154,7 +158,7 @@ struct QuickPreviewPane: View {
         }
         .frame(maxWidth: .infinity, maxHeight: enlarged ? nil : .infinity, alignment: enlarged ? .center : .top)
         .task(id: item.persistentModelID) {
-            guard !Task.isCancelled, !item.isGone else { return }
+            guard !Task.isCancelled, !item.isGone, !sensitiveTextZoom else { return }
             let delay = heavyPreviewDelay
             allowHeavyPreview = false
             webPreviewReady = false
@@ -269,7 +273,7 @@ struct QuickPreviewPane: View {
             text: item.content,
             richTextData: item.richTextData,
             richTextType: item.richTextType,
-            allowRichRender: richTextPreviewEnabled && allowHeavyPreview,
+            allowRichRender: !sensitiveTextZoom && richTextPreviewEnabled && allowHeavyPreview,
             itemID: item.itemID,
             searchText: item.contentType == .text ? searchText : "",
             fontSize: previewFontSize,

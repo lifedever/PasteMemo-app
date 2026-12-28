@@ -36,10 +36,6 @@ struct SensitiveMask<Content: View>: View {
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
 
-            Text(L10n.tr("sensitive.optionHint"))
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-
             Button {
                 reveal.itemID = itemID
             } label: {

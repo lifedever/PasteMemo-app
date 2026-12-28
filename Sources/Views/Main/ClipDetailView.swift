@@ -247,7 +247,7 @@ struct ClipDetailView: View {
             StudioIcon(symbol: "arrow.up.left.and.arrow.down.right", title: L10n.tr("quick.expandPreview")) {
                 onCommand(.zoom)
             }
-            .disabled(!QuickLookHelper.shared.allowsPreview(item, reveal: reveal))
+            .disabled(!QuickLookHelper.shared.allowsZoom(item, reveal: reveal))
             MainPaletteButton(presented: $showCommandPalette)
         }
     }

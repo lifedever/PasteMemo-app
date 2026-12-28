@@ -178,6 +178,7 @@ struct QuickPanelView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var keyMonitor: Any?
     @State private var previewReveal = PreviewReveal()
+    @State private var zoomReveal = PreviewReveal()
     @State private var flagsMonitor: Any?
     @FocusState private var isSearchFocused: Bool
     @State private var pointer = QuickPanelPointer()
@@ -493,7 +494,7 @@ struct QuickPanelView: View {
         .accessibilityHidden(layoutState.overlayPreview)
         .overlay {
             if layoutState.overlayPreview, let item = currentItem {
-                ClipZoomOverlay(item: item, previewReveal: previewReveal, searchText: searchText, closeZoom: closeZoom)
+                ClipZoomOverlay(item: item, previewReveal: zoomReveal, searchText: searchText, closeZoom: closeZoom)
             }
         }
         .environment(\.studioAccent, accent)
@@ -2163,17 +2164,18 @@ struct QuickPanelView: View {
     private func previewSelection() {
         if layoutState.isShelf {
             showsShelfPeek.toggle()
-        } else if let item = currentItem, QuickLookHelper.shared.allowsPreview(item, reveal: previewReveal) {
+        } else if let item = currentItem, QuickLookHelper.shared.allowsZoom(item, reveal: previewReveal) {
             showAllShortcuts = false
             isSearchFocused = false
+            zoomReveal = QuickLookHelper.shared.zoomReveal(for: item, from: previewReveal)
             layoutState.temporaryPreview = true
         }
     }
 
-    private func actionHintLabel(_ title: String, _ key: String?) -> some View {
+    private func actionHintLabel(_ title: String, _ key: String?, keepKey: Bool) -> some View {
         HStack(spacing: 7) {
             Text(title).font(.system(size: 13, weight: key == "↩" ? .medium : .regular))
-            if let key, layoutState.width >= 620 || key == "⌥" {
+            if let key, layoutState.width >= 620 || keepKey {
                 if key == "↩" { Text(verbatim: "↵").font(.system(size: 16)) }
                 else { PanelKeycaps(keys: key == "⌘K" ? ["⌘", "K"] : [key]) }
             }
@@ -2183,9 +2185,9 @@ struct QuickPanelView: View {
         .foregroundStyle((key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)) ? activeInk : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
     }
 
-    private func actionHint(_ title: String, _ key: String?, action: @escaping () -> Void) -> some View {
+    private func actionHint(_ title: String, _ key: String?, keepKey: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            actionHintLabel(title, key)
+            actionHintLabel(title, key, keepKey: keepKey)
                 .background {
                     if key == "↩" {
                         if #available(macOS 26.0, *) {
@@ -2209,17 +2211,17 @@ struct QuickPanelView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             if !isMultiSelected {
-                if currentItem?.isSensitive == true {
-                    actionHintLabel(L10n.tr("sensitive.peek"), "⌥")
-                } else {
-                    let hint = layoutState.isShelf ? shelfPeekKey(opening: !showsShelfPeek) :
-                        (canUsePreviewSpace ? L10n.tr("relay.settings.postPasteKey.space") : nil)
-                    let title = showsShelfPeek || layoutState.temporaryPreview ? "shelf.peek.close" :
-                        (layoutState.shouldShowPreview && !isImageGridActive ? "quick.expandPreview" : "quick.preview")
-                    actionHint(L10n.tr(title),
-                               hint, action: previewSelection)
-                        .disabled(currentItem == nil)
-                }
+                let sensitive = currentItem?.isSensitive == true
+                let enabled = currentItem.map {
+                    layoutState.isShelf || QuickLookHelper.shared.allowsZoom($0, reveal: previewReveal)
+                } ?? false
+                let hint = layoutState.isShelf ? shelfPeekKey(opening: !showsShelfPeek) :
+                    (canUsePreviewSpace && enabled ? L10n.tr("relay.settings.postPasteKey.space") : nil)
+                let expanded = layoutState.shouldShowPreview && !isImageGridActive && !sensitive
+                let title = showsShelfPeek || layoutState.temporaryPreview ? "shelf.peek.close" :
+                    (expanded ? "quick.expandPreview" : "quick.preview")
+                actionHint(L10n.tr(title), hint, keepKey: sensitive, action: previewSelection)
+                    .disabled(!enabled)
             }
             actionHint(L10n.tr("quick.actions"), "⌘K") { toggleActions() }
                 .background(.primary.opacity(showCommandPalette && !paletteFromToolbar ? 0.09 : 0), in: PanelChrome.actionShape)
@@ -2607,7 +2609,7 @@ struct QuickPanelView: View {
             switch Int(event.keyCode) {
             case 49 where canUsePreviewSpace && event.modifierFlags.intersection([.command, .control, .shift]).isEmpty:
                 if event.modifierFlags.contains(.option), currentItem?.isSensitive != true { return event }
-                guard let item = currentItem, QuickLookHelper.shared.allowsPreview(item, reveal: previewReveal),
+                guard let item = currentItem, QuickLookHelper.shared.allowsZoom(item, reveal: previewReveal),
                       (event.window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return event }
                 if !event.isARepeat { previewSelection() }
                 return nil

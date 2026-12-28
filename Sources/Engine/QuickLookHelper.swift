@@ -26,6 +26,18 @@ final class QuickLookHelper: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         !item.isSensitive || OptionKeyMonitor.shared.isOptionPressed || reveal?.itemID == item.itemID
     }
 
+    // 主动放大敏感文字只解锁当前预览层，不授权侧栏、⌘O 或外部 Quick Look。
+    func allowsZoom(_ item: ClipItem, reveal: PreviewReveal?) -> Bool {
+        allowsPreview(item, reveal: reveal) || item.isEditableText
+    }
+
+    func zoomReveal(for item: ClipItem, from inline: PreviewReveal) -> PreviewReveal {
+        if allowsPreview(item, reveal: inline) { return inline }
+        let local = PreviewReveal()
+        if item.isEditableText { local.itemID = item.itemID }
+        return local
+    }
+
     enum OpenRoute: Equatable {
         case link(URL), finder(String), quickLook
     }

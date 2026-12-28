@@ -311,7 +311,7 @@ struct CommandPaletteContent: View {
         var ordered = availableActions
         if !isMultiSelected, let item {
             var first: [CommandAction] = host == .quick ? [.paste, .copy] : [.copy]
-            if QuickLookHelper.shared.allowsPreview(item, reveal: reveal) { first.append(.zoom) }
+            if QuickLookHelper.shared.allowsZoom(item, reveal: reveal) { first.append(.zoom) }
             first += [.pin(isPinned: item.isPinned), .addToRelay, .delete]
             ordered = first + ordered.filter { !first.contains($0) }
         }
@@ -558,7 +558,7 @@ struct CommandPaletteContent: View {
         }
         let suffix = host == .quick && OptionKeyMonitor.shared.isOptionPressed ? L10n.tr("cmd.andNewLine") : ""
         switch action {
-        case .zoom where enlargedLabel: return L10n.tr("quick.expandPreview")
+        case .zoom where enlargedLabel && item?.isSensitive != true: return L10n.tr("quick.expandPreview")
         case .paste, .cmdEnter: return action.label + suffix
         default: return action.label
         }

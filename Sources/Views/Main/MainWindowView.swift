@@ -80,6 +80,7 @@ struct MainWindowView: View {
     @State private var clearProgressText = ""
     @State private var keyMonitor: Any?
     @State private var previewReveal = PreviewReveal()
+    @State private var zoomReveal = PreviewReveal()
     @State private var zooming = false
     @State private var editor = MainClipEditor()
     @State private var flagsMonitor: Any?
@@ -156,7 +157,7 @@ struct MainWindowView: View {
         .accessibilityHidden(zooming)
         .overlay {
             if zooming, let item = selectedItem, !item.isGone {
-                ClipZoomOverlay(item: item, previewReveal: previewReveal, searchText: searchText,
+                ClipZoomOverlay(item: item, previewReveal: zoomReveal, searchText: searchText,
                                 closeZoom: { zooming = false }, onOpenInFinder: {})
             }
         }
@@ -1078,7 +1079,8 @@ struct MainWindowView: View {
         guard let item = item ?? selectedClipItems.first, !item.isGone else { return }
         switch action {
         case .zoom:
-            if QuickLookHelper.shared.allowsPreview(item, reveal: previewReveal) {
+            if QuickLookHelper.shared.allowsZoom(item, reveal: previewReveal) {
+                zoomReveal = QuickLookHelper.shared.zoomReveal(for: item, from: previewReveal)
                 searchFocused = false
                 zooming = true
             }
