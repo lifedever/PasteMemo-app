@@ -2,49 +2,6 @@ import SwiftUI
 import SwiftData
 import Quartz
 
-/// 列表重建和滑块切换在同一轮更新内。用实际第一帧做时间原点，
-/// 避免列表布局耗时算进弹簧进度，第一帧就跳过大半个标签。
-struct TabSliderSpring: CustomAnimation {
-    struct Clock: AnimationStateKey {
-        static let defaultValue = Clock()
-        private var start: TimeInterval?
-
-        mutating func elapsed(_ time: TimeInterval) -> TimeInterval {
-            guard let start else {
-                if time > 0 { self.start = time }
-                return 0
-            }
-            return time - start
-        }
-    }
-
-    // 连续按方向键时，从上一帧实际画到的位置改道，不叠加两条相反的弹簧。
-    private struct Position<V: VectorArithmetic>: AnimationStateKey {
-        static var defaultValue: Self { Self() }
-        var origin = V.zero
-        var last = V.zero
-    }
-
-    func shouldMerge<V: VectorArithmetic>(previous: Animation, value: V, time: TimeInterval,
-                                          context: inout AnimationContext<V>) -> Bool {
-        guard previous.base is TabSliderSpring else { return false }
-        let last = context.state[Position<V>.self].last
-        context.state = AnimationState()
-        context.state[Position<V>.self] = Position(origin: last, last: last)
-        return true
-    }
-
-    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
-        let elapsed = context.state[Clock.self].elapsed(time)
-        let origin = context.state[Position<V>.self].origin
-        let spring = Animation.spring(response: 0.3, dampingFraction: 0.78)
-        guard let delta = spring.animate(value: value - origin, time: elapsed, context: &context) else { return nil }
-        let position = origin + delta
-        context.state[Position<V>.self].last = position
-        return position
-    }
-}
-
 enum TabSliderMotion {
     // 零距离手势也接收单击。按下时先保持原位，避免先滑向落点再折向标签中心。
     // 横向移动后即使拖回起点也继续跟手。
@@ -194,6 +151,9 @@ struct QuickPanelView: View {
     @State private var userTypedSlash = false
     @State private var picks = PanelSelection()
     @State private var selectedFilter: QuickFilter = .all
+    @State private var tabDriver = TabSliderDriver()
+    // 只用已完成筛选的分类决定内容布局，避免把上一页记录先排成新布局。
+    @State private var displayedFilter: QuickFilter = .all
     /// 各筛选标签在 tabBar 坐标系里的 frame，由子视图上报。滑块定位和拖拽命中都查它。
     @State private var tabFrames: [QuickFilter: CGRect] = [:]
     /// 拖拽中手指在 tabBar 坐标系里的 x。非 nil 即「正在拖」：滑块改为跟着这个值
@@ -279,7 +239,7 @@ struct QuickPanelView: View {
     private var isImageGridActive: Bool {
         !layoutState.isShelf
             && QuickPanelImageLayout(rawValue: imageLayoutRaw) == .grid
-            && selectedFilter == .type(.image)
+            && displayedFilter == .type(.image)
             && !displayOrderItems.isEmpty
     }
 
@@ -648,6 +608,7 @@ struct QuickPanelView: View {
             pill = nil
             let restoredFilter = restoredFilterOnShow()
             selectedFilter = restoredFilter
+            displayedFilter = restoredFilter
             isPanelPinned = false
             suggestionsArmed = false
             userTypedSlash = false
@@ -1070,6 +1031,7 @@ struct QuickPanelView: View {
         }
 
         store.applyFilters()
+        displayedFilter = primary
         scrollResetToken = UUID()
     }
 
@@ -1278,18 +1240,11 @@ struct QuickPanelView: View {
             let dragging = tabDragX != nil && !reduceMotion
             let w = base.width * (dragging ? Self.tabSliderGrowX : 1)
             let h = base.height * (dragging ? Self.tabSliderGrowY : 1)
-            Color.clear
-                .frame(width: w, height: h)
-                // tint 按外观反向取：容器和滑块同为 .regular，不加 tint 在深色下会被
-                // 渲染成相近亮度、滑块直接消失在容器里。
-                .glassEffect(.regular.tint(sliderTint).interactive(), in: .capsule)
-                .background(accent == .nativeClear ? Color.clear : accent.color.opacity(0.11), in: Capsule())
-                // 鼓大时保持中心不动，两边一起往外涨
-                .offset(x: base.midX - w / 2, y: base.midY - h / 2)
-                // 关键：动画只认 snapToken。拖拽中 token 恒定，位置逐帧变化直接落地
-                // ——加任何动画都会让滑块滞后于手指，就不跟手了。拖动开始和松手时 token
-                // 变一次，鼓起/缩回和吸附到目标标签由同一条 spring 一起完成。
-                .animation(reduceMotion ? nil : Animation(TabSliderSpring()), value: tabSliderSnapToken)
+            let rect = CGRect(x: base.midX - w / 2, y: base.midY - h / 2, width: w, height: h)
+            TabSlider(driver: tabDriver, rect: rect, tint: sliderTint,
+                      background: accent == .nativeClear ? .clear : accent.color.opacity(0.11),
+                      dragging: dragging, reduced: reduceMotion)
+                .allowsHitTesting(false)
         }
     }
 
@@ -1298,19 +1253,6 @@ struct QuickPanelView: View {
     /// 3pt 内边距，再大就会溢出横向 ScrollView 的内容高度、被裁掉上下两头。
     private static let tabSliderGrowX: CGFloat = 1.06
     private static let tabSliderGrowY: CGFloat = 1.20
-
-    /// 滑块动画的触发依据。拖拽中恒为 `(true, nil)`，手指怎么移都不触发动画；
-    /// 拖动开始、松手、键盘切换会让它变一次，那一下才走 spring。
-    private struct TabSliderSnapToken: Equatable {
-        let dragging: Bool
-        let filter: QuickFilter?
-    }
-
-    private var tabSliderSnapToken: TabSliderSnapToken {
-        tabDragX != nil
-            ? TabSliderSnapToken(dragging: true, filter: nil)
-            : TabSliderSnapToken(dragging: false, filter: selectedFilter)
-    }
 
     /// 这排标签按显示顺序排好的 frame。`tabFrames` 是字典、无序，
     /// 插值和命中测试都得按屏幕上的左右顺序来。
@@ -1372,6 +1314,7 @@ struct QuickPanelView: View {
     /// 从别处拖过来落在选中项上是普通选中，不能反手把人清回全部。
     private func commitTab(_ filter: QuickFilter, wasOrigin: Bool) {
         let target: QuickFilter = (wasOrigin && selectedFilter == filter) ? .all : filter
+        tabDriver.select(tabFrames[target], reduced: reduceMotion)
         selectedFilter = target
         // 必须和 selectedFilter 同一个事务里清掉：分两次写会让滑块先弹回旧位置
         // 再滑到新位置，横扫到底松手时非常明显。
@@ -2850,6 +2793,7 @@ struct QuickPanelView: View {
 
     private func cycleTabFilter(_ delta: Int) {
         if let next = QuickPanelSettings.adjacentTab(in: filterItems.map(\.filter), from: selectedFilter, by: delta) {
+            tabDriver.select(tabFrames[next], reduced: reduceMotion)
             selectedFilter = next
         }
     }

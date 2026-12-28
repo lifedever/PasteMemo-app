@@ -69,14 +69,35 @@ struct GlassPanelTests {
         }
     }
 
-    @Test func tabSpringStartsAtFirstRenderedFrame() {
-        for firstFrame in [0.016, 0.081, 0.250] {
-            var clock = TabSliderSpring.Clock()
-            #expect(clock.elapsed(0) == 0)
-            #expect(clock.elapsed(firstFrame) == 0)
-            #expect(abs(clock.elapsed(firstFrame + 0.016) - 0.016) < 0.00001)
-            #expect(abs(clock.elapsed(firstFrame + 0.3) - 0.3) < 0.00001)
-        }
+    @Test func tabSlideIsIndependentOfContentLayout() throws {
+        let stage = TabSliderStage(frame: CGRect(x: 0, y: 0, width: 400, height: 31))
+        let window = NSPanel(contentRect: stage.bounds, styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = stage
+        window.setFrameOrigin(NSPoint(x: -12000, y: -12000))
+        defer { window.contentView = nil; window.close() }
+        let driver = TabSliderDriver()
+        driver.stage = stage
+        let first = CGRect(x: 110, y: 0, width: 68, height: 31)
+        let next = CGRect(x: 182, y: 0, width: 94, height: 31)
+        stage.place(first, animated: true)
+        let layer = try #require(stage.capsule.layer)
+        #expect(layer.animationKeys()?.isEmpty != false)
+        driver.select(next, reduced: false)
+        // 还没有下一轮 SwiftUI 布局，左右键已经提交了动画。
+        #expect(stage.capsule.frame == next)
+        #expect(layer.animation(forKey: "tab.slide") is CASpringAnimation)
+        stage.place(next, animated: true)
+        #expect(layer.animation(forKey: "tab.slide") is CASpringAnimation)
+        // 真正横扫时直接跟手，减少动态效果时直接落到目标。
+        let drag = CGRect(x: 156, y: -3, width: 80, height: 37)
+        stage.place(drag, animated: false)
+        #expect(stage.capsule.frame == drag)
+        #expect(layer.animation(forKey: "tab.slide") == nil)
+        driver.select(first, reduced: true)
+        #expect(stage.capsule.frame == first)
+        #expect(layer.animation(forKey: "tab.slide") == nil)
     }
 
     @Test func tabClickSkipsPointerDetourAndDragTracksReturn() {
