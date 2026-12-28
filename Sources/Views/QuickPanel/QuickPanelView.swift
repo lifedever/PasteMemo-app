@@ -1241,8 +1241,8 @@ struct QuickPanelView: View {
             let w = base.width * (dragging ? Self.tabSliderGrowX : 1)
             let h = base.height * (dragging ? Self.tabSliderGrowY : 1)
             let rect = CGRect(x: base.midX - w / 2, y: base.midY - h / 2, width: w, height: h)
-            TabSlider(driver: tabDriver, rect: rect, tint: sliderTint,
-                      background: accent == .nativeClear ? .clear : accent.color.opacity(0.11),
+            TabSlider(driver: tabDriver, rect: rect, tint: accent.tabTint(dark: colorScheme == .dark),
+                      background: accent.tabBackground,
                       dragging: dragging, reduced: reduceMotion)
                 .allowsHitTesting(false)
         }
@@ -1341,15 +1341,6 @@ struct QuickPanelView: View {
 
     private var availableGroupsForTab: [(name: String, icon: String, count: Int, preservesItems: Bool)] {
         store.sidebarCounts.byGroup.filter { $0.count > 0 }
-    }
-
-    /// 选中滑块相对容器的提亮/压暗量。深色外观往白走、浅色外观往黑走——两边都是
-    /// 「离容器更远一档」，所以同一个 .regular 容器上滑块都能显出来。
-    private var sliderTint: Color {
-        if accent == .nativeClear {
-            return accent.selectionTint(dark: colorScheme == .dark, glass: true)
-        }
-        return accent.color.opacity(colorScheme == .dark ? 0.39 : 0.23)
     }
 
     /// 点击、按键、滑动和筛选共用同一份可见顺序。
@@ -3795,7 +3786,7 @@ struct LegacyPanelTabs<Filter: Hashable>: View {
                                 .padding(.horizontal, 10)
                                 .frame(height: 28)
                                 .contentShape(Capsule())
-                                .background(selected ? accent.color.opacity(0.18) : .clear, in: Capsule())
+                                .background(selected ? accent.legacyTabBackground : .clear, in: Capsule())
                         }
                         .buttonStyle(StudioPress())
                         .accessibilityAddTraits(selected ? .isSelected : [])

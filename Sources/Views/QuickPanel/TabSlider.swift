@@ -1,6 +1,16 @@
 import SwiftUI
 import AppKit
 
+extension SettingsAccent {
+    func tabTint(dark: Bool) -> Color {
+        if self == .nativeClear { return selectionTint(dark: dark, glass: true) }
+        return color.opacity(dark ? 0.25 : 0.15)
+    }
+
+    var tabBackground: Color { self == .nativeClear ? .clear : color.opacity(0.04) }
+    var legacyTabBackground: Color { color.opacity(self == .nativeClear ? 0.18 : 0.11) }
+}
+
 /// 按键事件先把动画交给合成器，主线程随后才能开始切换列表和瀑布流。
 /// 不持有窗口。SwiftUI 重建标签栏时由新宿主接手。
 @MainActor

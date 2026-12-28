@@ -69,6 +69,20 @@ struct GlassPanelTests {
         }
     }
 
+    @Test func tabColorsKeepNativeClearNeutral() {
+        for accent in SettingsAccent.allCases where accent != .nativeClear {
+            #expect(accent.tabTint(dark: false) == accent.color.opacity(0.15))
+            #expect(accent.tabTint(dark: true) == accent.color.opacity(0.25))
+            #expect(accent.tabBackground == accent.color.opacity(0.04))
+            #expect(accent.legacyTabBackground == accent.color.opacity(0.11))
+        }
+        let clear = SettingsAccent.nativeClear
+        #expect(clear.tabTint(dark: false) == Color.black.opacity(0.07))
+        #expect(clear.tabTint(dark: true) == Color.white.opacity(0.14))
+        #expect(clear.tabBackground == .clear)
+        #expect(clear.legacyTabBackground == clear.color.opacity(0.18))
+    }
+
     @Test func tabSlideIsIndependentOfContentLayout() throws {
         let stage = TabSliderStage(frame: CGRect(x: 0, y: 0, width: 400, height: 31))
         let window = NSPanel(contentRect: stage.bounds, styleMask: [.borderless, .nonactivatingPanel],
