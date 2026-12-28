@@ -465,21 +465,17 @@ struct CommandPaletteContent: View {
             }
             .font(.system(size: 14))
             .padding(.horizontal, 10)
-            .frame(height: 36)
+            .frame(height: Self.rowHeight)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
-                        HStack(spacing: 8) {
-                            if !rows.isEmpty, let item, !item.isGone, !isMultiSelected {
-                                PaletteThumbnail(item: item)
-                            }
-                            Text(rows.isEmpty ? L10n.tr("empty.noResults") : paletteTitle)
-                                .font(.system(size: 12)).lineLimit(1)
-                            Spacer(minLength: 0)
+                        if rows.isEmpty {
+                            Text(L10n.tr("empty.noResults"))
+                                .font(.system(size: 12)).foregroundStyle(mutedInk)
+                                .padding(.horizontal, 11)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(height: Self.rowHeight)
                         }
-                        .foregroundStyle(mutedInk)
-                        .padding(.horizontal, 11).padding(.bottom, 3).frame(height: 32)
-                        .id(-1)
                         ForEach(Array(rows.enumerated()), id: \.offset) { index, action in
                             commandRow(action: action, isSelected: selectedIndex == index,
                                        digit: digitForAction(at: index, in: rows))
@@ -496,23 +492,26 @@ struct CommandPaletteContent: View {
                 .onChange(of: selectedIndex) { _, newValue in
                     if selectionFromHover { selectionFromHover = false; return }
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
-                        proxy.scrollTo(newValue == 0 ? -1 : newValue)
+                        proxy.scrollTo(newValue)
                     }
                 }
                 .onChange(of: query) {
                     selectedIndex = 0
                     selectionFromHover = false
-                    proxy.scrollTo(-1, anchor: .top)
+                    if !rows.isEmpty { proxy.scrollTo(0, anchor: .top) }
                 }
             }
         }
-        .padding(7)
+        .padding(.horizontal, 7)
+        .padding(.vertical, Self.verticalInset)
         .frame(height: Self.cardHeight)
     }
 
     static let cardWidth: CGFloat = 304
-    private static let visibleRows = 8
-    static let cardHeight: CGFloat = 7 + 36 + 32 + CGFloat(visibleRows) * 36 + 7
+    private static let verticalInset: CGFloat = 5
+    private static let visibleRows = 9
+    private static let rowHeight: CGFloat = 36
+    static let cardHeight = 2 * verticalInset + CGFloat(1 + visibleRows) * rowHeight
     static func rowDuration(index: Int, down: Bool) -> Double {
         0.160 + 0.011 * Double(down ? min(index, visibleRows - 1) : max(0, visibleRows - index))
     }
@@ -548,13 +547,6 @@ struct CommandPaletteContent: View {
             guard (notice.object as? CommandPalettePanel)?.host == host else { return }
             departing = true
         }
-    }
-
-    /// 仅非敏感单选记录显示标题，其他情况使用通用操作标题。
-    private var paletteTitle: String {
-        if isMultiSelected || item?.isGone == true || item?.isSensitive == true { return L10n.tr("cmd.title") }
-        if let title = item?.displayTitle, !title.isEmpty { return title }
-        return L10n.tr("cmd.title")
     }
 
     func displayLabel(for action: CommandAction) -> String {
@@ -601,7 +593,7 @@ struct CommandPaletteContent: View {
                 PanelKeycaps(keys: keycaps(for: action, digit: digit), ink: secondaryInk)
             }
         }
-        .padding(.horizontal, 10).frame(height: 36)
+        .padding(.horizontal, 10).frame(height: Self.rowHeight)
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 11)
@@ -770,21 +762,5 @@ struct PanelKeycaps: View {
                     .background(.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
             }
         }.fixedSize()
-    }
-}
-
-private struct PaletteThumbnail: View {
-    let item: ClipItem
-    @ViewBuilder var body: some View {
-        if item.isSensitive {
-            Image(systemName: "lock").frame(width: 17)
-        } else if let data = item.imageData, let image = ImageCache.shared.thumbnail(for: data, key: item.itemID) {
-            Image(nsImage: image).resizable().scaledToFill().frame(width: 17, height: 17)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-        } else if item.contentType == .color, let color = ColorConverter.parse(item.content) {
-            RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: color.nsColor)).frame(width: 17, height: 17)
-        } else {
-            StudioGlyph(symbol: item.contentType.studioIcon, size: 14).frame(width: 17)
-        }
     }
 }

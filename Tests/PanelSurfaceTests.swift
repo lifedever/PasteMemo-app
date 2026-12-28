@@ -244,15 +244,29 @@ struct PanelSurfaceTests {
             #expect(dismissals == 1)
             used.removeAll()
 
+            func click(fromTop offset: CGFloat) throws {
+                let point = NSPoint(x: rect.width / 2, y: rect.height - PaletteStage.inset - offset)
+                for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                    let click = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                    window.sendEvent(click)
+                }
+            }
+
+            // 搜索框正下方直接是首项操作，单选和多选都不留条目预览行。
+            for multiple in [false, true] {
+                _ = install(first, multiple: multiple)
+                try await Task.sleep(for: .milliseconds(330))
+                try click(fromTop: 60)
+                let top: CommandAction = toolbar ? .panelSettings : (owner == .main ? .copy : .paste)
+                #expect(used == [top.label])
+                used.removeAll()
+            }
+
             // 鼠标单击搜索后，Esc 先回到操作列表，G 随即重新生效。
             _ = install(first)
-            let point = NSPoint(x: rect.width / 2, y: rect.height - PaletteStage.inset - 25)
-            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-                let click = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-                window.sendEvent(click)
-            }
+            try click(fromTop: 25)
             try await Task.sleep(for: .milliseconds(80))
             let clicked = try #require(window.firstResponder as? NSTextView)
             window.sendEvent(try event(.keyDown, key: 5))
