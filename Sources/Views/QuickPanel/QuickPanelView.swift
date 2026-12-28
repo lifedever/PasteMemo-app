@@ -1881,7 +1881,7 @@ struct QuickPanelView: View {
             },
             host: .quick, toolbar: paletteFromToolbar,
             opensDown: layoutState.isShelf ? layoutState.shelfDock == .top : paletteFromToolbar,
-            showsPreviewKey: canUsePreviewSpace, enlargedLabel: layoutState.shouldShowPreview && !isImageGridActive
+            enlargedLabel: layoutState.shouldShowPreview && !isImageGridActive
         )
         card.environment(\.studioAccent, accent).tint(accent.color)
     }

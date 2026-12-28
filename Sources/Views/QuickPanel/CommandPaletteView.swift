@@ -234,7 +234,6 @@ struct CommandPaletteContent: View {
     var host: CommandPalettePanel.Host = .main
     var toolbar = false
     var opensDown = false
-    var showsPreviewKey = true
     var enlargedLabel = false
     @Environment(\.studioAccent) private var accent
     @Environment(\.colorScheme) private var scheme
@@ -568,7 +567,7 @@ struct CommandPaletteContent: View {
         switch action {
         case .paste: ["↵"]
         case .copy: ["⌘", "C"]
-        case .zoom: showsPreviewKey ? [L10n.tr("relay.settings.postPasteKey.space")] : []
+        case .zoom: [L10n.tr("relay.settings.postPasteKey.space")]
         case .pin: ["⌘", "P"]
         case .delete: ["⌘", "⌫"]
         case .panelSettings: []
@@ -665,7 +664,8 @@ struct CommandPaletteContent: View {
                 execute(pin); return nil
             }
             if command && code == 51 && actions.contains(.delete) { execute(.delete); return nil }
-            if code == 49 && plain && showsPreviewKey && actions.contains(.zoom) {
+            // 菜单接管键盘后，外层列表的搜索词和布局不再占用空格。
+            if code == 49 && plain && actions.contains(.zoom) {
                 if !event.isARepeat { execute(.zoom) }
                 return nil
             }

@@ -166,7 +166,7 @@ struct PanelSurfaceTests {
                 return host
             }
             func event(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws -> NSEvent {
-                let text = [35: "p", 5: "g", 15: "r", 44: "/", 3: "f"][key] ?? ""
+                let text = [35: "p", 5: "g", 15: "r", 44: "/", 3: "f", 49: " "][key] ?? ""
                 return try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                     timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text,
                     charactersIgnoringModifiers: text, isARepeat: false, keyCode: key))
@@ -183,12 +183,14 @@ struct PanelSurfaceTests {
                 dismissals = 0
             }
             modifiers.isOptionPressed = false
-            _ = install(sensitive)
-            try send(.keyDown, key: 49)
-            #expect(used == [CommandAction.zoom.label])
-            #expect(dismissals == 1)
-            used.removeAll()
-            dismissals = 0
+            for item in [first, sensitive] {
+                _ = install(item)
+                try send(.keyDown, key: 49)
+                #expect(used == [CommandAction.zoom.label])
+                #expect(dismissals == 1)
+                used.removeAll()
+                dismissals = 0
+            }
             _ = install(first)
             #expect(!(window.firstResponder is NSTextView))
             try send(.keyDown, flags: .command, key: 2) // ⌘D 不能当成 D 删除
@@ -299,6 +301,9 @@ struct PanelSurfaceTests {
                 window.sendEvent(try event(.keyDown, key: 5))
                 window.sendEvent(try event(.keyDown, key: 35))
                 #expect(search.string == "pgp")
+                window.sendEvent(try event(.keyDown, key: 49))
+                #expect(search.string == "pgp ")
+                #expect(used.isEmpty)
                 try send(.keyDown, key: 125)
                 try send(.keyDown, key: 126)
                 let previous = dismissals
@@ -527,6 +532,7 @@ struct PanelSurfaceTests {
                                          onDismiss: {}, host: .quick)
         #expect(Array(menu.actions.prefix(6)) == [.paste, .copy, .zoom, .pin(isPinned: false), .addToRelay, .delete])
         #expect(menu.actions.contains(.pasteAndDestroy))
+        #expect(menu.keycaps(for: .zoom, digit: nil) == [L10n.tr("relay.settings.postPasteKey.space")])
         #expect(menu.keycaps(for: .addToRelay, digit: nil) == ["R"])
         #expect(menu.keycaps(for: .copy, digit: nil) == ["⌘", "C"])
         #expect(menu.keycaps(for: .delete, digit: nil) == ["⌘", "⌫"])
