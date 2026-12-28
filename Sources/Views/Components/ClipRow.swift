@@ -7,6 +7,31 @@ enum ClipRowAccessory {
     case shortcut(Int?)
 }
 
+/// 列表只同步读取缓存。未命中时复用后台缩略图任务，避免首屏连续解码阻塞标签动画。
+struct RowImageThumbnail: View {
+    let data: Data
+    let key: String
+    let size: CGFloat
+    @State private var loaded: NSImage?
+
+    var body: some View {
+        Group {
+            if let image = loaded ?? ImageCache.shared.cachedThumbnail(for: key, size: 36) {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: "photo").foregroundStyle(.secondary)
+                    .task {
+                        await ImageCache.shared.thumbnailTask(for: data, key: key, size: 36).value
+                        guard !Task.isCancelled else { return }
+                        loaded = ImageCache.shared.cachedThumbnail(for: key, size: 36)
+                    }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+    }
+}
+
 /// Shared clip row used by both QuickPanel and MainWindow
 struct ClipRow: View {
     @Environment(\.colorScheme) private var scheme
@@ -257,19 +282,12 @@ struct ClipRow: View {
             sensitiveThumbnail
         } else if item.contentType == .video, !item.content.contains("\n") {
             videoThumbnail
-        } else if item.contentType == .image, let data = item.imageData,
-           let img = ImageCache.shared.thumbnail(for: data, key: item.itemID) {
-            Image(nsImage: img)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: thumbSize, height: thumbSize)
-                .clipShape(RoundedRectangle(cornerRadius: 9))
+        } else if item.contentType == .image, let data = item.imageData {
+            RowImageThumbnail(data: data, key: item.itemID, size: thumbSize)
+                .id(item.itemID)
                 .overlay(alignment: .bottomTrailing) {
-                    // 多图文件条目：右下角与其他多文件条目一致放数量角标；
-                    // 格式角标只描述第一张，对多文件条目反而误导，让位。
                     if !compact, item.isMultiFileImage {
-                        multiFileCountBadge
-                            .offset(x: 2, y: 2)
+                        multiFileCountBadge.offset(x: 2, y: 2)
                     } else {
                         imageFormatBadge
                     }
@@ -278,7 +296,7 @@ struct ClipRow: View {
                   let data = item.imageData,
                   let img = ImageCache.shared.thumbnail(for: data, key: item.itemID) {
             // Fast path: data URI links pre-decoded at capture time keep the
-            // bytes in `imageData`, so we render synchronously like raw image clips
+            // bytes in `imageData`, so we render synchronously
             // instead of decoding the multi-megabyte URI string on every appearance.
             Image(nsImage: img)
                 .resizable()

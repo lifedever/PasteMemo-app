@@ -2,6 +2,49 @@ import SwiftUI
 import SwiftData
 import Quartz
 
+/// 列表重建和滑块切换在同一轮更新内。用实际第一帧做时间原点，
+/// 避免列表布局耗时算进弹簧进度，第一帧就跳过大半个标签。
+struct TabSliderSpring: CustomAnimation {
+    struct Clock: AnimationStateKey {
+        static let defaultValue = Clock()
+        private var start: TimeInterval?
+
+        mutating func elapsed(_ time: TimeInterval) -> TimeInterval {
+            guard let start else {
+                if time > 0 { self.start = time }
+                return 0
+            }
+            return time - start
+        }
+    }
+
+    // 连续按方向键时，从上一帧实际画到的位置改道，不叠加两条相反的弹簧。
+    private struct Position<V: VectorArithmetic>: AnimationStateKey {
+        static var defaultValue: Self { Self() }
+        var origin = V.zero
+        var last = V.zero
+    }
+
+    func shouldMerge<V: VectorArithmetic>(previous: Animation, value: V, time: TimeInterval,
+                                          context: inout AnimationContext<V>) -> Bool {
+        guard previous.base is TabSliderSpring else { return false }
+        let last = context.state[Position<V>.self].last
+        context.state = AnimationState()
+        context.state[Position<V>.self] = Position(origin: last, last: last)
+        return true
+    }
+
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        let elapsed = context.state[Clock.self].elapsed(time)
+        let origin = context.state[Position<V>.self].origin
+        let spring = Animation.spring(response: 0.3, dampingFraction: 0.78)
+        guard let delta = spring.animate(value: value - origin, time: elapsed, context: &context) else { return nil }
+        let position = origin + delta
+        context.state[Position<V>.self].last = position
+        return position
+    }
+}
+
 enum TabSliderMotion {
     // 零距离手势也接收单击。按下时先保持原位，避免先滑向落点再折向标签中心。
     // 横向移动后即使拖回起点也继续跟手。
@@ -1246,7 +1289,7 @@ struct QuickPanelView: View {
                 // 关键：动画只认 snapToken。拖拽中 token 恒定，位置逐帧变化直接落地
                 // ——加任何动画都会让滑块滞后于手指，就不跟手了。拖动开始和松手时 token
                 // 变一次，鼓起/缩回和吸附到目标标签由同一条 spring 一起完成。
-                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.78), value: tabSliderSnapToken)
+                .animation(reduceMotion ? nil : Animation(TabSliderSpring()), value: tabSliderSnapToken)
         }
     }
 

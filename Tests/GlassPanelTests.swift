@@ -69,6 +69,16 @@ struct GlassPanelTests {
         }
     }
 
+    @Test func tabSpringStartsAtFirstRenderedFrame() {
+        for firstFrame in [0.016, 0.081, 0.250] {
+            var clock = TabSliderSpring.Clock()
+            #expect(clock.elapsed(0) == 0)
+            #expect(clock.elapsed(firstFrame) == 0)
+            #expect(abs(clock.elapsed(firstFrame + 0.016) - 0.016) < 0.00001)
+            #expect(abs(clock.elapsed(firstFrame + 0.3) - 0.3) < 0.00001)
+        }
+    }
+
     @Test func tabClickSkipsPointerDetourAndDragTracksReturn() {
         // Third tab spans 168...248, center 208. A click at 176 must never target 176.
         let press = TabSliderMotion.dragPosition(start: 176, current: 176, previous: nil)
