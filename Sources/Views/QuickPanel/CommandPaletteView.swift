@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor
 enum CommandAction: Hashable {
     case paste
-    case zoom, pick, panelSettings
+    case zoom, panelSettings
     /// Paste the item, then delete it from history with an 8s undo window.
     /// Intended for one-shot values (OTP codes, temporary tokens) that should
     /// leave no trace after use. Suppressed for pinned / favourited items and
@@ -50,7 +50,6 @@ enum CommandAction: Hashable {
     var icon: String {
         switch self {
         case .zoom: "eye"
-        case .pick: "checklist"
         case .panelSettings: "slider.horizontal.3"
         case .paste: "doc.on.clipboard"
         case .pasteAndDestroy: "flame"
@@ -77,7 +76,6 @@ enum CommandAction: Hashable {
     var label: String {
         switch self {
         case .zoom: L10n.tr("quick.preview")
-        case .pick: L10n.tr("studio.select")
         case .panelSettings: L10n.tr("settings.quickPanel")
         case .paste: L10n.tr("cmd.paste")
         case .pasteAndDestroy: L10n.tr("cmd.pasteAndDestroy")
@@ -105,7 +103,7 @@ enum CommandAction: Hashable {
 
     var shortcutKey: String? {
         switch self {
-        case .zoom, .pick, .panelSettings: nil
+        case .zoom, .panelSettings: nil
         case .paste: "V"
         case .pasteAndDestroy: "B"
         case .cmdEnter(_, let hasKey): hasKey ? "P" : nil
@@ -130,7 +128,7 @@ enum CommandAction: Hashable {
 
     var keyCode: Int? {
         switch self {
-        case .zoom, .pick, .panelSettings: nil
+        case .zoom, .panelSettings: nil
         case .paste: 9       // V
         case .pasteAndDestroy: 11 // B
         case .cmdEnter(_, let hasKey): hasKey ? 35 : nil // P
@@ -169,7 +167,7 @@ enum CommandAction: Hashable {
         case .openLink, .pasteEntityCode,
              .retryOCR, .pasteOCR, .openInPreview, .showInFinder: 1
         case .copy, .addToRelay: 2
-        case .edit, .split, .pin, .toggleSensitive, .merge, .delete, .pick, .zoom, .panelSettings: 3
+        case .edit, .split, .pin, .toggleSensitive, .merge, .delete, .zoom, .panelSettings: 3
         case .runRule: 4
         }
     }
@@ -314,7 +312,7 @@ struct CommandPaletteContent: View {
         if !isMultiSelected, let item {
             var first: [CommandAction] = host == .quick ? [.paste, .copy] : [.copy]
             if QuickLookHelper.shared.allowsPreview(item, reveal: reveal) { first.append(.zoom) }
-            first += [.pin(isPinned: item.isPinned), .addToRelay, .pick, .delete]
+            first += [.pin(isPinned: item.isPinned), .addToRelay, .delete]
             ordered = first + ordered.filter { !first.contains($0) }
         }
         if toolbar { ordered.insert(.panelSettings, at: 0) }
@@ -456,9 +454,8 @@ struct CommandPaletteContent: View {
                     Button { filtering = true } label: {
                         HStack(spacing: 9) {
                             searchIcon
-                            Text(L10n.tr("cmd.search")).foregroundStyle(mutedInk)
+                            Text(L10n.tr("cmd.searchHint")).foregroundStyle(mutedInk)
                             Spacer(minLength: 0)
-                            PanelKeycaps(keys: ["/"], ink: secondaryInk)
                         }
                         .frame(maxHeight: .infinity)
                         .contentShape(Rectangle())
@@ -584,7 +581,7 @@ struct CommandPaletteContent: View {
         case .zoom: showsPreviewKey ? [L10n.tr("relay.settings.postPasteKey.space")] : []
         case .pin: ["⌘", "P"]
         case .delete: ["⌘", "⌫"]
-        case .pick, .addToRelay, .panelSettings: []
+        case .panelSettings: []
         default: (action.shortcutKey ?? digit).map { [$0] } ?? []
         }
     }

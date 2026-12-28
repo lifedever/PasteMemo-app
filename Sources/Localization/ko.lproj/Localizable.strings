@@ -485,6 +485,7 @@
 
 // 릴레이 모드
 // 명령 팔레트
+"cmd.searchHint" = "⌘F 또는 / 키로 검색";
 "cmd.search" = "동작 검색…";
 "cmd.title" = "빠른 작업";
 "cmd.paste" = "붙여넣기";

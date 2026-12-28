@@ -704,6 +704,7 @@
 "backup.nextBackup" = "Следующая копия";
 
 /* Missing Keys - Command Palette */
+"cmd.searchHint" = "Нажмите ⌘F или / для поиска";
 "cmd.search" = "Поиск действий…";
 "cmd.title" = "Быстрые действия";
 "cmd.paste" = "Вставить";

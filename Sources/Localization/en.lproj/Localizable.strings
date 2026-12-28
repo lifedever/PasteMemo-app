@@ -818,6 +818,7 @@
 
 // Relay Mode
 // Command Palette
+"cmd.searchHint" = "Press ⌘F or / to search";
 "cmd.search" = "Search actions…";
 "cmd.title" = "Quick Actions";
 "cmd.paste" = "Paste";

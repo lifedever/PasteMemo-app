@@ -137,9 +137,9 @@ struct PanelSurfaceTests {
         ]
         for (owner, toolbar, opensDown) in origins {
             var dismissals = 0
-            func card(_ item: ClipItem) -> AnyView {
+            func card(_ item: ClipItem, multiple: Bool = false) -> AnyView {
                 AnyView(CommandPaletteContent(
-                    item: item, isMultiSelected: false,
+                    item: item, isMultiSelected: multiple, selection: multiple ? [first, second] : [],
                     onAction: {
                         if case .openLink(let url, _, _) = $0 { used.append(url) }
                         else { used.append($0.label) }
@@ -158,21 +158,29 @@ struct PanelSurfaceTests {
             defer { window.close() }
 
             // 和真实菜单一样先建立窗口，再通过动画容器挂载 SwiftUI 内容。
-            func install(_ item: ClipItem) -> NSHostingView<AnyView> {
-                let host = NSHostingView(rootView: card(item))
+            func install(_ item: ClipItem, multiple: Bool = false) -> NSHostingView<AnyView> {
+                let host = NSHostingView(rootView: card(item, multiple: multiple))
                 host.sizingOptions = []
                 host.safeAreaRegions = []
                 PaletteStage(content: host, size: size).installCard(in: window)
                 return host
             }
             func event(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws -> NSEvent {
-                let text = [35: "p", 5: "g", 44: "/", 3: "f"][key] ?? ""
+                let text = [35: "p", 5: "g", 15: "r", 44: "/", 3: "f"][key] ?? ""
                 return try #require(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                     timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text,
                     charactersIgnoringModifiers: text, isARepeat: false, keyCode: key))
             }
             func send(_ type: NSEvent.EventType, flags: NSEvent.ModifierFlags = [], key: UInt16) throws {
                 NSApp.sendEvent(try event(type, flags: flags, key: key))
+            }
+            for multiple in [false, true] {
+                _ = install(first, multiple: multiple)
+                try send(.keyDown, key: 15)
+                #expect(used == [CommandAction.addToRelay.label])
+                #expect(dismissals == 1)
+                used.removeAll()
+                dismissals = 0
             }
             _ = install(first)
             #expect(!(window.firstResponder is NSTextView))
@@ -194,6 +202,7 @@ struct PanelSurfaceTests {
             try send(.keyDown, key: 9)
             try send(.keyDown, key: 5)
             try send(.keyDown, key: 49)
+            try send(.keyDown, key: 15)
             try send(.keyDown, flags: .command, key: 51)
             #expect(used.isEmpty)
             window.sendEvent(try event(.keyDown, key: 35))
@@ -455,8 +464,9 @@ struct PanelSurfaceTests {
         defer { withExtendedLifetime(db) {} }
         let menu = CommandPaletteContent(item: item, isMultiSelected: false, onAction: { _ in },
                                          onDismiss: {}, host: .quick)
-        #expect(Array(menu.actions.prefix(7)) == [.paste, .copy, .zoom, .pin(isPinned: false), .addToRelay, .pick, .delete])
+        #expect(Array(menu.actions.prefix(6)) == [.paste, .copy, .zoom, .pin(isPinned: false), .addToRelay, .delete])
         #expect(menu.actions.contains(.pasteAndDestroy))
+        #expect(menu.keycaps(for: .addToRelay, digit: nil) == ["R"])
         #expect(menu.keycaps(for: .copy, digit: nil) == ["⌘", "C"])
         #expect(menu.keycaps(for: .delete, digit: nil) == ["⌘", "⌫"])
         #expect(CommandPaletteContent.rowDuration(index: 0, down: true) < CommandPaletteContent.rowDuration(index: 6, down: true))

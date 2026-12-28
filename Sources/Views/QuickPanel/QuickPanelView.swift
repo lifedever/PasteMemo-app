@@ -2824,8 +2824,6 @@ struct QuickPanelView: View {
         switch action {
         case .zoom:
             previewSelection()
-        case .pick:
-            togglePickingMode()
         case .panelSettings:
             handleDismiss()
             openSettings(category: .quickPanel)

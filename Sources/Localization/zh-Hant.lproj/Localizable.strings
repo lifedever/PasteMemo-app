@@ -581,6 +581,7 @@
 
 // 接力模式
 // 命令面板
+"cmd.searchHint" = "按 ⌘F 或 / 搜尋";
 "cmd.search" = "搜尋動作…";
 "cmd.title" = "快捷操作";
 "cmd.paste" = "貼上";

@@ -581,6 +581,7 @@
 
 // Modalità staffetta
 // Tavolozza comandi
+"cmd.searchHint" = "Premi ⌘F o / per cercare";
 "cmd.search" = "Cerca azioni…";
 "cmd.title" = "Azioni rapide";
 "cmd.paste" = "Incolla";

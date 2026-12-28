@@ -485,6 +485,7 @@
 
 // Modo relevo
 // Paleta de comandos
+"cmd.searchHint" = "Pulsa ⌘F o / para buscar";
 "cmd.search" = "Buscar acciones…";
 "cmd.title" = "Acciones rápidas";
 "cmd.paste" = "Pegar";

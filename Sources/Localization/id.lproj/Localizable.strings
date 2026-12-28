@@ -704,6 +704,7 @@ Gunakan %@ untuk menempel satu per satu.";
 "backup.nextBackup" = "Cadangan berikutnya";
 
 /* Missing Keys - Command Palette */
+"cmd.searchHint" = "Tekan ⌘F atau / untuk mencari";
 "cmd.search" = "Cari tindakan…";
 "cmd.title" = "Tindakan Cepat";
 "cmd.paste" = "Tempel";

@@ -1082,9 +1082,6 @@ struct MainWindowView: View {
                 searchFocused = false
                 zooming = true
             }
-        case .pick:
-            picking.toggle()
-            lastClickedID = nil
         case .panelSettings:
             openSettings(category: .quickPanel)
         case .paste:

@@ -485,6 +485,7 @@
 
 // Mode relais
 // Palette de commandes
+"cmd.searchHint" = "Rechercher avec ⌘F ou /";
 "cmd.search" = "Rechercher une action…";
 "cmd.title" = "Actions rapides";
 "cmd.paste" = "Coller";

@@ -485,6 +485,7 @@
 
 // Relay-Modus
 // Befehlspalette
+"cmd.searchHint" = "Mit ⌘F oder / suchen";
 "cmd.search" = "Aktionen suchen…";
 "cmd.title" = "Schnellaktionen";
 "cmd.paste" = "Einfügen";
