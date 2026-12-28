@@ -3,23 +3,25 @@ import SwiftUI
 enum PanelChrome {
     /// 40 pt controls, 12 pt edge distance and 9 pt breathing room for the last row.
     static let clearance: CGFloat = 61
+    static let actionShape = Capsule()
 }
 
 // Chrome shared by the quick panel and the windows built like it (the standalone split
 // window): the footer's key labels, its glass capsule, the hover state of clickable keys.
 
-/// macOS 14/15 下图标按钮的 hover 高亮（26 上走 .buttonStyle(.glass)）。
-/// 刻意只给真正可点的按钮加——footerKey 是纯展示的键位提示，给它加 hover 态
-/// 会让用户以为能点。
-struct HoverHighlight: ViewModifier {
+/// 主底栏沿用按钮轮廓，编辑和拆分页默认跟随小键帽的圆角。
+struct HoverHighlight<S: Shape>: ViewModifier {
+    let shape: S
+
+    init(shape: S = RoundedRectangle(cornerRadius: 6)) {
+        self.shape = shape
+    }
+
     @State private var isHovering = false
 
     func body(content: Content) -> some View {
         content
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.primary.opacity(isHovering ? 0.09 : 0))
-            )
+            .background(Color.primary.opacity(isHovering ? 0.09 : 0), in: shape)
             .animation(.easeOut(duration: 0.12), value: isHovering)
             .onHover { isHovering = $0 }
     }

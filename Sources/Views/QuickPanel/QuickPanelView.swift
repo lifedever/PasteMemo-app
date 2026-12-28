@@ -2186,16 +2186,16 @@ struct QuickPanelView: View {
                 if key == "↩" {
                     if #available(macOS 26.0, *) {
                         let highlight = panelHighlight
-                        Capsule().fill(highlight.base).overlay(Capsule().fill(highlight.tint))
+                        PanelChrome.actionShape.fill(highlight.base).overlay(PanelChrome.actionShape.fill(highlight.tint))
                     } else {
-                        Capsule().fill(accent.legacyPanelHighlight)
+                        PanelChrome.actionShape.fill(accent.legacyPanelHighlight)
                     }
                 }
             }
             .contentShape(Rectangle())
+            .modifier(HoverHighlight(shape: PanelChrome.actionShape))
         }
         .buttonStyle(StudioPress())
-        .modifier(HoverHighlight())
     }
 
     private var studioFooterKeys: some View {
@@ -2218,7 +2218,7 @@ struct QuickPanelView: View {
                 }
             }
             actionHint(L10n.tr("quick.actions"), "⌘K") { toggleActions() }
-                .background(.primary.opacity(showCommandPalette && !paletteFromToolbar ? 0.09 : 0), in: Capsule())
+                .background(.primary.opacity(showCommandPalette && !paletteFromToolbar ? 0.09 : 0), in: PanelChrome.actionShape)
                 .modifier(PaletteTrigger(active: showCommandPalette && !paletteFromToolbar))
             if isMultiSelected {
                 let title = quickPanelAutoPaste ? L10n.tr(isTargetFinder ? "quick.saveToFolder" : "quick.batchPaste") : L10n.tr("action.copy")

@@ -85,6 +85,25 @@ struct GlassPanelTests {
         }
     }
 
+    @Test("底栏悬停背景不露出胶囊四角，编辑和拆分保留键帽圆角")
+    func footerHoverShape() {
+        let hover = HoverHighlight(shape: PanelChrome.actionShape)
+        let key = HoverHighlight()
+        for width: CGFloat in [48, 69, 120] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: 32)
+            let path = hover.shape.path(in: bounds)
+            for x in [4.0, width - 4] {
+                for y: CGFloat in [4, 28] {
+                    let point = CGPoint(x: x, y: y)
+                    #expect(!path.contains(point))
+                    #expect(key.shape.path(in: bounds).contains(point))
+                }
+            }
+            #expect(path.contains(CGPoint(x: 2, y: 16)))
+            #expect(path.contains(CGPoint(x: width - 2, y: 16)))
+        }
+    }
+
     @Test func panelHighlightColorsKeepNativeClearNeutral() {
         for accent in SettingsAccent.allCases where accent != .nativeClear {
             #expect(accent.panelHighlight(dark: false).tint == accent.color.opacity(0.10))
