@@ -423,7 +423,10 @@ struct CommandPaletteContent: View {
     private var mutedInk: Color { .pm(scheme == .dark ? 0xa09fa9 : 0x686670) }
 
     private var searchIcon: some View {
-        Image(systemName: "magnifyingglass").frame(width: 16).foregroundStyle(secondaryInk)
+        Image(systemName: "magnifyingglass")
+            .fontWeight(.medium)
+            .frame(width: 16)
+            .foregroundStyle(filtering ? accent.ink(dark: scheme == .dark) : secondaryInk)
     }
 
     private func endSearch() {
@@ -454,7 +457,7 @@ struct CommandPaletteContent: View {
                     Button { filtering = true } label: {
                         HStack(spacing: 9) {
                             searchIcon
-                            Text(L10n.tr("cmd.searchHint")).foregroundStyle(mutedInk)
+                            Text(L10n.tr("cmd.searchHint")).foregroundStyle(secondaryInk)
                             Spacer(minLength: 0)
                         }
                         .frame(maxHeight: .infinity)
@@ -465,7 +468,16 @@ struct CommandPaletteContent: View {
             }
             .font(.system(size: 14))
             .padding(.horizontal, 10)
-            .frame(height: Self.rowHeight)
+            .frame(height: Self.rowHeight - Self.searchGap)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+                shape.fill(Color.primary.opacity(scheme == .dark ? 0.11 : 0.065))
+                    .overlay {
+                        shape.strokeBorder(filtering ? accent.color : Color.primary.opacity(0.16),
+                                           lineWidth: filtering ? 1.5 : 1)
+                    }
+            }
+            .padding(.bottom, Self.searchGap)
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
@@ -509,6 +521,7 @@ struct CommandPaletteContent: View {
 
     static let cardWidth: CGFloat = 304
     private static let verticalInset: CGFloat = 5
+    private static let searchGap: CGFloat = 4
     private static let visibleRows = 9
     private static let rowHeight: CGFloat = 36
     static let cardHeight = 2 * verticalInset + CGFloat(1 + visibleRows) * rowHeight
