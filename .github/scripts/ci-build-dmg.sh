@@ -16,7 +16,10 @@ set -euo pipefail
 APP_NAME="PasteMemo"
 BUNDLE_ID="com.lifedever.pastememo"
 MODE=${2:---ci}
-check_signing_inputs() {
+case "$MODE" in
+    --assemble) VERSION=${1:?Missing version} ;;
+    --prebuilt|--ci)
+
 VERSION="${1:?Usage: ci-build-dmg.sh <version>}"
 
 : "${SIGN_IDENTITY:?SIGN_IDENTITY is required}"
@@ -27,12 +30,7 @@ VERSION="${1:?Usage: ci-build-dmg.sh <version>}"
 # The version lands in Info.plist and DMG file names; reject anything that
 # isn't a plain SemVer (optionally with a pre-release tag) before it reaches
 # a shell interpolation.
-}
-
-VERSION=${1:?Missing version}
-case "$MODE" in
-    --assemble) ;;
-    --prebuilt|--ci) check_signing_inputs "$VERSION" ;;
+        ;;
     *) echo "Unknown mode: $MODE" >&2; exit 2 ;;
 esac
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
@@ -48,7 +46,11 @@ cd "$ROOT_DIR"
 
 if [[ "$MODE" == --assemble ]]; then
     REVISION=$(git rev-parse HEAD)
-    if [[ -n $(git status --porcelain) ]]; then echo "Commit source changes first" >&2; exit 1; fi
+    changes=$(git status --porcelain)
+    if [[ -n "$changes" ]]; then
+        echo "Commit source changes first" >&2
+        exit 1
+    fi
     mkdir -p "$RELEASE_DIR"
     RELEASE_DIR=$(mktemp -d "$RELEASE_DIR/unsigned.XXXXXXXX")
     echo "Assembling in $RELEASE_DIR"
@@ -126,7 +128,10 @@ assemble_arch() {
         BIN_PATH=$(swift build "${flags[@]}" --show-bin-path)
         mkdir -p "$APP_BUNDLE/Contents/MacOS"
         cp "$BIN_PATH/$APP_NAME" "$BIN_PATH/pastememo-mcp" "$APP_BUNDLE/Contents/MacOS/"
-    else
+        install_resources "$ARCH" "$APP_BUNDLE" "$BIN_PATH"
+        return
+    fi
+
     echo "  Building for $ARCH..."
     # -Osize: workaround for Swift 6.3 compiler crash in CopyPropagation pass (Xcode 26 beta)
     swift build -c release --arch "$ARCH" -Xswiftc -Osize "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
@@ -141,7 +146,11 @@ assemble_arch() {
     cp "$BIN_PATH/pastememo-mcp" "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
     chmod +x "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
 
-    fi
+    install_resources "$ARCH" "$APP_BUNDLE" "$BIN_PATH"
+}
+
+install_resources() {
+    local ARCH=$1 APP_BUNDLE=$2 BIN_PATH=$3
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
 
@@ -201,7 +210,6 @@ PLIST
     for bundle in "$BIN_PATH"/*.bundle; do
         [ -d "$bundle" ] && cp -R "$bundle" "$APP_BUNDLE/Contents/Resources/"
     done
-
 }
 
 if [[ "$MODE" == --assemble ]]; then

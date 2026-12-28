@@ -17,6 +17,12 @@ on:
         description: 'Version to build (e.g. 1.7.13 or 1.7.13-beta.1)'
         required: true
         type: string
+      asset_id:
+        description: 'Optional unsigned.zip draft asset ID (requires sha256)'
+        type: string
+      sha256:
+        description: 'SHA-256 from the trusted build machine'
+        type: string
 
 permissions:
   contents: read
@@ -27,10 +33,28 @@ concurrency:
 
 jobs:
   build-sign:
-    runs-on: macos-26
+    runs-on: ${{ inputs.asset_id && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify local build before importing credentials
+        if: inputs.asset_id != '' || inputs.sha256 != ''
+        env:
+          ASSET: ${{ inputs.asset_id }}
+          SHA256: ${{ inputs.sha256 }}
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/develop && "$ASSET" =~ ^[0-9]+$ && "$SHA256" =~ ^[0-9a-f]{64}$ ]]
+          gh api -H 'Accept: application/octet-stream' \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > "$RUNNER_TEMP/unsigned.zip"
+          unset GH_TOKEN
+          python3 scripts/signing-input.py unpack "$RUNNER_TEMP/unsigned.zip" \
+            "$VERSION" "$GITHUB_SHA" "$SHA256" "$RUNNER_TEMP/verified"
 
       - name: Import Developer ID certificate
         env:
@@ -53,8 +77,8 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
           IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" \
               | awk -F'"' '/Developer ID Application/ {print $2; exit}')
-          if [ -z "$IDENTITY" ]; then
-            echo "❌ No 'Developer ID Application' identity found in the imported certificate" >&2
+          if [[ "$IDENTITY" != *" (D758WSKVNP)" ]]; then
+            echo "❌ Expected Developer ID Application team D758WSKVNP" >&2
             security find-identity -v -p codesigning "$KEYCHAIN_PATH" >&2 || true
             exit 1
           fi
@@ -73,7 +97,13 @@ jobs:
           VERSION: ${{ inputs.version }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: ./.github/scripts/ci-build-dmg.sh "$VERSION"
+          ASSET: ${{ inputs.asset_id }}
+        run: |
+          if [[ -n "$ASSET" ]]; then
+            ./.github/scripts/ci-build-dmg.sh "$VERSION" --prebuilt "$RUNNER_TEMP/verified"
+          else
+            ./.github/scripts/ci-build-dmg.sh "$VERSION"
+          fi
 
       - name: Upload DMGs
         uses: actions/upload-artifact@v4
