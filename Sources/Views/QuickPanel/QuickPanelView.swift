@@ -3,6 +3,14 @@ import SwiftData
 import Quartz
 
 enum TabSliderMotion {
+    static func hit<T>(atX x: CGFloat, in ordered: [(filter: T, frame: CGRect)]) -> T? {
+        // 按相邻边缘的中点划分间隙，标签宽度不同也各占一半。正中归右侧。
+        for (left, right) in zip(ordered, ordered.dropFirst()) {
+            if x < (left.frame.maxX + right.frame.minX) / 2 { return left.filter }
+        }
+        return ordered.last?.filter
+    }
+
     // 零距离手势也接收单击。按下时先保持原位，避免先滑向落点再折向标签中心。
     // 横向移动后即使拖回起点也继续跟手。
     static func dragPosition(start: CGFloat, current: CGFloat, previous: CGFloat?) -> CGFloat? {
@@ -162,8 +170,7 @@ struct QuickPanelView: View {
     /// 拖的过程**不写回 store**——切一次筛选要重查 + 整棵列表重建，横扫过五个标签
     /// 就是五次，所以跟 AppKit 的 NSSegmentedControl 一样：跟随只动视觉，松手才 commit。
     @State private var tabDragX: CGFloat?
-    /// 按下时命中的标签。用来区分「原地点选中项」（= 取消筛选回到全部）和
-    /// 「从别处拖过来落在它上面」（= 正常选中），后者不该被当成 toggle。
+    /// 按下时命中的标签，用于按压缩放动画。
     @State private var tabDragOrigin: QuickFilter?
     /// 选中滑块的 tint 要按外观反向取：深色提亮、浅色压暗，才能从同为 .regular
     /// 的容器里分出来。
@@ -1141,7 +1148,7 @@ struct QuickPanelView: View {
             .coordinateSpace(name: TAB_STRIP_COORD_SPACE)
             .onPreferenceChange(TabFramesPreferenceKey.self) { tabFrames = $0 }
             .padding(3)
-            // 标签之间的 2pt 缝隙、外圈 3pt padding 都要能接住手指，
+            // 标签之间的 4pt 缝隙、外圈 3pt padding 都要能接住手指，
             // 否则横扫过缝隙时滑块会闪断一帧。
             .contentShape(Rectangle())
             .gesture(tabDragGesture)
@@ -1228,7 +1235,7 @@ struct QuickPanelView: View {
         // 去掉 Button 后无障碍身份也跟着没了，手动补回按钮语义
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { commitTab(filter, wasOrigin: true) }
+        .accessibilityAction { commitTab(filter) }
     }
 
     /// 选中滑块。整排只有这一块玻璃，位置/尺寸完全由状态算出来，
@@ -1297,7 +1304,6 @@ struct QuickPanelView: View {
                                                         current: value.location.x, previous: tabDragX)
             }
             .onEnded { value in
-                let origin = tabDragOrigin
                 tabDragOrigin = nil
                 guard isWithinTabStrip(value.location),
                       let hit = tabHit(atX: value.location.x) else {
@@ -1305,17 +1311,14 @@ struct QuickPanelView: View {
                     tabDragX = nil
                     return
                 }
-                commitTab(hit, wasOrigin: origin == hit)
+                commitTab(hit)
             }
     }
 
-    /// 落地一次筛选切换。`wasOrigin` 表示手指按下和抬起都在同一个标签上——
-    /// 只有这种「原地点击」才保留「再点一下选中项 = 取消筛选」的老语义；
-    /// 从别处拖过来落在选中项上是普通选中，不能反手把人清回全部。
-    private func commitTab(_ filter: QuickFilter, wasOrigin: Bool) {
-        let target: QuickFilter = (wasOrigin && selectedFilter == filter) ? .all : filter
-        tabDriver.select(tabFrames[target], reduced: reduceMotion)
-        selectedFilter = target
+    /// 单击、拖动和辅助功能都直接选中目标标签。重复选择仍需让滑块归位。
+    private func commitTab(_ filter: QuickFilter) {
+        tabDriver.select(tabFrames[filter], reduced: reduceMotion)
+        selectedFilter = filter
         // 必须和 selectedFilter 同一个事务里清掉：分两次写会让滑块先弹回旧位置
         // 再滑到新位置，横扫到底松手时非常明显。
         tabDragX = nil
@@ -1332,11 +1335,7 @@ struct QuickPanelView: View {
     /// 按 x 找标签。横向拖出两端不取消、而是钳到首/末个——一路扫到头是选第一个/
     /// 最后一个的自然表达，在这儿判越界会让边上两个标签特别难选中。
     private func tabHit(atX x: CGFloat) -> QuickFilter? {
-        let ordered = orderedTabs
-        guard let first = ordered.first, let last = ordered.last else { return nil }
-        if x <= first.frame.minX { return first.filter }
-        if x >= last.frame.maxX { return last.filter }
-        return ordered.first { x >= $0.frame.minX && x < $0.frame.maxX }?.filter ?? last.filter
+        TabSliderMotion.hit(atX: x, in: orderedTabs)
     }
 
     private var availableGroupsForTab: [(name: String, icon: String, count: Int, preservesItems: Bool)] {

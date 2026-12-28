@@ -4,6 +4,22 @@ import Testing
 
 @MainActor
 struct GlassPanelTests {
+    @Test("标签间隙按相邻边缘分半，横扫越界仍选首尾")
+    func tabHit() {
+        let tabs: [(filter: String, frame: CGRect)] = [
+            ("code", CGRect(x: 0, y: 0, width: 60, height: 31)),
+            ("other", CGRect(x: 64, y: 0, width: 100, height: 31)),
+            ("sms", CGRect(x: 168, y: 0, width: 60, height: 31))
+        ]
+        for (x, expected) in [(-10.0, "code"), (59, "code"), (60, "code"), (61.9, "code"),
+                              (62, "other"), (63, "other"), (64, "other"), (163, "other"),
+                              (165, "other"), (167, "sms"), (240, "sms")] {
+            #expect(TabSliderMotion.hit(atX: CGFloat(x), in: tabs) == expected)
+        }
+        #expect(TabSliderMotion.hit(atX: 61, in: Array(tabs.prefix(1))) == "code")
+        #expect(TabSliderMotion.hit(atX: 61, in: Array(tabs.prefix(0))) == nil)
+    }
+
     @Test("浅色面板采用柔白边缘和透光底色，外观切换后恢复深色参数")
     func panelAppearance() throws {
         _ = NSApplication.shared
