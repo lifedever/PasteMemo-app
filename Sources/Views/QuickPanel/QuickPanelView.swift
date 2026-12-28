@@ -2170,30 +2170,34 @@ struct QuickPanelView: View {
         }
     }
 
+    private func actionHintLabel(_ title: String, _ key: String?) -> some View {
+        HStack(spacing: 7) {
+            Text(title).font(.system(size: 13, weight: key == "↩" ? .medium : .regular))
+            if let key, layoutState.width >= 620 || key == "⌥" {
+                if key == "↩" { Text(verbatim: "↵").font(.system(size: 16)) }
+                else { PanelKeycaps(keys: key == "⌘K" ? ["⌘", "K"] : [key]) }
+            }
+        }
+        .padding(.horizontal, layoutState.width >= 620 ? 10 : 7)
+        .frame(height: 32)
+        .foregroundStyle((key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)) ? activeInk : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
+    }
+
     private func actionHint(_ title: String, _ key: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                Text(title).font(.system(size: 13, weight: key == "↩" ? .medium : .regular))
-                if let key, layoutState.width >= 620 {
-                    if key == "↩" { Text(verbatim: "↵").font(.system(size: 16)) }
-                    else { PanelKeycaps(keys: key == "⌘K" ? ["⌘", "K"] : [key]) }
-                }
-            }
-            .padding(.horizontal, layoutState.width >= 620 ? 10 : 7)
-            .frame(height: 32)
-            .foregroundStyle((key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)) ? activeInk : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
-            .background {
-                if key == "↩" {
-                    if #available(macOS 26.0, *) {
-                        let highlight = panelHighlight
-                        PanelChrome.actionShape.fill(highlight.base).overlay(PanelChrome.actionShape.fill(highlight.tint))
-                    } else {
-                        PanelChrome.actionShape.fill(accent.legacyPanelHighlight)
+            actionHintLabel(title, key)
+                .background {
+                    if key == "↩" {
+                        if #available(macOS 26.0, *) {
+                            let highlight = panelHighlight
+                            PanelChrome.actionShape.fill(highlight.base).overlay(PanelChrome.actionShape.fill(highlight.tint))
+                        } else {
+                            PanelChrome.actionShape.fill(accent.legacyPanelHighlight)
+                        }
                     }
                 }
-            }
-            .contentShape(Rectangle())
-            .modifier(HoverHighlight(shape: PanelChrome.actionShape))
+                .contentShape(Rectangle())
+                .modifier(HoverHighlight(shape: PanelChrome.actionShape))
         }
         .buttonStyle(StudioPress())
     }
@@ -2206,7 +2210,7 @@ struct QuickPanelView: View {
             }
             if !isMultiSelected {
                 if currentItem?.isSensitive == true {
-                    footerKey("⌥", L10n.tr("sensitive.peek"))
+                    actionHintLabel(L10n.tr("sensitive.peek"), "⌥")
                 } else {
                     let hint = layoutState.isShelf ? shelfPeekKey(opening: !showsShelfPeek) :
                         (canUsePreviewSpace ? L10n.tr("relay.settings.postPasteKey.space") : nil)
