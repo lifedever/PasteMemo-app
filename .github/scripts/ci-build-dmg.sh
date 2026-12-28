@@ -9,11 +9,14 @@
 #   NOTARY_KEY_ID    — API key ID
 #   NOTARY_ISSUER_ID — API key issuer ID
 #
-# Usage: ci-build-dmg.sh <version>
+# Usage: ci-build-dmg.sh <version> [--assemble | --prebuilt <verified directory>]
+# Keep the original build/sign blocks patchable by mac-builds/pastememo-assembly.patch.
 set -euo pipefail
 
 APP_NAME="PasteMemo"
 BUNDLE_ID="com.lifedever.pastememo"
+MODE=${2:---ci}
+check_signing_inputs() {
 VERSION="${1:?Usage: ci-build-dmg.sh <version>}"
 
 : "${SIGN_IDENTITY:?SIGN_IDENTITY is required}"
@@ -24,6 +27,14 @@ VERSION="${1:?Usage: ci-build-dmg.sh <version>}"
 # The version lands in Info.plist and DMG file names; reject anything that
 # isn't a plain SemVer (optionally with a pre-release tag) before it reaches
 # a shell interpolation.
+}
+
+VERSION=${1:?Missing version}
+case "$MODE" in
+    --assemble) ;;
+    --prebuilt|--ci) check_signing_inputs "$VERSION" ;;
+    *) echo "Unknown mode: $MODE" >&2; exit 2 ;;
+esac
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
     echo "Error: '$VERSION' is not a valid version (expected e.g. 1.7.13 or 1.7.13-beta.1)" >&2
     exit 1
@@ -35,6 +46,14 @@ ENTITLEMENTS="$ROOT_DIR/.github/scripts/release-entitlements.plist"
 
 cd "$ROOT_DIR"
 
+if [[ "$MODE" == --assemble ]]; then
+    REVISION=$(git rev-parse HEAD)
+    if [[ -n $(git status --porcelain) ]]; then echo "Commit source changes first" >&2; exit 1; fi
+    mkdir -p "$RELEASE_DIR"
+    RELEASE_DIR=$(mktemp -d "$RELEASE_DIR/unsigned.XXXXXXXX")
+    echo "Assembling in $RELEASE_DIR"
+    source "$ROOT_DIR/scripts/appintents-metadata.sh"
+else
 # Shortcuts / Spotlight actions: extra compiler flags + a metadata step before signing.
 source "$ROOT_DIR/scripts/appintents-metadata.sh"
 
@@ -47,6 +66,8 @@ mkdir -p "$RELEASE_DIR"
 rm -f "$RELEASE_DIR/$APP_NAME-"*".dmg"
 rm -rf "$RELEASE_DIR/$APP_NAME-arm64.app" "$RELEASE_DIR/$APP_NAME-x86_64.app"
 rm -rf "$RELEASE_DIR/dmg-arm64" "$RELEASE_DIR/dmg-x86_64"
+
+fi
 
 notarize_dmg() {
     local DMG=$1
@@ -94,10 +115,18 @@ assert_linked_sdk() {
     echo "  ✓ $(basename "$BIN") linked against SDK $ACTUAL"
 }
 
-build_arch() {
+assemble_arch() {
     local ARCH=$1
     local APP_BUNDLE="$RELEASE_DIR/$APP_NAME-$ARCH.app"
 
+    if [[ "$MODE" == --assemble ]]; then
+        local flags=(--build-system native --force-resolved-versions -c release --arch "$ARCH" -Xswiftc -Osize)
+        swift build "${flags[@]}" "${APPINTENTS_SWIFTC_FLAGS[@]}"
+        local BIN_PATH
+        BIN_PATH=$(swift build "${flags[@]}" --show-bin-path)
+        mkdir -p "$APP_BUNDLE/Contents/MacOS"
+        cp "$BIN_PATH/$APP_NAME" "$BIN_PATH/pastememo-mcp" "$APP_BUNDLE/Contents/MacOS/"
+    else
     echo "  Building for $ARCH..."
     # -Osize: workaround for Swift 6.3 compiler crash in CopyPropagation pass (Xcode 26 beta)
     swift build -c release --arch "$ARCH" -Xswiftc -Osize "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
@@ -112,6 +141,7 @@ build_arch() {
     cp "$BIN_PATH/pastememo-mcp" "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
     chmod +x "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
 
+    fi
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
 
@@ -170,6 +200,29 @@ PLIST
     # Bundle.main.resourceURL first, so the bundles are still found at runtime.
     for bundle in "$BIN_PATH"/*.bundle; do
         [ -d "$bundle" ] && cp -R "$bundle" "$APP_BUNDLE/Contents/Resources/"
+    done
+
+}
+
+if [[ "$MODE" == --assemble ]]; then
+    assemble_arch arm64
+    assemble_arch x86_64
+    python3 scripts/signing-input.py pack "$RELEASE_DIR" "$VERSION" "$REVISION"
+    exit 0
+fi
+
+PREBUILT=${3:-}
+build_arch() {
+    local ARCH=$1
+    local APP_BUNDLE="$RELEASE_DIR/$APP_NAME-$ARCH.app"
+    if [[ "$MODE" == --prebuilt ]]; then
+        cp -R "${PREBUILT:?Missing verified directory}/$APP_NAME-$ARCH.app" "$APP_BUNDLE"
+    else
+        assemble_arch "$ARCH"
+    fi
+    local binary
+    for binary in "$APP_NAME" pastememo-mcp; do
+        lipo -verify_arch "$ARCH" "$APP_BUNDLE/Contents/MacOS/$binary"
     done
 
     # Sign inner → outer: the secondary executable first (app-level codesign
