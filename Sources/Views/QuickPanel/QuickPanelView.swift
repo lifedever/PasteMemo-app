@@ -2,6 +2,31 @@ import SwiftUI
 import SwiftData
 import Quartz
 
+enum PanelSelectionShortcut: Equatable {
+    case finder, link, edit
+
+    @MainActor
+    static func resolve(_ item: ClipItem, reveal: PreviewReveal, pinned: Bool) -> Self? {
+        guard !item.isSensitive else { return nil }
+        switch QuickLookHelper.shared.openRoute(for: item, reveal: reveal) {
+        case .finder: return .finder
+        case .link: return .link
+        case .quickLook: return !pinned && item.isEditableText ? .edit : nil
+        case nil: return nil
+        }
+    }
+
+    var key: String { self == .edit ? "⌘E" : "⌘O" }
+
+    @MainActor var title: String {
+        switch self {
+        case .finder: L10n.tr("detail.openInFinder")
+        case .link: L10n.tr("quick.openLink")
+        case .edit: L10n.tr("action.edit")
+        }
+    }
+}
+
 enum TabSliderMotion {
     static func hit<T>(atX x: CGFloat, in ordered: [(filter: T, frame: CGRect)]) -> T? {
         // 按相邻边缘的中点划分间隙，标签宽度不同也各占一半。正中归右侧。
@@ -1667,7 +1692,9 @@ struct QuickPanelView: View {
             HStack(spacing: 12) {
                 Spacer()
                 footerKey("↵", primaryFooterLabel(for: item))
-                if canEdit(item) { footerKey("⌘E", L10n.tr("action.edit")) }
+                if !isMultiSelected, let shortcut = selectionShortcut(for: item) {
+                    footerKey(shortcut.key, shortcut.title)
+                }
                 footerKey("⌘K", L10n.tr("cmd.title"))
                 footerKey(shelfPeekKey(opening: false), L10n.tr("shelf.peek.close"))
             }
@@ -2129,8 +2156,16 @@ struct QuickPanelView: View {
                         if let item = currentItem, let command = cmdEnterFooterLabel(for: item) {
                             footerKey("⌘↩", command)
                         }
-                        footerKey("⌘O", cmdOFooterLabel)
-                        footerKey("⌘E", L10n.tr("action.edit"))
+                        if let item = currentItem {
+                            if let route = QuickLookHelper.shared.openRoute(for: item, reveal: previewReveal) {
+                                switch route {
+                                case .finder: footerKey("⌘O", PanelSelectionShortcut.finder.title)
+                                case .link: footerKey("⌘O", PanelSelectionShortcut.link.title)
+                                case .quickLook: footerKey("⌘O", L10n.tr("quick.preview"))
+                                }
+                            }
+                            if canEdit(item) { footerKey("⌘E", L10n.tr("action.edit")) }
+                        }
                         footerKey("⌘T", isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin"))
                         if !HotkeyManager.shared.isManagerCleared {
                             footerKey(
@@ -2177,7 +2212,7 @@ struct QuickPanelView: View {
             Text(title).font(.system(size: 13, weight: key == "↩" ? .medium : .regular))
             if let key, layoutState.width >= 620 || keepKey {
                 if key == "↩" { Text(verbatim: "↵").font(.system(size: 16)) }
-                else { PanelKeycaps(keys: key == "⌘K" ? ["⌘", "K"] : [key]) }
+                else { PanelKeycaps(keys: key.hasPrefix("⌘") ? key.map { String($0) } : [key]) }
             }
         }
         .padding(.horizontal, layoutState.width >= 620 ? 10 : 7)
@@ -2204,6 +2239,24 @@ struct QuickPanelView: View {
         .buttonStyle(StudioPress())
     }
 
+    private func selectionShortcut(for item: ClipItem) -> PanelSelectionShortcut? {
+        PanelSelectionShortcut.resolve(item, reveal: previewReveal, pinned: isPanelPinned)
+    }
+
+    private var previewHint: some View {
+        let sensitive = currentItem?.isSensitive == true
+        let enabled = currentItem.map {
+            layoutState.isShelf || QuickLookHelper.shared.allowsZoom($0, reveal: previewReveal)
+        } ?? false
+        let hint = layoutState.isShelf ? shelfPeekKey(opening: !showsShelfPeek) :
+            (canUsePreviewSpace && enabled ? L10n.tr("relay.settings.postPasteKey.space") : nil)
+        let expanded = layoutState.shouldShowPreview && !isImageGridActive && !sensitive
+        let title = showsShelfPeek || layoutState.temporaryPreview ? "shelf.peek.close" :
+            (expanded ? "quick.expandPreview" : "quick.preview")
+        return actionHint(L10n.tr(title), hint, keepKey: sensitive, action: previewSelection)
+            .disabled(!enabled)
+    }
+
     private var studioFooterKeys: some View {
         HStack(spacing: 2) {
             if picks.isPicking {
@@ -2211,17 +2264,21 @@ struct QuickPanelView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             if !isMultiSelected {
-                let sensitive = currentItem?.isSensitive == true
-                let enabled = currentItem.map {
-                    layoutState.isShelf || QuickLookHelper.shared.allowsZoom($0, reveal: previewReveal)
-                } ?? false
-                let hint = layoutState.isShelf ? shelfPeekKey(opening: !showsShelfPeek) :
-                    (canUsePreviewSpace && enabled ? L10n.tr("relay.settings.postPasteKey.space") : nil)
-                let expanded = layoutState.shouldShowPreview && !isImageGridActive && !sensitive
-                let title = showsShelfPeek || layoutState.temporaryPreview ? "shelf.peek.close" :
-                    (expanded ? "quick.expandPreview" : "quick.preview")
-                actionHint(L10n.tr(title), hint, keepKey: sensitive, action: previewSelection)
-                    .disabled(!enabled)
+                if let item = currentItem, !showsShelfPeek, !layoutState.temporaryPreview,
+                   let shortcut = selectionShortcut(for: item) {
+                    let button = actionHint(shortcut.title, shortcut.key, keepKey: true) {
+                        switch shortcut {
+                        case .finder, .link: handleOpenLink()
+                        case .edit: beginEdit(item)
+                        }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 2) { previewHint; button }
+                        button
+                    }
+                } else {
+                    previewHint
+                }
             }
             actionHint(L10n.tr("quick.actions"), "⌘K") { toggleActions() }
                 .background(.primary.opacity(showCommandPalette && !paletteFromToolbar ? 0.09 : 0), in: PanelChrome.actionShape)
@@ -3251,14 +3308,6 @@ struct QuickPanelView: View {
                 .foregroundStyle(.quaternary)
             Spacer()
         }
-    }
-
-    /// ⌘O footer caption — links open, file/path clips reveal in Finder, others Quick Look.
-    private var cmdOFooterLabel: String {
-        guard let item = currentItem else { return L10n.tr("quick.preview") }
-        if item.contentType == .link { return L10n.tr("quick.openLink") }
-        if item.revealableFinderPath != nil { return L10n.tr("cmd.showInFinder") }
-        return L10n.tr("quick.preview")
     }
 
     private func handleOpenLink() {

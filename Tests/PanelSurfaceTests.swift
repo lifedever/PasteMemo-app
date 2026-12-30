@@ -469,6 +469,31 @@ struct PanelSurfaceTests {
         withExtendedLifetime(db) {}
     }
 
+    @Test("快捷面板单选按实际打开目标提示快捷键，敏感记录保留预览")
+    func selectionShortcuts() throws {
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        defer { withExtendedLifetime(db) {} }
+        let reveal = PreviewReveal()
+        let cases: [(ClipContentType, String, PanelSelectionShortcut?)] = [
+            (.file, "/", .finder), (.text, " / ", .finder), (.document, #filePath, .finder),
+            (.archive, #filePath, .finder), (.application, #filePath, .finder),
+            (.link, "https://example.invalid/", .link), (.code, "let x = 1", .edit),
+            (.text, "hello", .edit), (.file, #filePath + "/missing", nil),
+            (.image, "[Image]", nil), (.audio, "voice", nil), (.video, "movie", nil)
+        ]
+        for (kind, value, expected) in cases {
+            let item = ClipItem(content: value, contentType: kind)
+            db.mainContext.insert(item)
+            #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: false) == expected)
+            #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: true) == (expected == .edit ? nil : expected))
+            item.isSensitive = true
+            #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: false) == nil)
+        }
+        #expect(PanelSelectionShortcut.finder.key == "⌘O")
+        #expect(PanelSelectionShortcut.link.key == "⌘O")
+        #expect(PanelSelectionShortcut.edit.key == "⌘E")
+    }
+
     @Test func sensitiveZoomDisplaysLiteralText() throws {
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defer { withExtendedLifetime(db) {} }
