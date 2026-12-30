@@ -326,11 +326,8 @@
 
 /* Onboarding */
 "accessibility.lost.title" = "需要輔助使用權限";
-"accessibility.lost.message" = "應用程式更新後，macOS 要求重新授權。點擊「打開輔助使用設定」後，請先在列表裡選取 PasteMemo 並點 − 刪除，然後從懸浮面板拖入新版本。";
+"accessibility.lost.message" = "更新後需要重新授權。在輔助使用列表中選取 PasteMemo，按一下「−」移除，再按一下「+」重新加入並開啟。";
 "accessibility.lost.later" = "稍後";
-"reinstall.required.title" = "應用程式檔案不完整";
-"reinstall.required.message" = "App 升級時有檔案缺失，請重新下載 DMG 覆蓋安裝。你的資料與授權都會保留。";
-"reinstall.required.action" = "開啟下載頁";
 "onboarding.back" = "上一步";
 "onboarding.next" = "下一步";
 "onboarding.done" = "開始使用";
@@ -525,9 +522,6 @@
 "accessibility.step2.pre" = "先將其";
 "accessibility.step2.separator" = "，";
 
-"accessibility.step3.dragFromPanel" = "從懸浮面板拖入 PasteMemo";
-"accessibility.panelHint" = "如已存在舊項目，請先點 − 刪除再拖入";
-"accessibility.panelTitle" = "輔助使用權限";
 
 "filter.sensitive" = "敏感";
 

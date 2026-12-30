@@ -193,6 +193,22 @@ struct AppearanceIntroTests {
         }
     }
 
+    @Test func accessibilityOpensSystemSettingsDirectly() throws {
+        try isolated { defaults in
+            let intro = AppearanceIntro(defaults: defaults)
+            intro.prepare(preferenceKeys: [], hasStore: true)
+            intro.observeInterruptions()
+            var destinations: [URL] = []
+            AccessibilityMonitor.shared.openAccessibilitySettings { url in
+                #expect(!intro.takePresentation())
+                destinations.append(url)
+            }
+            #expect(destinations.map(\.absoluteString) == [
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+            ])
+        }
+    }
+
     @Test func briefRelayOrPermissionHandoffSurvivesUntilNextWindow() throws {
         for name in [Notification.Name.relayPanelDidShow, .accessibilitySettingsWillOpen] {
             try isolated { defaults in

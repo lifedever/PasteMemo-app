@@ -162,7 +162,7 @@ PLIST
     appintents_install_strings "$APP_BUNDLE"
     appintents_install_metadata "$BIN_PATH" "$ARCH" "$APP_BUNDLE"
 
-    # Copy every SwiftPM resource bundle (main target + deps like PermissionFlow;
+    # Copy every SwiftPM resource bundle (main target and any dependencies;
     # missing one SIGTRAPs at Bundle.module — issue #34). Unlike the local
     # ad-hoc build these go under Contents/Resources, NOT the .app root:
     # anything outside Contents/ breaks the signature seal ("unsealed contents")
