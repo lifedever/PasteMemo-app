@@ -21,6 +21,11 @@ struct UpdatePane: View {
             SettingsIntro(subtitle: L10n.tr("settings.update"))
             SettingsGroup {
                 statusRow
+                if let directory = updater.recoveryDirectory {
+                    Button(L10n.tr("update.show_backup")) {
+                        NSWorkspace.shared.activateFileViewerSelecting([directory])
+                    }
+                }
                 if let issue = updater.lastIssue {
                     issueRow(issue)
                 }
@@ -116,6 +121,8 @@ struct UpdatePane: View {
         } else if updater.isDownloading {
             Button(L10n.tr("update.cancel")) { updater.cancelDownload() }
                 .pointerCursor()
+        } else if updater.downloadComplete && updater.offersManualInstall {
+            Button(L10n.tr("update.manual_install")) { updater.showManualInstaller() }
         } else if updater.downloadComplete {
             Button(L10n.tr("update.install_restart")) { updater.installAndRestart() }
                 .buttonStyle(.borderedProminent)
@@ -154,7 +161,7 @@ struct UpdatePane: View {
             }
             Spacer(minLength: 8)
             // 网络问题时给个手动下载的出口；包坏了重新下就行
-            if issue != .installFailed {
+            if issue != .installFailed && issue != .manualInstall {
                 Link(L10n.tr("update.check_failed.github"), destination: Self.releasesURL)
             }
         }
@@ -164,7 +171,7 @@ struct UpdatePane: View {
         switch issue {
         case .checkFailed: return L10n.tr("update.check_failed")
         case .downloadFailed: return L10n.tr("update.download_error")
-        case .installFailed: return L10n.tr("update.dmg_error")
+        case .installFailed, .manualInstall: return L10n.tr("update.dmg_error")
         }
     }
 
@@ -173,6 +180,7 @@ struct UpdatePane: View {
         case .checkFailed: return nil
         case .downloadFailed(let message): return message
         case .installFailed: return L10n.tr("update.dmg_error.message")
+        case .manualInstall: return L10n.tr("update.manual_help")
         }
     }
 

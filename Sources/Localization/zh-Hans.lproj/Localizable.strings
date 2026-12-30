@@ -438,7 +438,10 @@
 "update.check_failed.github" = "GitHub 下载";
 "update.download_error" = "下载失败";
 "update.dmg_error" = "更新失败";
-"update.dmg_error.message" = "未能安装更新，当前版本仍可使用。请重新下载更新。";
+"update.manual_install" = "手动安装";
+"update.manual_help" = "无法自动替换应用。请在访达中将更新包里的 PasteMemo 拖到“应用程序”文件夹。";
+"update.show_backup" = "在访达中查看更新备份";
+"update.dmg_error.message" = "更新未完成，当前版本仍可使用。";
 "update.download_error.incomplete" = "下载不完整或已中断，请检查网络后重试。";
 "menu.installUpdate" = "更新到 %@…";
 "update.notify.available.title" = "发现新版本 %@";

@@ -308,7 +308,10 @@
 "update.check_failed.github" = "GitHub ダウンロード";
 "update.download_error" = "ダウンロード失敗";
 "update.dmg_error" = "アップデート失敗";
-"update.dmg_error.message" = "アップデートをインストールできませんでした。現在のバージョンは引き続き使えます。再度ダウンロードしてください。";
+"update.manual_install" = "手動でインストール";
+"update.manual_help" = "アプリを自動で置き換えられませんでした。Finder でディスクイメージ内の PasteMemo を「アプリケーション」にドラッグしてください。";
+"update.show_backup" = "アップデートのバックアップを Finder に表示";
+"update.dmg_error.message" = "アップデートは完了しませんでした。現在のバージョンを引き続き使用できます。";
 "update.download_error.incomplete" = "ダウンロードが未完了または中断されました。ネットワークを確認して再試行してください。";
 "menu.installUpdate" = "%@ にアップデート…";
 "update.notify.available.title" = "PasteMemo %@ が利用可能です";

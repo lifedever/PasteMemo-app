@@ -22,8 +22,8 @@ package struct UpdateTransaction: Sendable {
     }
     var slot: URL { directory.appendingPathComponent("PasteMemo.app") }
 
-    enum Failure: Error {
-        case wrongPackage, invalidSignature, invalidParent, helperUnavailable, changedInstallation
+    package enum Failure: Error {
+        case wrongPackage, invalidSignature, invalidParent, helperUnavailable, manualInstall, changedInstallation
     }
 
     package func prepare(from source: URL) throws {
@@ -60,9 +60,10 @@ package struct UpdateTransaction: Sendable {
               info["CFBundleShortVersionString"] as? String == version,
               info["CFBundleExecutable"] as? String == "PasteMemo",
               FileManager.default.isExecutableFile(atPath: candidate.appendingPathComponent("Contents/MacOS/PasteMemo").path),
-              FileManager.default.isExecutableFile(atPath: candidate.appendingPathComponent("Contents/MacOS/pastememo-mcp").path),
-              FileManager.default.fileExists(atPath: candidate.appendingPathComponent(
-                  "Contents/Resources/PasteMemo_PasteMemo.bundle").path, isDirectory: &isDirectory), isDirectory.boolValue
+              ["Contents/Resources", ""].contains(where: { base in
+                  let bundle = candidate.appendingPathComponent(base).appendingPathComponent("PasteMemo_PasteMemo.bundle")
+                  return FileManager.default.fileExists(atPath: bundle.path, isDirectory: &isDirectory) && isDirectory.boolValue
+              })
         else { throw Failure.wrongPackage }
 
         // Match the running distribution's designated requirement, including its
@@ -81,7 +82,7 @@ package struct UpdateTransaction: Sendable {
         else { throw Failure.invalidSignature }
     }
 
-    func discardSlot() {
+    package func discardSlot() {
         do { try FileManager.default.removeItem(at: directory) }
         catch { NSLog("UPDATE cleanup failed: %@", String(describing: error)) }
     }

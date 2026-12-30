@@ -388,7 +388,10 @@
 "update.check_failed.github" = "Unduh dari GitHub";
 "update.download_error" = "Unduhan Gagal";
 "update.dmg_error" = "Pembaruan Gagal";
-"update.dmg_error.message" = "Pembaruan tidak dapat diinstal. Versi ini tetap dapat digunakan. Unduh kembali pembaruan.";
+"update.manual_install" = "Instal manual";
+"update.manual_help" = "App tidak dapat diganti otomatis. Di Finder, seret PasteMemo dari citra disk ke folder Aplikasi.";
+"update.show_backup" = "Tampilkan cadangan pembaruan di Finder";
+"update.dmg_error.message" = "Pembaruan belum selesai. Versi saat ini tetap dapat digunakan.";
 "update.download_error.incomplete" = "Unduhan tidak lengkap atau terputus. Periksa koneksi jaringan Anda dan coba lagi.";
 "menu.installUpdate" = "Perbarui ke %@…";
 "update.notify.available.title" = "PasteMemo %@ tersedia";

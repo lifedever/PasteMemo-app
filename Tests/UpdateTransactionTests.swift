@@ -27,7 +27,7 @@ struct UpdateTransactionTests {
                             "CFBundleShortVersionString": version]
                 let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
                 try data.write(to: app.appendingPathComponent("Contents/Info.plist"))
-                for path in ["MacOS/PasteMemo", "MacOS/pastememo-mcp",
+                for path in ["MacOS/PasteMemo", "MacOS/pastememo-update",
                              "Resources/PasteMemo_PasteMemo.bundle/content", "_CodeSignature/CodeResources"] {
                     let file = app.appendingPathComponent("Contents/" + path)
                     try Data(version.utf8).write(to: file)
@@ -46,7 +46,7 @@ struct UpdateTransactionTests {
         func check(_ app: URL, old: Bool) throws {
             let version = old ? "1.0.0" : update.version
             #expect(try UpdateTransaction.info(app)["CFBundleShortVersionString"] as? String == version)
-            for path in ["MacOS/PasteMemo", "MacOS/pastememo-mcp",
+            for path in ["MacOS/PasteMemo", "MacOS/pastememo-update",
                          "Resources/PasteMemo_PasteMemo.bundle/content", "_CodeSignature/CodeResources"] {
                 let bytes = try Data(contentsOf: app.appendingPathComponent("Contents/" + path))
                 #expect(bytes == Data(version.utf8))
@@ -103,12 +103,38 @@ struct UpdateTransactionTests {
         #expect(checker.lastIssue == nil)
     }
 
+    @Test func rechecksIdleAndPreferencesBeforeCommitting() throws {
+        for background in [true, false] {
+            for enabled in [true, false] {
+                for idle in [true, false] {
+                    let pipe = Pipe()
+                    let handoff = UpdateTransaction.Handoff(input: pipe.fileHandleForWriting)
+                    let commit = UpdateChecker.shouldCommit(background: background, enabled: enabled, idle: idle)
+                    try handoff.decide(install: commit)
+                    let decision = pipe.fileHandleForReading.readDataToEndOfFile()
+                    #expect(decision == (background && (!idle || !enabled) ? Data() : Data([1])))
+                }
+            }
+        }
+    }
+
+    @Test func legacyResourcesAndNoMCPReachSignatureCheck() throws {
+        let f = try Fixture(background: false)
+        defer { f.clean() }
+        let name = "PasteMemo_PasteMemo.bundle"
+        try FileManager.default.moveItem(at: f.source.appendingPathComponent("Contents/Resources/" + name),
+                                         to: f.source.appendingPathComponent(name))
+        try FileManager.default.removeItem(at: f.source.appendingPathComponent("Contents/MacOS/pastememo-update"))
+        #expect(throws: UpdateTransaction.Failure.invalidSignature) { try f.update.prepare(from: f.source) }
+        try f.check(f.update.installed, old: true)
+    }
+
     @Test func missingHelperAbortsBeforeQuit() throws {
         let f = try Fixture(background: false)
         defer { f.clean() }
         _ = try f.stage()
         try f.update.checkExchangeSupport()
-        let helper = f.update.installed.appendingPathComponent("Contents/MacOS/pastememo-mcp")
+        let helper = f.update.installed.appendingPathComponent("Contents/MacOS/pastememo-update")
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: helper.path)
         #expect(throws: (any Error).self) { try f.update.startHelper() }
         try f.check(f.update.installed, old: true)
@@ -197,6 +223,16 @@ struct UpdateTransactionTests {
             }, launch: { _, _ in slow ? .unconfirmed : .failed })
             #expect(result == (slow ? .retainedBackup : .recoveryNeeded))
             #expect(swaps == (slow ? 1 : 2))
+            if !slow {
+                var shown: URL?
+                var reopened: URL?
+                await f.update.recover(original: f.original, candidate: staged, reveal: { shown = $0 }) { url, quiet in
+                    #expect(!quiet)
+                    reopened = url
+                }
+                #expect(shown == f.update.slot)
+                #expect(reopened == f.update.slot)
+            }
             try f.check(f.update.slot, old: true)
             try f.check(f.update.installed, old: false)
         }
@@ -215,6 +251,9 @@ struct UpdateTransactionTests {
             return ready ? .ready : .failed
         }
         #expect(result == .recoveryNeeded)
+        await f.update.recover(original: f.original, candidate: staged, reveal: { url in
+            #expect(url == f.update.slot)
+        }, reopen: { _, _ in Issue.record("Unexpected concurrent launch") })
         try f.check(f.update.slot, old: true)
         try f.check(f.update.installed, old: false)
     }

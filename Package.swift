@@ -19,8 +19,10 @@ let package = Package(
             ]
         ),
         .executableTarget(
+            name: "pastememo-update", dependencies: ["UpdateKit"], path: "UpdateHelper"
+        ),
+        .executableTarget(
             name: "pastememo-mcp",
-            dependencies: ["UpdateKit"],
             path: "Sources/MCPProxy"
         ),
         .testTarget(

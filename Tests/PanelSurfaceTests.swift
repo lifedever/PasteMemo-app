@@ -533,6 +533,56 @@ struct PanelSurfaceTests {
         }
     }
 
+    @Test func compactFooterKeepsAllFourButtonsVisible() async throws {
+        @MainActor final class Frames {
+            var values = [Int: CGRect]()
+        }
+        _ = NSApplication.shared
+        for pinned in [false, true] {
+            let labels = [
+                PanelActionLabel(title: "Vorschau vergrößern", symbol: "eye", key: "Leertaste", pinned: pinned),
+                PanelActionLabel(title: "Показать в Finder", symbol: "folder", key: "⌘O", pinned: pinned),
+                PanelActionLabel(title: "Aktionen", symbol: "ellipsis.circle", key: "⌘K", pinned: pinned),
+                PanelActionLabel(title: "Сохранить в папку", symbol: "doc.on.clipboard", key: "↩", pinned: pinned)
+            ]
+            let frames = Frames()
+            let footer = HStack(spacing: 2) {
+                ForEach(labels.indices, id: \.self) { index in
+                    Button(action: {}) { labels[index] }
+                        .buttonStyle(StudioPress())
+                        .modifier(PanelActionAccessibility(label: labels[index]))
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rect in
+                            frames.values[index] = rect
+                        }
+                        .layoutPriority(index == 1 ? 1 : 0)
+                }
+            }.environment(\.dynamicTypeSize, .accessibility3)
+            let window = NSWindow(contentRect: CGRect(x: -15000, y: -15000, width: 230, height: 40),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.alphaValue = 0
+            let host = NSHostingView(rootView: footer)
+            host.sizingOptions = []
+            window.contentView = host
+            window.orderBack(nil)
+            defer { window.close() }
+            window.displayIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            for _ in 0..<20 where frames.values.count < 4 {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(frames.values.count == 4)
+            var previous: CGFloat = 0
+            for index in labels.indices {
+                let frame = try #require(frames.values[index])
+                #expect(frame.width >= 30 && frame.height >= 30)
+                #expect(frame.minX >= previous && frame.maxX <= 231)
+                #expect(frame.minY >= -1 && frame.maxY <= 41)
+                previous = frame.maxX
+            }
+        }
+    }
+
     @Test func shelfPeekHidesActionsWhenFocusDiffersFromPick() throws {
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defer { withExtendedLifetime(db) {} }

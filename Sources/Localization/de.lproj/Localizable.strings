@@ -291,7 +291,10 @@
 "update.check_failed.github" = "GitHub Download";
 "update.download_error" = "Download fehlgeschlagen";
 "update.dmg_error" = "Update fehlgeschlagen";
-"update.dmg_error.message" = "Das Update konnte nicht installiert werden. Du kannst diese Version weiterverwenden und das Update erneut laden.";
+"update.manual_install" = "Manuell installieren";
+"update.manual_help" = "Die App konnte nicht automatisch ersetzt werden. Ziehe PasteMemo im Finder aus dem Image in den Ordner „Programme“.";
+"update.show_backup" = "Update-Backup im Finder anzeigen";
+"update.dmg_error.message" = "Das Update wurde nicht abgeschlossen. Die aktuelle Version bleibt verfügbar.";
 "update.download_error.incomplete" = "Der Download war unvollständig oder wurde unterbrochen. Bitte überprüfe deine Netzwerkverbindung und versuche es erneut.";
 "menu.installUpdate" = "Auf %@ aktualisieren…";
 "update.notify.available.title" = "PasteMemo %@ ist verfügbar";

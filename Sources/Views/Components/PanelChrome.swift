@@ -196,3 +196,13 @@ struct PanelActionLabel: View {
         .frame(minWidth: 32, minHeight: 32)
     }
 }
+
+struct PanelActionAccessibility: ViewModifier {
+    let label: PanelActionLabel
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(Text(verbatim: label.helpText))
+            .help(label.helpText)
+    }
+}

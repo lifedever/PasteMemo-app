@@ -1,4 +1,5 @@
 import AppKit
+import UpdateKit
 import SwiftUI
 import SwiftData
 import Darwin
@@ -145,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 clipboardManager: ClipboardManager.shared,
                 modelContainer: PasteMemoApp.sharedModelContainer
             )
+            UpdateTransaction.confirmLaunch()
         }
 
         #if DEBUG

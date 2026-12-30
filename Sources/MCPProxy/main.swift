@@ -1,5 +1,4 @@
 import Foundation
-import UpdateKit
 #if canImport(Darwin)
 import Darwin
 #endif
@@ -95,16 +94,6 @@ func sendOfflineResponse(line: String) {
     if let respData = try? JSONSerialization.data(withJSONObject: resp) {
         FileHandle.standardOutput.write(respData)
         FileHandle.standardOutput.write(Data([0x0A]))
-    }
-}
-
-if CommandLine.arguments.dropFirst().first == UpdateTransaction.helperArgument {
-    do {
-        try await UpdateTransaction.runHelper(arguments: CommandLine.arguments)
-        exit(0)
-    } catch {
-        NSLog("UPDATE helper failed: %@", String(describing: error))
-        exit(1)
     }
 }
 

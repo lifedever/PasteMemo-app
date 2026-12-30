@@ -388,7 +388,10 @@
 "update.check_failed.github" = "Скачать с GitHub";
 "update.download_error" = "Ошибка загрузки";
 "update.dmg_error" = "Ошибка обновления";
-"update.dmg_error.message" = "Не удалось установить обновление. Текущая версия доступна. Загрузите обновление ещё раз.";
+"update.manual_install" = "Установить вручную";
+"update.manual_help" = "Не удалось заменить приложение автоматически. В Finder перетащите PasteMemo из образа диска в папку «Программы».";
+"update.show_backup" = "Показать резервную копию в Finder";
+"update.dmg_error.message" = "Обновление не завершено. Можно продолжать использовать текущую версию.";
 "update.download_error.incomplete" = "Загрузка не завершена или прервана. Проверьте подключение к сети и повторите попытку.";
 "menu.installUpdate" = "Обновить до %@…";
 "update.notify.available.title" = "Доступна версия PasteMemo %@";

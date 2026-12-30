@@ -388,7 +388,10 @@
 "update.check_failed.github" = "GitHub 下載";
 "update.download_error" = "下載失敗";
 "update.dmg_error" = "更新失敗";
-"update.dmg_error.message" = "無法安裝更新，目前的版本仍可使用。請重新下載更新。";
+"update.manual_install" = "手動安裝";
+"update.manual_help" = "無法自動替換應用程式。請在 Finder 中將更新檔內的 PasteMemo 拖到「應用程式」資料夾。";
+"update.show_backup" = "在 Finder 中查看更新備份";
+"update.dmg_error.message" = "更新未完成，目前的版本仍可使用。";
 "update.download_error.incomplete" = "下載不完整或已中斷，請檢查網路後重試。";
 "menu.installUpdate" = "更新到 %@…";
 "update.notify.available.title" = "發現新版本 %@";

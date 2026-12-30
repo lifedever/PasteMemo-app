@@ -112,6 +112,9 @@ build_arch() {
     cp "$BIN_PATH/pastememo-mcp" "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
     chmod +x "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
 
+    swift build -c release --arch "$ARCH" -Xswiftc -Osize --product pastememo-update "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
+    install -m 755 "$BIN_PATH/pastememo-update" "$APP_BUNDLE/Contents/MacOS/pastememo-update"
+    assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/pastememo-update"
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
 
@@ -178,6 +181,7 @@ PLIST
     echo "  🔏 Signing ($ARCH) as: $SIGN_IDENTITY"
     codesign --force --timestamp --options runtime \
         --sign "$SIGN_IDENTITY" "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
+    codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$APP_BUNDLE/Contents/MacOS/pastememo-update"
     codesign --force --timestamp --options runtime \
         --entitlements "$ENTITLEMENTS" \
         --sign "$SIGN_IDENTITY" "$APP_BUNDLE"

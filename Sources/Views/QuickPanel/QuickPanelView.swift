@@ -572,7 +572,10 @@ struct QuickPanelView: View {
     private var panelWithShelfObservers: some View {
         panelWithSelectionObservers
         .onChange(of: showsShelfPeek) { syncShelfPeek() }
-        .onChange(of: isPanelPinned) { if showsShelfPeek { syncShelfPeek() } }
+        .onChange(of: isPanelPinned) {
+            if !hasShortcutGuide { showAllShortcuts = false }
+            if showsShelfPeek { syncShelfPeek() }
+        }
         .onChange(of: previewReveal.itemID) { if showsShelfPeek { syncShelfPeek() } }
         .onChange(of: OptionKeyMonitor.shared.isOptionPressed) { if showsShelfPeek { syncShelfPeek() } }
         .onChange(of: picks.focus) { if showsShelfPeek { syncShelfPeek() } }
@@ -1575,6 +1578,10 @@ struct QuickPanelView: View {
         .frame(height: 30)
     }
 
+    private var hasShortcutGuide: Bool {
+        !isPanelPinned || !HotkeyManager.shared.isManagerCleared
+    }
+
     private func toggleActions(fromToolbar: Bool = false, keyboard: Bool = false) {
         paletteFromToolbar = fromToolbar
         if !keyboard, !showCommandPalette, CommandPalettePanel.shared.wasJustClosedByClick { return }
@@ -1638,7 +1645,9 @@ struct QuickPanelView: View {
                        size: size, action: { toggleActions(fromToolbar: true) })
                 .modifier(PaletteTrigger(active: showCommandPalette && paletteFromToolbar))
                 .contextMenu {
-                    Button(L10n.tr("settings.shortcuts")) { showAllShortcuts.toggle() }
+                    if hasShortcutGuide {
+                        Button(L10n.tr("settings.shortcuts")) { showAllShortcuts.toggle() }
+                    }
                     Button(L10n.tr("menu.settings")) {
                         handleDismiss()
                         AppAction.shared.openSettings?()
@@ -2179,24 +2188,27 @@ struct QuickPanelView: View {
             .lineLimit(1)
             .frame(height: 40)
             .overlay(alignment: .bottomTrailing) {
-                if showAllShortcuts, !isOnSecondaryPage {
+                if showAllShortcuts, !isOnSecondaryPage, hasShortcutGuide {
                     WrappingHStack(spacing: 12, lineSpacing: 6, alignment: .trailing) {
-                        footerKey("←→", L10n.tr("quick.switchType"))
-                        footerKey("↑↓", L10n.tr("quick.navigate"))
-                        if let item = currentItem, let command = cmdEnterFooterLabel(for: item) {
-                            footerKey("⌘↩", command)
-                        }
-                        if !isPanelPinned, let item = currentItem {
-                            if let route = QuickLookHelper.shared.openRoute(for: item, reveal: previewReveal) {
-                                switch route {
-                                case .finder: footerKey("⌘O", PanelSelectionShortcut.finder.title)
-                                case .link: footerKey("⌘O", PanelSelectionShortcut.link.title)
-                                case .quickLook: footerKey("⌘O", L10n.tr("quick.preview"))
-                                }
-                                if canEdit(item) { footerKey("⌘E", L10n.tr("action.edit")) }
+                        if !isPanelPinned {
+                            footerKey("←→", L10n.tr("quick.switchType"))
+                            footerKey("↑↓", L10n.tr("quick.navigate"))
+                            if let item = currentItem, let command = cmdEnterFooterLabel(for: item) {
+                                footerKey("⌘↩", command)
                             }
+                            if let item = currentItem {
+                                if let route = QuickLookHelper.shared.openRoute(for: item, reveal: previewReveal) {
+                                    switch route {
+                                    case .finder: footerKey("⌘O", PanelSelectionShortcut.finder.title)
+                                    case .link: footerKey("⌘O", PanelSelectionShortcut.link.title)
+                                    case .quickLook: footerKey("⌘O", L10n.tr("quick.preview"))
+                                    }
+                                    if canEdit(item) { footerKey("⌘E", L10n.tr("action.edit")) }
+                                }
+                            }
+                            footerKey("⌘T", L10n.tr("quickPanel.pin"))
+                            footerKey("⌘⌫", L10n.tr("quick.delete"))
                         }
-                        footerKey("⌘T", isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin"))
                         if !HotkeyManager.shared.isManagerCleared {
                             footerKey(
                                 shortcutDisplayString(
@@ -2206,7 +2218,6 @@ struct QuickPanelView: View {
                                 L10n.tr("menu.openMain")
                             )
                         }
-                        footerKey("⌘⌫", L10n.tr("quick.delete"))
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -2257,9 +2268,7 @@ struct QuickPanelView: View {
                 .modifier(HoverHighlight(shape: PanelChrome.actionShape))
         }
         .buttonStyle(StudioPress())
-        .accessibilityLabel(Text(verbatim: title))
-        .accessibilityValue(Text(verbatim: label.shortcut ?? ""))
-        .help(label.helpText)
+        .modifier(PanelActionAccessibility(label: label))
     }
 
     private func selectionShortcut(for item: ClipItem) -> PanelSelectionShortcut? {
@@ -2284,7 +2293,7 @@ struct QuickPanelView: View {
         HStack(spacing: 2) {
             if picks.isPicking {
                 Text(L10n.tr("quick.multiSelected", picks.ids.count))
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
             if !isMultiSelected {
                 previewHint
@@ -2300,6 +2309,7 @@ struct QuickPanelView: View {
                 }
             }
             actionHint(L10n.tr("quick.actions"), "⌘K", symbol: "ellipsis.circle") { toggleActions() }
+                .disabled(currentItem == nil && !isMultiSelected && !hasShortcutGuide)
                 .background(.primary.opacity(showCommandPalette && !paletteFromToolbar ? 0.09 : 0), in: PanelChrome.actionShape)
                 .modifier(PaletteTrigger(active: showCommandPalette && !paletteFromToolbar))
             if isMultiSelected {

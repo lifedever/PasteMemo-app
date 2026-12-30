@@ -291,7 +291,10 @@
 "update.check_failed.github" = "GitHub 다운로드";
 "update.download_error" = "다운로드 실패";
 "update.dmg_error" = "업데이트 실패";
-"update.dmg_error.message" = "업데이트를 설치할 수 없습니다. 현재 버전은 계속 사용할 수 있습니다. 업데이트를 다시 다운로드하세요.";
+"update.manual_install" = "수동 설치";
+"update.manual_help" = "앱을 자동으로 교체할 수 없습니다. Finder에서 디스크 이미지의 PasteMemo를 응용 프로그램 폴더로 드래그하세요.";
+"update.show_backup" = "Finder에서 업데이트 백업 보기";
+"update.dmg_error.message" = "업데이트를 완료하지 못했습니다. 현재 버전을 계속 사용할 수 있습니다.";
 "update.download_error.incomplete" = "다운로드가 완료되지 않았거나 중단되었습니다. 네트워크를 확인한 후 다시 시도해 주세요.";
 "menu.installUpdate" = "%@(으)로 업데이트…";
 "update.notify.available.title" = "PasteMemo %@ 사용 가능";

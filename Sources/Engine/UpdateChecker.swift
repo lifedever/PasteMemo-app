@@ -26,6 +26,8 @@ final class UpdateChecker: ObservableObject {
 
     /// 最近一次出的问题，显示在「软件更新」页上。更新流程里不再弹任何 alert。
     @Published var lastIssue: UpdateIssue?
+    @Published private(set) var recoveryDirectory: URL?
+    @Published private(set) var offersManualInstall = false
     /// 最近一次成功检查的时间（持久化在 `lastUpdateCheck`）
     @Published private(set) var lastCheckedAt: Date? =
         UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date
@@ -219,6 +221,7 @@ final class UpdateChecker: ObservableObject {
             discardDownload()
         }
 
+        if offersManualInstall { lastIssue = .manualInstall }
         if updateAvailable {
             // 用户自己点的检查：结果就在他正看着的「软件更新」页上，不用再通知
             if !userInitiated {
@@ -283,8 +286,9 @@ final class UpdateChecker: ObservableObject {
                         completeInstall(version: version, automatic: automatic != nil, defaults: defaults)
                         return
                     }
-                    try await Task.sleep(for: .seconds(1))
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 }
+                recoveryDirectory = job.directory
                 DiagnosticLog.log("UPDATE unconfirmed, backup at \(job.directory.path)")
             }
             return
@@ -340,6 +344,8 @@ final class UpdateChecker: ObservableObject {
 
     private func discardDownload() {
         disarmIdleInstall()
+        offersManualInstall = false
+        if lastIssue == .manualInstall { lastIssue = nil }
         downloadComplete = false
         downloadedFileURL = nil
         downloadedVersion = nil
@@ -379,12 +385,7 @@ final class UpdateChecker: ObservableObject {
             disarmIdleInstall()
             return
         }
-        let ready = AutoInstallGate.isReady(
-            idleSeconds: AutoInstallGate.systemIdleSeconds(),
-            appIsActive: NSApp.isActive,
-            relayActive: RelayManager.shared.isActive,
-            hasOpenWorkWindow: hasOpenWorkWindow
-        )
+        let ready = idleForInstall
         consecutiveIdlePolls = ready ? consecutiveIdlePolls + 1 : 0
         guard consecutiveIdlePolls >= 2 else { return }
         disarmIdleInstall()
@@ -395,6 +396,21 @@ final class UpdateChecker: ObservableObject {
         }
         DiagnosticLog.log("UPDATE idle auto-install \(version)")
         installAndRestart(inBackground: true)
+    }
+
+    private var idleForInstall: Bool {
+        AutoInstallGate.isReady(
+            idleSeconds: AutoInstallGate.systemIdleSeconds(),
+            appIsActive: NSApp.isActive,
+            relayActive: RelayManager.shared.isActive,
+            hasOpenWorkWindow: hasOpenWorkWindow
+        )
+    }
+
+    // Called again after mounting, validating and waiting for the helper.
+    // No suspension between the final gate and the commit.
+    static func shouldCommit(background: Bool, enabled: Bool, idle: Bool) -> Bool {
+        !background || (enabled && idle)
     }
 
     /// 开着的 PasteMemo 窗口里可能有没保存的编辑（规则编辑器、拆分、新手引导…），
@@ -426,10 +442,22 @@ final class UpdateChecker: ObservableObject {
         let job = UpdateTransaction(installed: Bundle.main.bundleURL, version: version, background: inBackground)
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
+                let handoff = try await Task.detached(priority: .userInitiated) {
                     try job.prepare(diskImage: fileURL)
-                    try job.startHelper()
+                    return try job.startHelper()
                 }.value
+                guard Self.shouldCommit(background: inBackground, enabled: willInstallWhenIdle,
+                                        idle: !inBackground || idleForInstall) else {
+                    try handoff.decide(install: false)
+                    isInstalling = false
+                    armIdleInstall()
+                    return
+                }
+                do { try handoff.decide(install: true) }
+                catch {
+                    job.discardSlot()
+                    throw UpdateTransaction.Failure.helperUnavailable
+                }
                 let defaults = UserDefaults.standard
                 defaults.set(job.id.uuidString, forKey: Self.installJobKey)
                 defaults.removeObject(forKey: Self.autoInstalledVersionKey)
@@ -447,7 +475,31 @@ final class UpdateChecker: ObservableObject {
             } catch {
                 DiagnosticLog.log("UPDATE preparation failed: \(error)")
                 isInstalling = false
-                handleInstallFailure(inBackground: inBackground)
+                switch error {
+                case UpdateTransaction.Failure.manualInstall, UpdateTransaction.Failure.helperUnavailable:
+                    UserDefaults.standard.set(version, forKey: Self.autoInstallFailedVersionKey)
+                    offersManualInstall = true
+                    lastIssue = .manualInstall
+                    if inBackground { notifyOnce(version: version) }
+                default:
+                    handleInstallFailure(inBackground: inBackground)
+                }
+            }
+        }
+    }
+
+    func showManualInstaller() {
+        guard !isInstalling, !isChecking, let file = downloadedFileURL, let version = downloadedVersion else { return }
+        let job = UpdateTransaction(installed: Bundle.main.bundleURL, version: version, background: false)
+        isInstalling = true
+        Task {
+            defer { isInstalling = false }
+            do {
+                let app = try await Task.detached { try job.manualSource(diskImage: file) }.value
+                NSWorkspace.shared.activateFileViewerSelecting([app])
+            } catch {
+                DiagnosticLog.log("UPDATE manual installer validation failed: \(error)")
+                handleInstallFailure(inBackground: false)
             }
         }
     }
@@ -636,6 +688,7 @@ enum UpdateIssue: Equatable {
     case downloadFailed(String)
     /// 安装准备失败或重启后仍为旧版
     case installFailed
+    case manualInstall
 }
 
 // Exposed at module scope (rather than file-private) so unit tests can verify

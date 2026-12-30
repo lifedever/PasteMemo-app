@@ -388,7 +388,10 @@
 "update.check_failed.github" = "Scarica da GitHub";
 "update.download_error" = "Download fallito";
 "update.dmg_error" = "Aggiornamento fallito";
-"update.dmg_error.message" = "Impossibile installare l’aggiornamento. Puoi continuare a usare questa versione e scaricare di nuovo l’aggiornamento.";
+"update.manual_install" = "Installa manualmente";
+"update.manual_help" = "La sostituzione automatica non è riuscita. Nel Finder, trascina PasteMemo dall’immagine disco in Applicazioni.";
+"update.show_backup" = "Mostra il backup nel Finder";
+"update.dmg_error.message" = "Aggiornamento non completato. Puoi continuare a usare la versione attuale.";
 "update.download_error.incomplete" = "Il download è incompleto o è stato interrotto. Controlla la connessione di rete e riprova.";
 "menu.installUpdate" = "Aggiorna a %@…";
 "update.notify.available.title" = "PasteMemo %@ è disponibile";
