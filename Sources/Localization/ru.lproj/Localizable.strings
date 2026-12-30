@@ -388,7 +388,7 @@
 "update.check_failed.github" = "Скачать с GitHub";
 "update.download_error" = "Ошибка загрузки";
 "update.dmg_error" = "Ошибка обновления";
-"update.dmg_error.message" = "Загруженный образ диска повреждён. Попробуйте скачать обновление ещё раз.";
+"update.dmg_error.message" = "Не удалось установить обновление. Текущая версия доступна. Загрузите обновление ещё раз.";
 "update.download_error.incomplete" = "Загрузка не завершена или прервана. Проверьте подключение к сети и повторите попытку.";
 "menu.installUpdate" = "Обновить до %@…";
 "update.notify.available.title" = "Доступна версия PasteMemo %@";

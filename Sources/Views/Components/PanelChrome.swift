@@ -65,7 +65,7 @@ struct FooterKeyLabel: View {
         HStack(spacing: 4) {
             // 和 ⌘K 卡片里的键位标签同一套画法：独立圆角小方块 + 细描边
             Text(key)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .font(.subheadline.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 5)
                 .frame(minWidth: 22, minHeight: 22)
@@ -75,13 +75,15 @@ struct FooterKeyLabel: View {
                         .stroke(Color.primary.opacity(0.10), lineWidth: 0.5)
                 )
             Text(label)
-                .font(.system(size: 11))
+                .font(.subheadline)
                 // 说明文字是主信息，走 primary；键位标记退到 secondary 做层级
                 // （参考 Raycast 底栏：文字近黑、键帽偏灰）。之前 .tertiary 在玻璃上几乎看不清。
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
-        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(Text(verbatim: key))
     }
 }
 
@@ -150,5 +152,47 @@ struct SplitFooterKeys: View {
         .buttonStyle(.plain)
         .modifier(HoverHighlight())
         .pointerCursor()
+    }
+}
+
+/// Compact labels keep the same button, help text and accessibility name.
+struct PanelActionLabel: View {
+    let title: String
+    let symbol: String
+    let key: String?
+    let pinned: Bool
+
+    var shortcut: String? { pinned ? nil : key }
+    var helpText: String { shortcut.map { "\(title) (\($0))" } ?? title }
+
+    @ViewBuilder private func keycaps(_ value: String) -> some View {
+        if value == "↩" {
+            Image(systemName: "return")
+        } else {
+            PanelKeycaps(keys: value.hasPrefix("⌘") ? value.map(String.init) : [value])
+        }
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            if let shortcut {
+                HStack(spacing: 6) {
+                    Text(verbatim: title)
+                    keycaps(shortcut)
+                }.fixedSize()
+                if shortcut == "⌘O" || shortcut == "⌘E" {
+                    HStack(spacing: 4) {
+                        Image(systemName: symbol)
+                        keycaps(shortcut)
+                    }.fixedSize()
+                }
+            }
+            Text(verbatim: title).fixedSize()
+            Image(systemName: symbol)
+        }
+        .font(.body.weight(key == "↩" ? .medium : .regular))
+        .lineLimit(1)
+        .padding(.horizontal, 7)
+        .frame(minWidth: 32, minHeight: 32)
     }
 }

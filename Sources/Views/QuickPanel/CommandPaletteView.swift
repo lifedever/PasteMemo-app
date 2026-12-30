@@ -755,7 +755,7 @@ struct PanelKeycaps: View {
     var body: some View {
         HStack(spacing: 3) {
             ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-                Text(key).font(.system(size: 12, weight: .medium)).foregroundStyle(ink)
+                Text(key).font(.callout.weight(.medium)).foregroundStyle(ink)
                     .padding(.horizontal, 4).frame(minWidth: 19, minHeight: 19)
                     .background(.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
             }

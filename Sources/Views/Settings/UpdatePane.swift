@@ -97,7 +97,7 @@ struct UpdatePane: View {
 
     private var subtitleText: String {
         if updater.downloadComplete {
-            let auto = autoCheckUpdates && autoInstallUpdates
+            let auto = updater.willInstallWhenIdle
             return L10n.tr(auto ? "update.status.downloaded.auto" : "update.status.downloaded")
         }
         let current = L10n.tr("update.status.currentVersion", updater.currentVersion)
@@ -111,7 +111,7 @@ struct UpdatePane: View {
 
     @ViewBuilder
     private var actions: some View {
-        if updater.isChecking {
+        if updater.isInstalling || updater.isChecking {
             ProgressView().controlSize(.small)
         } else if updater.isDownloading {
             Button(L10n.tr("update.cancel")) { updater.cancelDownload() }

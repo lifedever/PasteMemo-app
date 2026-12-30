@@ -291,7 +291,7 @@
 "update.check_failed.github" = "Descargar en GitHub";
 "update.download_error" = "Error de descarga";
 "update.dmg_error" = "Error de actualización";
-"update.dmg_error.message" = "La imagen de disco descargada está dañada. Intenta descargarla de nuevo.";
+"update.dmg_error.message" = "No se pudo instalar la actualización. Puedes seguir usando esta versión y volver a descargar la actualización.";
 "update.download_error.incomplete" = "La descarga fue incompleta o se interrumpió. Comprueba tu conexión de red e inténtalo de nuevo.";
 "menu.installUpdate" = "Actualizar a %@…";
 "update.notify.available.title" = "PasteMemo %@ está disponible";

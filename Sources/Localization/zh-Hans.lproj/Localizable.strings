@@ -438,7 +438,7 @@
 "update.check_failed.github" = "GitHub 下载";
 "update.download_error" = "下载失败";
 "update.dmg_error" = "更新失败";
-"update.dmg_error.message" = "下载的磁盘映像已损坏，请重新下载更新。";
+"update.dmg_error.message" = "未能安装更新，当前版本仍可使用。请重新下载更新。";
 "update.download_error.incomplete" = "下载不完整或已中断，请检查网络后重试。";
 "menu.installUpdate" = "更新到 %@…";
 "update.notify.available.title" = "发现新版本 %@";

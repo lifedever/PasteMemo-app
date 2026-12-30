@@ -14,12 +14,19 @@ enum PanelSelectionShortcut: Equatable {
 
     @MainActor
     static func resolve(_ item: ClipItem, reveal: PreviewReveal, pinned: Bool) -> Self? {
-        guard !item.isSensitive else { return nil }
         switch QuickLookHelper.shared.openRoute(for: item, reveal: reveal) {
         case .finder: return .finder
         case .link: return .link
         case .quickLook: return !pinned && item.isEditableText ? .edit : nil
         case nil: return nil
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .finder: "folder"
+        case .link: "link"
+        case .edit: "pencil"
         }
     }
 
@@ -533,7 +540,7 @@ struct QuickPanelView: View {
         .tint(accent.color)
     }
 
-    private var interactivePanel: some View {
+    private var panelWithSelectionObservers: some View {
         panelContent
         .onChange(of: currentItem?.persistentModelID) {
             if layoutState.temporaryPreview { closeZoom() }
@@ -560,7 +567,14 @@ struct QuickPanelView: View {
             showAllShortcuts = false
             isSearchFocused = true
         }
+    }
+
+    private var panelWithShelfObservers: some View {
+        panelWithSelectionObservers
         .onChange(of: showsShelfPeek) { syncShelfPeek() }
+        .onChange(of: isPanelPinned) { if showsShelfPeek { syncShelfPeek() } }
+        .onChange(of: previewReveal.itemID) { if showsShelfPeek { syncShelfPeek() } }
+        .onChange(of: OptionKeyMonitor.shared.isOptionPressed) { if showsShelfPeek { syncShelfPeek() } }
         .onChange(of: picks.focus) { if showsShelfPeek { syncShelfPeek() } }
         .onChange(of: isOnSecondaryPage) {
             // 进编辑 / 拆分页面就收起预览：编辑完回到条上时不该自己再弹出来
@@ -571,6 +585,10 @@ struct QuickPanelView: View {
             }
             syncShelfPeek()
         }
+    }
+
+    private var interactivePanel: some View {
+        panelWithShelfObservers
         .onAppear {
             store.configure(modelContext: modelContext)
             rebuildGroupedItems()
@@ -1611,7 +1629,7 @@ struct QuickPanelView: View {
             .animation(reduceMotion ? nil : .timingCurve(0.23, 1.3, 0.35, 1, duration: 0.32),
                        value: layoutState.presentation)
             StudioIcon(symbol: isPanelPinned ? "pin.fill" : "pin",
-                           title: L10n.tr(isPanelPinned ? "quickPanel.unpin" : "quickPanel.pin") + " (⌘T)",
+                           title: L10n.tr(isPanelPinned ? "quickPanel.unpin" : "quickPanel.pin") + (isPanelPinned ? "" : " (⌘T)"),
                            active: isPanelPinned, size: size) {
                     isPanelPinned.toggle()
                     QuickPanelWindowController.shared.isPinned = isPanelPinned
@@ -1694,22 +1712,24 @@ struct QuickPanelView: View {
                 .modifier(StudioTint())
                 .modifier(StudioEntrance(kind: .popup, elastic: true))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Rectangle()
-                .fill(Color.primary.opacity(0.08))
-                .frame(height: 0.5)
-            HStack(spacing: 12) {
-                Spacer()
-                if picks.showsShelfActions(for: item.persistentModelID) {
-                    footerKey("↵", primaryFooterLabel(for: item))
-                    if let shortcut = selectionShortcut(for: item) {
-                        footerKey(shortcut.key, shortcut.title)
+            if !isPanelPinned {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 0.5)
+                HStack(spacing: 12) {
+                    Spacer()
+                    if picks.showsShelfActions(for: item.persistentModelID) {
+                        footerKey("↵", primaryFooterLabel(for: item))
+                        if let shortcut = selectionShortcut(for: item) {
+                            footerKey(shortcut.key, shortcut.title)
+                        }
                     }
+                    footerKey("⌘K", L10n.tr("cmd.title"))
+                    footerKey(shelfPeekKey(opening: false), L10n.tr("shelf.peek.close"))
                 }
-                footerKey("⌘K", L10n.tr("cmd.title"))
-                footerKey(shelfPeekKey(opening: false), L10n.tr("shelf.peek.close"))
+                .padding(.horizontal, 14)
+                .frame(height: 38)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 38)
         }
     }
 
@@ -1758,7 +1778,7 @@ struct QuickPanelView: View {
                 Image(systemName: "clipboard")
                     .foregroundStyle(colorScheme == .dark ? Color.primary : toolInk)
             }
-            if layoutState.width >= 620 { Text(caption).font(.system(size: 13)) }
+            if layoutState.width >= 620 { Text(caption).font(.body) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(caption)
@@ -2166,15 +2186,15 @@ struct QuickPanelView: View {
                         if let item = currentItem, let command = cmdEnterFooterLabel(for: item) {
                             footerKey("⌘↩", command)
                         }
-                        if let item = currentItem {
+                        if !isPanelPinned, let item = currentItem {
                             if let route = QuickLookHelper.shared.openRoute(for: item, reveal: previewReveal) {
                                 switch route {
                                 case .finder: footerKey("⌘O", PanelSelectionShortcut.finder.title)
                                 case .link: footerKey("⌘O", PanelSelectionShortcut.link.title)
                                 case .quickLook: footerKey("⌘O", L10n.tr("quick.preview"))
                                 }
+                                if canEdit(item) { footerKey("⌘E", L10n.tr("action.edit")) }
                             }
-                            if canEdit(item) { footerKey("⌘E", L10n.tr("action.edit")) }
                         }
                         footerKey("⌘T", isPanelPinned ? L10n.tr("quickPanel.unpin") : L10n.tr("quickPanel.pin"))
                         if !HotkeyManager.shared.isManagerCleared {
@@ -2217,22 +2237,12 @@ struct QuickPanelView: View {
         }
     }
 
-    private func actionHintLabel(_ title: String, _ key: String?, keepKey: Bool) -> some View {
-        HStack(spacing: 7) {
-            Text(title).font(.system(size: 13, weight: key == "↩" ? .medium : .regular))
-            if let key, layoutState.width >= 620 || keepKey {
-                if key == "↩" { Text(verbatim: "↵").font(.system(size: 16)) }
-                else { PanelKeycaps(keys: key.hasPrefix("⌘") ? key.map { String($0) } : [key]) }
-            }
-        }
-        .padding(.horizontal, layoutState.width >= 620 ? 10 : 7)
-        .frame(height: 32)
-        .foregroundStyle((key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)) ? activeInk : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
-    }
-
-    private func actionHint(_ title: String, _ key: String?, keepKey: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            actionHintLabel(title, key, keepKey: keepKey)
+    private func actionHint(_ title: String, _ key: String?, symbol: String, action: @escaping () -> Void) -> some View {
+        let label = PanelActionLabel(title: title, symbol: symbol, key: key, pinned: isPanelPinned)
+        let active = key == "↩" || (key == "⌘K" && showCommandPalette && !paletteFromToolbar)
+        return Button(action: action) {
+            label
+                .foregroundStyle(active ? activeInk : (colorScheme == .dark ? Color.pm(0xf4f3f5) : Color.pm(0x26252a)))
                 .background {
                     if key == "↩" {
                         if #available(macOS 26.0, *) {
@@ -2247,6 +2257,9 @@ struct QuickPanelView: View {
                 .modifier(HoverHighlight(shape: PanelChrome.actionShape))
         }
         .buttonStyle(StudioPress())
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: label.shortcut ?? ""))
+        .help(label.helpText)
     }
 
     private func selectionShortcut(for item: ClipItem) -> PanelSelectionShortcut? {
@@ -2263,7 +2276,7 @@ struct QuickPanelView: View {
         let expanded = layoutState.shouldShowPreview && !isImageGridActive && !sensitive
         let title = showsShelfPeek || layoutState.temporaryPreview ? "shelf.peek.close" :
             (expanded ? "quick.expandPreview" : "quick.preview")
-        return actionHint(L10n.tr(title), hint, keepKey: sensitive, action: previewSelection)
+        return actionHint(L10n.tr(title), hint, symbol: showsShelfPeek || layoutState.temporaryPreview ? "xmark" : "eye", action: previewSelection)
             .disabled(!enabled)
     }
 
@@ -2274,30 +2287,26 @@ struct QuickPanelView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             if !isMultiSelected {
+                previewHint
                 if let item = currentItem, !showsShelfPeek, !layoutState.temporaryPreview,
                    let shortcut = selectionShortcut(for: item) {
-                    let button = actionHint(shortcut.title, shortcut.key, keepKey: true) {
+                    actionHint(shortcut.title, shortcut.key, symbol: shortcut.symbol) {
                         switch shortcut {
                         case .finder, .link: handleOpenLink()
                         case .edit: beginEdit(item)
                         }
                     }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 2) { previewHint; button }
-                        button
-                    }
-                } else {
-                    previewHint
+                    .layoutPriority(1)
                 }
             }
-            actionHint(L10n.tr("quick.actions"), "⌘K") { toggleActions() }
+            actionHint(L10n.tr("quick.actions"), "⌘K", symbol: "ellipsis.circle") { toggleActions() }
                 .background(.primary.opacity(showCommandPalette && !paletteFromToolbar ? 0.09 : 0), in: PanelChrome.actionShape)
                 .modifier(PaletteTrigger(active: showCommandPalette && !paletteFromToolbar))
             if isMultiSelected {
                 let title = quickPanelAutoPaste ? L10n.tr(isTargetFinder ? "quick.saveToFolder" : "quick.batchPaste") : L10n.tr("action.copy")
-                actionHint(title, "↩") { handleMultiPaste(asPlainText: false) }
+                actionHint(title, "↩", symbol: quickPanelAutoPaste ? "doc.on.clipboard" : "doc.on.doc") { handleMultiPaste(asPlainText: false) }
             } else if let item = currentItem {
-                actionHint(primaryFooterLabel(for: item), "↩") { handlePaste() }
+                actionHint(primaryFooterLabel(for: item), "↩", symbol: quickPanelAutoPaste ? "doc.on.clipboard" : "doc.on.doc") { handlePaste() }
             }
         }
         .layoutPriority(1)

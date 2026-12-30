@@ -488,10 +488,49 @@ struct PanelSurfaceTests {
             #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: true) == (expected == .edit ? nil : expected))
             item.isSensitive = true
             #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: false) == nil)
+            reveal.itemID = item.itemID
+            #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: false) == expected)
+            #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: true) == (expected == .edit ? nil : expected))
+            reveal.hide(item.itemID)
+            OptionKeyMonitor.shared.isOptionPressed = true
+            #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: false) == expected)
+            OptionKeyMonitor.shared.isOptionPressed = false
+            #expect(PanelSelectionShortcut.resolve(item, reveal: reveal, pinned: false) == nil)
         }
         #expect(PanelSelectionShortcut.finder.key == "⌘O")
         #expect(PanelSelectionShortcut.link.key == "⌘O")
         #expect(PanelSelectionShortcut.edit.key == "⌘E")
+    }
+
+    @Test func footerFitsLongTitlesAndAnnouncesOnlyUsableKeys() {
+        _ = NSApplication.shared
+        for pinned in [false, true] {
+            let labels = [
+                PanelActionLabel(title: "Vorschau vergrößern", symbol: "eye", key: "Leertaste", pinned: pinned),
+                PanelActionLabel(title: "Показать в Finder", symbol: "folder", key: "⌘O", pinned: pinned),
+                PanelActionLabel(title: "Aktionen", symbol: "ellipsis.circle", key: "⌘K", pinned: pinned),
+                PanelActionLabel(title: "Сохранить в папку", symbol: "doc.on.clipboard", key: "↩", pinned: pinned)
+            ]
+            for label in labels {
+                #expect(label.shortcut == (pinned ? nil : label.key))
+                #expect(label.helpText.contains(label.title))
+                #expect(label.helpText.contains(label.key!) == !pinned)
+            }
+            for size in [DynamicTypeSize.medium, .accessibility3] {
+                let footer = HStack(spacing: 2) {
+                    labels[0]
+                    labels[1].layoutPriority(1)
+                    labels[2]
+                    labels[3]
+                }.environment(\.dynamicTypeSize, size)
+                let host = NSHostingController(rootView: footer)
+                for width in [230.0, 266.0, 520.0] {
+                    let measured = host.sizeThatFits(in: NSSize(width: width, height: 40))
+                    #expect(measured.width <= width)
+                    #expect(measured.height <= 40)
+                }
+            }
+        }
     }
 
     @Test func shelfPeekHidesActionsWhenFocusDiffersFromPick() throws {

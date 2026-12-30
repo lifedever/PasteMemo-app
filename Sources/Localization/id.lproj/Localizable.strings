@@ -388,7 +388,7 @@
 "update.check_failed.github" = "Unduh dari GitHub";
 "update.download_error" = "Unduhan Gagal";
 "update.dmg_error" = "Pembaruan Gagal";
-"update.dmg_error.message" = "Image disk yang diunduh rusak. Silakan coba unduh pembaruan lagi.";
+"update.dmg_error.message" = "Pembaruan tidak dapat diinstal. Versi ini tetap dapat digunakan. Unduh kembali pembaruan.";
 "update.download_error.incomplete" = "Unduhan tidak lengkap atau terputus. Periksa koneksi jaringan Anda dan coba lagi.";
 "menu.installUpdate" = "Perbarui ke %@…";
 "update.notify.available.title" = "PasteMemo %@ tersedia";

@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import UpdateKit
 import Foundation
 
 @MainActor
@@ -15,6 +16,7 @@ final class UpdateChecker: ObservableObject {
     /// Drives the BETA badge on the Software Update page.
     @Published var isBetaUpdate = false
 
+    @Published private(set) var isInstalling = false
     @Published var isDownloading = false
     @Published var downloadProgress: Double = 0
     @Published var downloadedBytes: Int64 = 0
@@ -58,6 +60,8 @@ final class UpdateChecker: ObservableObject {
     /// 后台发现新版本时同一版本只发一次通知
     private static let notifiedVersionKey = "notifiedUpdateVersion"
     /// 静默安装前记下版本和更新内容，重启后发「已更新到 x」
+    private static let installJobKey = "pendingUpdateJob"
+    private static let manualInstallVersionKey = "manualInstallVersion"
     private static let autoInstalledVersionKey = "autoInstalledVersion"
     private static let autoInstalledNotesKey = "autoInstalledNotes"
     /// 某个版本静默安装失败过（如 /Applications 没写权限）：这个版本不再自动装，
@@ -118,7 +122,7 @@ final class UpdateChecker: ObservableObject {
             guard autoCheckEnabled else { return }
         }
         // 正在下载：下载要用的 URL、校验值都别动，页面上也正显示着进度，等它下完
-        guard !isDownloading, !isChecking else { return }
+        guard !isInstalling, !isDownloading, !isChecking else { return }
 
         isChecking = true
         defer { isChecking = false }
@@ -229,8 +233,7 @@ final class UpdateChecker: ObservableObject {
     /// 没开就发一条系统通知（同一版本只发一次）。两种情况状态栏图标都挂小圆点。
     private func handleUpdateFoundInBackground(version: String) {
         DiagnosticLog.log("UPDATE found \(version) in background; autoInstall=\(autoInstallEnabled)")
-        let failedBefore = UserDefaults.standard.string(forKey: Self.autoInstallFailedVersionKey) == version
-        if autoInstallEnabled && !failedBefore {
+        if autoInstallEnabled && Self.canRetryAutomatically(version) {
             if downloadComplete {
                 armIdleInstall()
             } else if !isDownloading {
@@ -250,11 +253,12 @@ final class UpdateChecker: ObservableObject {
 
     /// 设置里切换「自动安装更新」：打开时如果已经有新版本，马上开始后台下载。
     func autoInstallSettingChanged() {
+        guard !isInstalling else { return }
         guard autoInstallEnabled else {
             disarmIdleInstall()
             return
         }
-        guard updateAvailable, !isDownloading else { return }
+        guard updateAvailable, !isDownloading, let latestVersion, Self.canRetryAutomatically(latestVersion) else { return }
         if downloadComplete {
             armIdleInstall()
         } else {
@@ -263,19 +267,45 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// 静默安装重启后发「已更新到 x」，让用户知道刚换了版本、改了什么。
-    func announceAutoInstallIfNeeded() {
-        let defaults = UserDefaults.standard
-        guard let version = defaults.string(forKey: Self.autoInstalledVersionKey) else { return }
+    func announceAutoInstallIfNeeded(defaults: UserDefaults = .standard) {
+        let automatic = defaults.string(forKey: Self.autoInstalledVersionKey)
+        guard let version = automatic ?? defaults.string(forKey: Self.manualInstallVersionKey) else { return }
+        if version == currentVersion,
+           let id = defaults.string(forKey: Self.installJobKey).flatMap(UUID.init(uuidString:)) {
+            // The new app can still exit during the helper's startup check.
+            // Leave both markers for the restored version until the backup is gone.
+            let job = UpdateTransaction(installed: Bundle.main.bundleURL, version: version,
+                                        background: automatic != nil, id: id)
+            Task {
+                for _ in 0..<70 {
+                    guard defaults.string(forKey: Self.installJobKey) == id.uuidString else { return }
+                    if !FileManager.default.fileExists(atPath: job.directory.path) {
+                        completeInstall(version: version, automatic: automatic != nil, defaults: defaults)
+                        return
+                    }
+                    try await Task.sleep(for: .seconds(1))
+                }
+                DiagnosticLog.log("UPDATE unconfirmed, backup at \(job.directory.path)")
+            }
+            return
+        }
+        completeInstall(version: version, automatic: automatic != nil, defaults: defaults)
+    }
+
+    private func completeInstall(version: String, automatic: Bool, defaults: UserDefaults) {
+        defaults.removeObject(forKey: Self.installJobKey)
+        defaults.removeObject(forKey: Self.manualInstallVersionKey)
         let notes = defaults.string(forKey: Self.autoInstalledNotesKey)
         defaults.removeObject(forKey: Self.autoInstalledVersionKey)
         defaults.removeObject(forKey: Self.autoInstalledNotesKey)
         // 版本对不上 = 替换没成功，旧版本又起来了：不报，这个版本也不再自动装
         guard version == currentVersion else {
-            DiagnosticLog.log("UPDATE auto-install marker \(version) != running \(currentVersion)")
+            lastIssue = .installFailed
+            DiagnosticLog.log("UPDATE install marker \(version) != running \(currentVersion)")
             defaults.set(version, forKey: Self.autoInstallFailedVersionKey)
             return
         }
-        UpdateNotifier.shared.notifyInstalled(version: version, notes: notes)
+        if automatic { UpdateNotifier.shared.notifyInstalled(version: version, notes: notes) }
     }
 
     // MARK: - Download
@@ -318,9 +348,18 @@ final class UpdateChecker: ObservableObject {
 
     // MARK: - Idle install
 
+    static func canRetryAutomatically(_ version: String, defaults: UserDefaults = .standard) -> Bool {
+        defaults.string(forKey: autoInstallFailedVersionKey) != version
+    }
+
+    var willInstallWhenIdle: Bool {
+        guard let downloadedVersion else { return false }
+        return autoInstallEnabled && Self.canRetryAutomatically(downloadedVersion)
+    }
+
     private func armIdleInstall() {
-        guard idleInstallTimer == nil else { return }
-        DiagnosticLog.log("UPDATE armed idle install for \(downloadedVersion ?? "?")")
+        guard idleInstallTimer == nil, let downloadedVersion, willInstallWhenIdle else { return }
+        DiagnosticLog.log("UPDATE armed idle install for \(downloadedVersion)")
         idleInstallTimer = Timer.scheduledTimer(
             withTimeInterval: AutoInstallGate.pollInterval, repeats: true
         ) { [weak self] _ in
@@ -335,6 +374,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     private func installIfIdle() {
+        guard !isChecking else { return }
         guard autoInstallEnabled, downloadComplete, let version = downloadedVersion else {
             disarmIdleInstall()
             return
@@ -354,9 +394,6 @@ final class UpdateChecker: ObservableObject {
             return
         }
         DiagnosticLog.log("UPDATE idle auto-install \(version)")
-        let defaults = UserDefaults.standard
-        defaults.set(version, forKey: Self.autoInstalledVersionKey)
-        defaults.set(releaseNotes, forKey: Self.autoInstalledNotesKey)
         installAndRestart(inBackground: true)
     }
 
@@ -374,78 +411,43 @@ final class UpdateChecker: ObservableObject {
 
     // MARK: - Install
 
-    /// - Parameter inBackground: 闲置时自动安装。出错时补发通知（用户不在电脑前），
-    ///   重启用 `open -g`，不把 PasteMemo 拉到前台。
     func installAndRestart(inBackground: Bool = false) {
-        guard let fileURL = downloadedFileURL else { return }
-
-        // 替换脚本在 App 退出后才跑，没写权限时它静默失败、旧版本又被拉起来。
-        // 后台安装没人看着，先查一遍，不行就别退出了
-        if inBackground,
-           !FileManager.default.isWritableFile(atPath: Bundle.main.bundlePath + "/Contents") {
-            handleInstallFailure(inBackground: true)
+        guard !isInstalling, !isChecking, downloadComplete,
+              let fileURL = downloadedFileURL, let version = downloadedVersion else { return }
+        // Dev 使用独立签名和数据库，不用正式版包覆盖它。
+        guard !isDev else {
+            DiagnosticLog.log("UPDATE dev build: would install \(version), skipped")
+            if !inBackground { NSWorkspace.shared.open(fileURL) }
             return
         }
 
-        let mountResult = mountDMG(at: fileURL.path)
-        guard let mountPoint = mountResult else {
-            handleInstallFailure(inBackground: inBackground)
-            return
-        }
-
-        let sourceApp = "\(mountPoint)/PasteMemo.app"
-        guard FileManager.default.fileExists(atPath: sourceApp) else {
-            detachDMG(mountPoint)
-            handleInstallFailure(inBackground: inBackground)
-            return
-        }
-
-        let destApp = Bundle.main.bundlePath
-        // Glob every *.bundle so future SwiftPM deps don't silently leave stale
-        // or missing resource bundles behind (see Bundle.module SIGTRAP: issue #38).
-        let script = """
-        #!/bin/bash
-        sleep 2
-        # Replace contents only, preserve app bundle identity for accessibility permissions
-        rm -rf "\(destApp)/Contents/MacOS"
-        rm -rf "\(destApp)/Contents/Resources"
-        rm -rf "\(destApp)/Contents/_CodeSignature"
-        rm -rf "\(destApp)"/*.bundle
-        cp -R "\(sourceApp)/Contents/MacOS" "\(destApp)/Contents/MacOS"
-        cp -R "\(sourceApp)/Contents/Resources" "\(destApp)/Contents/Resources"
-        cp "\(sourceApp)/Contents/Info.plist" "\(destApp)/Contents/Info.plist"
-        # Signed (Developer ID) builds seal the bundle via Contents/_CodeSignature;
-        # leaving the old one behind after swapping MacOS/Resources produces an
-        # app whose signature no longer verifies (broken seal → Gatekeeper/TCC
-        # trouble). Copy it together with the content it seals.
-        if [ -d "\(sourceApp)/Contents/_CodeSignature" ]; then
-            cp -R "\(sourceApp)/Contents/_CodeSignature" "\(destApp)/Contents/_CodeSignature"
-        fi
-        for b in "\(sourceApp)"/*.bundle; do
-            [ -d "$b" ] && cp -R "$b" "\(destApp)/"
-        done
-        hdiutil detach "\(mountPoint)" -quiet 2>/dev/null
-        open \(inBackground ? "-g " : "")"\(destApp)"
-        rm -f "$0"
-        """
-
-        do {
-            let scriptPath = NSTemporaryDirectory() + "pastememo_update.sh"
-            try script.write(toFile: scriptPath, atomically: true, encoding: .utf8)
-
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = [scriptPath]
-            try process.run()
-
-            AppDelegate.shouldReallyQuit = true
-            NSApp.terminate(nil)
-        } catch {
-            detachDMG(mountPoint)
-            if inBackground {
-                handleInstallFailure(inBackground: true)
-            } else {
-                NSWorkspace.shared.open(fileURL)
+        isInstalling = true
+        disarmIdleInstall()
+        let job = UpdateTransaction(installed: Bundle.main.bundleURL, version: version, background: inBackground)
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try job.prepare(diskImage: fileURL)
+                    try job.startHelper()
+                }.value
+                let defaults = UserDefaults.standard
+                defaults.set(job.id.uuidString, forKey: Self.installJobKey)
+                defaults.removeObject(forKey: Self.autoInstalledVersionKey)
+                defaults.removeObject(forKey: Self.autoInstalledNotesKey)
+                defaults.removeObject(forKey: Self.manualInstallVersionKey)
+                DiagnosticLog.log("UPDATE pending \(version), recovery directory \(job.directory.path)")
+                if inBackground {
+                    defaults.set(version, forKey: Self.autoInstalledVersionKey)
+                    defaults.set(releaseNotes, forKey: Self.autoInstalledNotesKey)
+                } else {
+                    defaults.set(version, forKey: Self.manualInstallVersionKey)
+                }
+                AppDelegate.shouldReallyQuit = true
+                NSApp.terminate(nil)
+            } catch {
+                DiagnosticLog.log("UPDATE preparation failed: \(error)")
+                isInstalling = false
+                handleInstallFailure(inBackground: inBackground)
             }
         }
     }
@@ -622,31 +624,6 @@ final class UpdateChecker: ObservableObject {
         SemanticVersion.isNewer(remote: remote, current: current)
     }
 
-    private func mountDMG(at path: String) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        process.arguments = ["attach", path, "-nobrowse", "-noverify"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-
-        do { try process.run() } catch { return nil }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-
-        let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        guard let line = output.components(separatedBy: "\n").first(where: { $0.contains("/Volumes/") }),
-              let range = line.range(of: "/Volumes/") else { return nil }
-        return String(line[range.lowerBound...]).trimmingCharacters(in: .whitespaces)
-    }
-
-    private func detachDMG(_ mountPoint: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        process.arguments = ["detach", mountPoint, "-quiet"]
-        try? process.run()
-        process.waitUntilExit()
-    }
 }
 
 // MARK: - Models
@@ -657,7 +634,7 @@ enum UpdateIssue: Equatable {
     case checkFailed
     /// 下载失败；带系统给的原因或我们自己的完整性校验文案
     case downloadFailed(String)
-    /// 下好的 DMG 挂载不了 / 里面没有 app
+    /// 安装准备失败或重启后仍为旧版
     case installFailed
 }
 

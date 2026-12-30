@@ -388,7 +388,7 @@
 "update.check_failed.github" = "Scarica da GitHub";
 "update.download_error" = "Download fallito";
 "update.dmg_error" = "Aggiornamento fallito";
-"update.dmg_error.message" = "L'immagine disco scaricata è corrotta. Prova a scaricare di nuovo l'aggiornamento.";
+"update.dmg_error.message" = "Impossibile installare l’aggiornamento. Puoi continuare a usare questa versione e scaricare di nuovo l’aggiornamento.";
 "update.download_error.incomplete" = "Il download è incompleto o è stato interrotto. Controlla la connessione di rete e riprova.";
 "menu.installUpdate" = "Aggiorna a %@…";
 "update.notify.available.title" = "PasteMemo %@ è disponibile";

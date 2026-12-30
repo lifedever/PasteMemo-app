@@ -291,7 +291,7 @@
 "update.check_failed.github" = "GitHub Download";
 "update.download_error" = "Download fehlgeschlagen";
 "update.dmg_error" = "Update fehlgeschlagen";
-"update.dmg_error.message" = "Das heruntergeladene Disk-Image ist beschädigt. Bitte erneut herunterladen.";
+"update.dmg_error.message" = "Das Update konnte nicht installiert werden. Du kannst diese Version weiterverwenden und das Update erneut laden.";
 "update.download_error.incomplete" = "Der Download war unvollständig oder wurde unterbrochen. Bitte überprüfe deine Netzwerkverbindung und versuche es erneut.";
 "menu.installUpdate" = "Auf %@ aktualisieren…";
 "update.notify.available.title" = "PasteMemo %@ ist verfügbar";
