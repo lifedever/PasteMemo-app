@@ -209,13 +209,9 @@ struct OnboardingView: View {
                     .font(.callout)
                 }
                 accessibilityStepRow("3") {
-                    HStack(spacing: 3) {
-                        Image(systemName: "hand.point.up.left.fill")
-                            .foregroundStyle(.secondary)
-                        Text(L10n.tr("accessibility.step3.dragFromPanel"))
-                            .foregroundStyle(.secondary)
-                    }
-                    .font(.callout)
+                    Text(L10n.tr("accessibility.step3"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
             .fixedSize(horizontal: true, vertical: false)

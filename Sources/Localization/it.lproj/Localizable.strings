@@ -326,11 +326,8 @@
 
 /* Onboarding */
 "accessibility.lost.title" = "Permesso di accessibilità richiesto";
-"accessibility.lost.message" = "Dopo un aggiornamento, macOS richiede una nuova autorizzazione. Dopo aver fatto clic su «Apri Accessibilità», seleziona la voce PasteMemo esistente e fai clic su − per rimuoverla, quindi trascina la nuova versione dal pannello flottante.";
+"accessibility.lost.message" = "Dopo l’aggiornamento, autorizza di nuovo PasteMemo. In Accessibilità seleziona PasteMemo, fai clic su − per rimuoverlo, poi su + per aggiungerlo di nuovo e attivalo.";
 "accessibility.lost.later" = "Più tardi";
-"reinstall.required.title" = "File dell'app incompleti";
-"reinstall.required.message" = "Alcuni file risultano mancanti dopo l'aggiornamento. Scarica di nuovo il DMG e reinstalla. I tuoi dati e le autorizzazioni saranno preservati.";
-"reinstall.required.action" = "Apri pagina di download";
 "onboarding.back" = "Indietro";
 "onboarding.next" = "Avanti";
 "onboarding.done" = "Inizia";
@@ -525,9 +522,6 @@
 "accessibility.step2.pre" = "prima";
 "accessibility.step2.separator" = ", ";
 
-"accessibility.step3.dragFromPanel" = "Trascina PasteMemo dal pannello flottante";
-"accessibility.panelHint" = "Se esiste una vecchia voce, fai clic su − per rimuoverla prima di trascinare.";
-"accessibility.panelTitle" = "Autorizzazione Accessibilità";
 
 "filter.sensitive" = "Sensibili";
 

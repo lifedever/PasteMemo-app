@@ -326,11 +326,8 @@
 
 /* Onboarding */
 "accessibility.lost.title" = "Izin Aksesibilitas Diperlukan";
-"accessibility.lost.message" = "Setelah pembaruan aplikasi, macOS memerlukan otorisasi ulang. Setelah mengklik «Buka Aksesibilitas», pilih entri PasteMemo yang ada dan klik − untuk menghapusnya, lalu seret versi baru dari panel mengambang.";
+"accessibility.lost.message" = "Setelah pembaruan, izinkan kembali akses. Pilih PasteMemo di daftar Aksesibilitas, klik − untuk menghapusnya, lalu klik + untuk menambahkannya kembali dan aktifkan akses.";
 "accessibility.lost.later" = "Nanti";
-"reinstall.required.title" = "Berkas Aplikasi Tidak Lengkap";
-"reinstall.required.message" = "Beberapa berkas hilang setelah pembaruan. Silakan unduh ulang DMG dan instal ulang. Data dan izin Anda akan tetap tersimpan.";
-"reinstall.required.action" = "Buka Halaman Unduh";
 "onboarding.back" = "Kembali";
 "onboarding.next" = "Lanjut";
 "onboarding.done" = "Mulai";
@@ -525,9 +522,6 @@
 "accessibility.step2.pre" = "terlebih dahulu";
 "accessibility.step2.separator" = ", ";
 
-"accessibility.step3.dragFromPanel" = "Seret PasteMemo dari panel mengambang";
-"accessibility.panelHint" = "Jika entri lama ada, klik − untuk menghapusnya sebelum menyeret.";
-"accessibility.panelTitle" = "Izin Aksesibilitas";
 
 "filter.sensitive" = "Sensitif";
 

@@ -429,9 +429,6 @@
 "accessibility.step2.pre" = "d'abord";
 "accessibility.step2.separator" = ", ";
 
-"accessibility.step3.dragFromPanel" = "Glissez PasteMemo depuis le panneau flottant";
-"accessibility.panelHint" = "Si une ancienne entrée existe, cliquez sur − pour la supprimer avant de glisser.";
-"accessibility.panelTitle" = "Autorisation d'Accessibilité";
 
 "filter.sensitive" = "Sensible";
 
@@ -735,10 +732,7 @@ Utilisez %@ pour coller un par un.";
 
 /* Accessibility */
 "accessibility.lost.later" = "Plus tard";
-"reinstall.required.title" = "Fichiers d'application incomplets";
-"reinstall.required.message" = "Certains fichiers sont manquants après la mise à jour. Veuillez retélécharger le DMG et réinstaller. Vos données et autorisations seront préservées.";
-"reinstall.required.action" = "Ouvrir la page de téléchargement";
-"accessibility.lost.message" = "Après une mise à jour, macOS exige une nouvelle autorisation. Après avoir cliqué sur « Ouvrir Accessibilité », sélectionnez l'entrée PasteMemo existante et cliquez sur − pour la supprimer, puis glissez la nouvelle version depuis le panneau flottant.";
+"accessibility.lost.message" = "Après la mise à jour, autorisez à nouveau PasteMemo. Dans Accessibilité, sélectionnez PasteMemo, cliquez sur − pour le retirer, puis sur + pour le rajouter et activez-le.";
 "accessibility.lost.title" = "Autorisation d'accessibilité requise";
 
 /* Automation Window */
