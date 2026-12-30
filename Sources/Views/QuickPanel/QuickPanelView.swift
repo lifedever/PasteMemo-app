@@ -2,6 +2,13 @@ import SwiftUI
 import SwiftData
 import Quartz
 
+extension PanelSelection {
+    // 挑选时方向键只移动预览焦点，单条操作仍作用于勾选记录。
+    func showsShelfActions(for previewID: ID) -> Bool {
+        ids.count == 1 && ids.contains(previewID)
+    }
+}
+
 enum PanelSelectionShortcut: Equatable {
     case finder, link, edit
 
@@ -533,6 +540,7 @@ struct QuickPanelView: View {
             if showCommandPalette { syncCommandPalettePanel() }
         }
         .onChange(of: picks.ids) {
+            if showsShelfPeek { syncShelfPeek() }
             if showCommandPalette && isMultiSelected { syncCommandPalettePanel() }
         }
         .onChange(of: showCommandPalette) {
@@ -1691,9 +1699,11 @@ struct QuickPanelView: View {
                 .frame(height: 0.5)
             HStack(spacing: 12) {
                 Spacer()
-                footerKey("↵", primaryFooterLabel(for: item))
-                if !isMultiSelected, let shortcut = selectionShortcut(for: item) {
-                    footerKey(shortcut.key, shortcut.title)
+                if picks.showsShelfActions(for: item.persistentModelID) {
+                    footerKey("↵", primaryFooterLabel(for: item))
+                    if let shortcut = selectionShortcut(for: item) {
+                        footerKey(shortcut.key, shortcut.title)
+                    }
                 }
                 footerKey("⌘K", L10n.tr("cmd.title"))
                 footerKey(shelfPeekKey(opening: false), L10n.tr("shelf.peek.close"))

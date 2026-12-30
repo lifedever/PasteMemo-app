@@ -494,6 +494,29 @@ struct PanelSurfaceTests {
         #expect(PanelSelectionShortcut.edit.key == "⌘E")
     }
 
+    @Test func shelfPeekHidesActionsWhenFocusDiffersFromPick() throws {
+        let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        defer { withExtendedLifetime(db) {} }
+        let path = ClipItem(content: "/", contentType: .file)
+        let text = ClipItem(content: "hello", contentType: .text)
+        db.mainContext.insert(path)
+        db.mainContext.insert(text)
+        let rows = [path.persistentModelID, text.persistentModelID]
+        var picks = PanelSelection()
+        for (checked, preview) in [(rows[0], rows[1]), (rows[1], rows[0])] {
+            picks.select(checked)
+            picks.space(order: rows)
+            picks.focus = preview
+            #expect(picks.isPicking && picks.ids == [checked])
+            #expect(!picks.showsShelfActions(for: preview))
+            picks.space(order: rows)
+            #expect(!picks.showsShelfActions(for: preview))
+            picks.space(order: rows)
+            picks.focus = checked
+            #expect(picks.showsShelfActions(for: checked))
+        }
+    }
+
     @Test func sensitiveZoomDisplaysLiteralText() throws {
         let db = try ModelContainer(for: ClipItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defer { withExtendedLifetime(db) {} }
