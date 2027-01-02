@@ -26,6 +26,7 @@ struct RecordDetails: View {
     @State private var sourceName = ""
     @State private var editingSource = false
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var editable: Bool { row.kind == "text" || row.kind == "link" }
     private var title: LocalizedStringKey { LocalizedStringKey(row.phrase ? "phrase" : row.kind) }
 
@@ -121,8 +122,9 @@ struct RecordDetails: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
             Button(action: copy) {
-                chip(row.kind == "file" ? "copy.name" : copied ? "copied" : "copy",
-                     copied ? "checkmark" : "doc.on.doc")
+                chip(copied ? "copied" : row.kind == "file" ? "copy.name" : "copy",
+                     copied ? "checkmark" : "square.on.square")
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: copied)
             }
             if editable {
                 if !peers.isEmpty && !row.localOnly && !MobilePrivacy.excluded(row.text) {
@@ -141,6 +143,7 @@ struct RecordDetails: View {
     private func chip(_ title: LocalizedStringKey, _ symbol: String) -> some View {
         HStack(spacing: 8) {
             Image(systemName: symbol).foregroundStyle(.tint)
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
             Text(title)
         }.font(.callout.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
             .background(Color(uiColor: .secondarySystemBackground), in: Capsule())

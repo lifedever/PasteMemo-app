@@ -45,7 +45,18 @@ import SwiftUI
 
 @MainActor enum Library {
     static let container = Result {
-        try ModelContainer(for: Record.self, MobileGroup.self, configurations: ModelConfiguration(groupContainer: .none, cloudKitDatabase: .none))
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-PasteMemoNavigationFixture") {
+            let database = try ModelContainer(for: Record.self, MobileGroup.self, configurations:
+                ModelConfiguration(isStoredInMemoryOnly: true, groupContainer: .none, cloudKitDatabase: .none))
+            let item = Record("Navigation sample")
+            item.sourceApp = "Notes"
+            database.mainContext.insert(item)
+            try database.mainContext.save()
+            return database
+        }
+        #endif
+        return try ModelContainer(for: Record.self, MobileGroup.self, configurations: ModelConfiguration(groupContainer: .none, cloudKitDatabase: .none))
     }
 
     static func save(_ context: ModelContext) throws {

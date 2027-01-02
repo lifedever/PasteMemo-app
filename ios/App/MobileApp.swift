@@ -69,6 +69,8 @@ private struct Home: View {
     var body: some View {
         navigation
         .tint(accent.ink(systemScheme))
+        .sensoryFeedback(.impact(weight: .light), trigger: copyPulse)
+        .sensoryFeedback(.selection, trigger: pinPulse)
         .onChange(of: phase, initial: true) { _, current in
             if current == .active { reload() }
         }
@@ -206,6 +208,7 @@ private struct Home: View {
                 get: { page == tab ? selectedRow : nil },
                 set: { if page == tab { selectedRow = $0 } })) { row in
                 detail(row).toolbar(.visible, for: .navigationBar).navigationBarTitleDisplayMode(.inline)
+                    .recordTransition(.init(page: page.rawValue, id: row.id), in: rowZoom, enabled: !reduceMotion, destination: true)
             }
             .navigationDestination(isPresented: Binding(get: { settings && page == tab },
                                                         set: { if page == tab { settings = $0 } })) {
@@ -368,7 +371,7 @@ private struct Home: View {
             if phrases && !row.phrase { return false }
             if !group.isEmpty && row.group != group { return false }
             if !filter.isEmpty && row.kind != filter { return false }
-            if !source.isEmpty && source != ":" + (row.sourceTitle) { return false }
+            if !source.isEmpty && source != ":" + row.sourceTitle { return false }
             if today && !Calendar.current.isDateInToday(row.created) { return false }
             return page != .search || search.isEmpty || row.text.localizedCaseInsensitiveContains(search)
                 || row.group.localizedCaseInsensitiveContains(search) || row.sourceTitle.localizedCaseInsensitiveContains(search)
@@ -409,7 +412,7 @@ private struct Home: View {
                             .disabled(devices.current != nil)
                     }.buttonStyle(.plain)
                 }.padding(.bottom, 16).listRowSeparator(.hidden)
-                if !rows.isEmpty { Section("transfer.pending") { entries(rows) } }
+                if !rows.isEmpty { Section("transfer.pending") { entries(rows, on: page) } }
                 else { Text("transfer.empty").foregroundStyle(.secondary).listRowSeparator(.hidden) }
             }.listStyle(.plain)
         } else if local.isEmpty && page == .history && selection == nil && !today {
@@ -431,10 +434,11 @@ private struct Home: View {
                 } else if phrases && page == .history {
                     let shared = rows.filter(\.onKeyboard)
                     let others = rows.filter { !$0.onKeyboard }
-                    if !shared.isEmpty { Section("keyboard.visible") { entries(shared) } }
-                    if !others.isEmpty { Section("keyboard.other") { entries(others) } }
-                } else { entries(rows) }
+                    if !shared.isEmpty { Section("keyboard.visible") { entries(shared, on: page) } }
+                    if !others.isEmpty { Section("keyboard.other") { entries(others, on: page) } }
+                } else { entries(rows, on: page) }
             }.listStyle(.plain)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: rows.map(\.id))
         }
     }
 
@@ -446,38 +450,31 @@ private struct Home: View {
             .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
     }
 
+    @Namespace private var rowZoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var copyPulse = 0
+    @State private var pinPulse = 0
     @State private var copied: UUID?
     @State private var selectedRow: Record?
 
-    private func entries(_ rows: [Record]) -> some View {
+    private func entries(_ rows: [Record], on page: SectionID) -> some View {
         ForEach(rows) { row in
-            HStack(spacing: 12) {
+            HStack(spacing: 9) {
                 Button { selectedRow = row } label: {
                     HStack(spacing: 13) {
                         if row.image != nil || row.kind == "file" { RecordIcon(row: row).accessibilityHidden(true) }
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 8) {
                             highlighted(row.text).font(.body).fontWeight(row.kind == "text" ? .regular : .semibold)
                                 .lineSpacing(3).lineLimit(2)
-                            HStack(spacing: 6) {
-                                if row.pinned { Image(systemName: "pin.fill").rotationEffect(.degrees(30)).foregroundStyle(.tint).accessibilityLabel(Text("pin")) }
-                                else { Image(systemName: metaSymbol(row)) }
-                                Text(row.sourceTitle)
-                                Text(verbatim: "·")
-                                Text(row.lastUsed ?? row.created, format: .relative(presentation: .named))
-                            }.font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            RecordMetadata(row: row)
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: row.image != nil || row.kind == "file" ? 58 : 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
+                    .recordTransition(.init(page: page.rawValue, id: row.id), in: rowZoom, enabled: !reduceMotion)
                 if row.kind != "file" {
-                    Button { copy(row) } label: {
-                        Label("copy", systemImage: copied == row.id ? "checkmark" : "doc.on.doc")
-                            .labelStyle(.iconOnly)
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 20)).tint(copied == row.id ? accent.color : .secondary)
+                    RecordCopyButton(copied: copied == row.id) { copy(row) }
                 }
             }
             .listRowInsets(EdgeInsets(top: 15, leading: 22, bottom: 15, trailing: 13))
@@ -501,6 +498,7 @@ private struct Home: View {
                 row.pinned.toggle()
                 if !row.pinned && !row.phrase { row.onKeyboard = false }
             }
+            pinPulse += 1
         }
     }
 
@@ -526,7 +524,7 @@ private struct Home: View {
             Menu("apps", systemImage: "macbook") {
                 ForEach(appNames, id: \.self) { name in
                     Button { clearFilter(); source = ":" + name } label: {
-                        let count = local.filter { ($0.sourceTitle) == name }.count
+                        let count = local.filter { $0.sourceTitle == name }.count
                         Text(verbatim: "\(name)  \(count)")
                     }
                 }
@@ -549,6 +547,7 @@ private struct Home: View {
             UIPasteboard.general.image = image
         } else { UIPasteboard.general.string = row.text }
         attempt { row.lastUsed = Date(); try Library.save(context) }
+        copyPulse += 1
         copied = row.id
         copyFeedback?.cancel()
         copyFeedback = Task {
@@ -603,15 +602,6 @@ private struct Home: View {
         }.navigationTitle("keyboard.settings").navigationBarTitleDisplayMode(.inline)
     }
 
-    private func metaSymbol(_ row: Record) -> String {
-        switch row.kind {
-        case "link": "link"
-        case "image": "photo"
-        case "file": "doc"
-        default: "text.alignleft"
-        }
-    }
-
     private var preferences: some View {
         List {
             SettingsBanner(hasMacs: !devices.known.isEmpty, name: devices.current?.name ?? myDevice, accent: accent) {
@@ -650,7 +640,7 @@ private struct Home: View {
                     MobileAppearance().tint(accent.color)
                 } label: {
                     HStack {
-                        Label("appearance", systemImage: "drop")
+                        Label("appearance", systemImage: "paintpalette")
                         Spacer()
                         Circle().fill(accent.color).frame(width: 15, height: 15)
                         Text(LocalizedStringKey("accent." + accent.rawValue)).font(.subheadline).foregroundStyle(.secondary)

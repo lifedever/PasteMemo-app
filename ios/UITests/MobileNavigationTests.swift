@@ -1,10 +1,11 @@
 import XCTest
 
 @MainActor final class MobileNavigationTests: XCTestCase {
-    private func launch() -> XCUIApplication {
+    private func launch(sample: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if sample { app.launchArguments.append("-PasteMemoNavigationFixture") }
         app.launch()
         return app
     }
@@ -28,6 +29,26 @@ import XCTest
         history.tap()
         XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout: 3))
     }
+
+    #if targetEnvironment(simulator)
+    func testCopyAndOpenDetailAreSeparateActions() {
+        let app = launch(sample: true)
+        let copy = app.buttons["复制"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 8))
+        copy.tap()
+        XCTAssertTrue(app.buttons["已复制"].waitForExistence(timeout: 1))
+        XCTAssertFalse(app.navigationBars["文本"].exists)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Navigation sample", "Notes")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.tap()
+        XCTAssertTrue(app.navigationBars["文本"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["编辑"].exists)
+        let origin = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Notes")).firstMatch
+        XCTAssertTrue(origin.exists)
+        app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 4))
+    }
+    #endif
 
     func testSettingsAndBanner() {
         let app = launch()
