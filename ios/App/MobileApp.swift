@@ -478,6 +478,7 @@ private struct Home: View {
                     if !others.isEmpty { Section("keyboard.other") { entries(others, on: page) } }
                 } else { entries(rows, on: page) }
             }.listStyle(.plain)
+                .contentMargins(.top, page == .search ? nil : 8, for: .scrollContent)
                 .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: rows.map(\.id))
         }
     }
