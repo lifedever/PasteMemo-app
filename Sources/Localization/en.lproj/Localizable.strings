@@ -1225,3 +1225,13 @@
 "studio.done" = "Queue complete";
 "studio.toShelf" = "Switch to shelf";
 "studio.toWindow" = "Switch to window";
+
+"devices.title" = "Paired Devices";
+"devices.phone" = "Phone or iPad";
+"devices.pair" = "Pair Phone";
+"devices.expired" = "The code expired. Start pairing again.";
+"devices.scan" = "Scan with PasteMemo or enter the pairing code.";
+"devices.cancel" = "Cancel";
+"devices.compare" = "Check the numbers on both devices.";
+"devices.confirm" = "Numbers Match";
+"devices.remove" = "Unpair";

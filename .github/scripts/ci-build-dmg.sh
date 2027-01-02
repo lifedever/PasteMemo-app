@@ -169,6 +169,8 @@ build_arch() {
 PLIST
     if [[ "$ASSEMBLY_ONLY" == true ]]; then
         /usr/bin/plutil -insert PasteMemoDistribution -string successor "$APP_BUNDLE/Contents/Info.plist"
+        /usr/bin/plutil -insert NSLocalNetworkUsageDescription -string "Pair with PasteMemo on your phone and transfer files on your local network." "$APP_BUNDLE/Contents/Info.plist"
+        /usr/bin/plutil -insert NSBonjourServices -json '["_pastememo._tcp"]' "$APP_BUNDLE/Contents/Info.plist"
     elif [[ "${PASTEMEMO_BRIDGE:-false}" == true ]]; then
         /usr/bin/plutil -insert PasteMemoDistribution -string bridge "$APP_BUNDLE/Contents/Info.plist"
     fi

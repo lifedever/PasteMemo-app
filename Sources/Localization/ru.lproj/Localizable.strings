@@ -1251,3 +1251,13 @@
 "studio.done" = "Очередь завершена";
 "studio.toShelf" = "Переключить на панель";
 "studio.toWindow" = "Переключить на окно";
+
+"devices.title" = "Связанные устройства";
+"devices.phone" = "Телефон или iPad";
+"devices.pair" = "Связать телефон";
+"devices.expired" = "Срок действия кода истёк. Повторите подключение.";
+"devices.scan" = "Отсканируйте в PasteMemo или введите код.";
+"devices.cancel" = "Отмена";
+"devices.compare" = "Сравните цифры на обоих устройствах.";
+"devices.confirm" = "Цифры совпадают";
+"devices.remove" = "Разорвать пару";

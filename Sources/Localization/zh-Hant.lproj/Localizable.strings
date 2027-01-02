@@ -1237,3 +1237,13 @@
 "studio.done" = "本輪已結束";
 "studio.toShelf" = "切換為貼邊列";
 "studio.toWindow" = "切換為視窗";
+
+"devices.title" = "配對裝置";
+"devices.phone" = "手機或 iPad";
+"devices.pair" = "配對手機";
+"devices.expired" = "配對碼已過期，請重新配對。";
+"devices.scan" = "使用 PasteMemo 掃描 QR 碼或輸入配對碼。";
+"devices.cancel" = "取消";
+"devices.compare" = "請核對兩部裝置上的數字。";
+"devices.confirm" = "數字相同";
+"devices.remove" = "取消配對";

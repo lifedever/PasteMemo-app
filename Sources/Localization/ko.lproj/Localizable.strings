@@ -1279,3 +1279,13 @@
 "studio.done" = "대기열 완료";
 "studio.toShelf" = "선반으로 전환";
 "studio.toWindow" = "윈도우로 전환";
+
+"devices.title" = "페어링한 기기";
+"devices.phone" = "휴대전화 또는 iPad";
+"devices.pair" = "휴대전화 페어링";
+"devices.expired" = "코드가 만료되었습니다. 다시 페어링하세요.";
+"devices.scan" = "PasteMemo로 스캔하거나 페어링 코드를 입력하세요.";
+"devices.cancel" = "취소";
+"devices.compare" = "두 기기의 숫자를 확인하세요.";
+"devices.confirm" = "숫자 일치";
+"devices.remove" = "페어링 해제";

@@ -1251,3 +1251,13 @@ Gunakan %@ untuk menempel satu per satu.";
 "studio.done" = "Antrean selesai";
 "studio.toShelf" = "Beralih ke bilah";
 "studio.toWindow" = "Beralih ke jendela";
+
+"devices.title" = "Perangkat yang dipasangkan";
+"devices.phone" = "Ponsel atau iPad";
+"devices.pair" = "Pasangkan Ponsel";
+"devices.expired" = "Kode kedaluwarsa. Ulangi pemasangan.";
+"devices.scan" = "Pindai dengan PasteMemo atau masukkan kode.";
+"devices.cancel" = "Batalkan";
+"devices.compare" = "Bandingkan angka di kedua perangkat.";
+"devices.confirm" = "Angka Cocok";
+"devices.remove" = "Lepas Pemasangan";

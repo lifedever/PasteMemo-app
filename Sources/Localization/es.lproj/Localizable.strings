@@ -1281,3 +1281,13 @@ Usa %@ para pegar uno por uno.";
 "studio.done" = "Cola completada";
 "studio.toShelf" = "Cambiar a barra";
 "studio.toWindow" = "Cambiar a ventana";
+
+"devices.title" = "Dispositivos enlazados";
+"devices.phone" = "Teléfono o iPad";
+"devices.pair" = "Enlazar teléfono";
+"devices.expired" = "El código caducó. Inicia el enlace de nuevo.";
+"devices.scan" = "Escanea con PasteMemo o introduce el código.";
+"devices.cancel" = "Cancelar";
+"devices.compare" = "Compara los números de ambos dispositivos.";
+"devices.confirm" = "Coinciden";
+"devices.remove" = "Desenlazar";

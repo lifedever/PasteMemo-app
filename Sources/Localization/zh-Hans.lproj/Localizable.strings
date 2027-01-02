@@ -1225,3 +1225,13 @@
 "studio.done" = "本轮已结束";
 "studio.toShelf" = "切为贴边条";
 "studio.toWindow" = "切为窗口";
+
+"devices.title" = "配对设备";
+"devices.phone" = "手机或 iPad";
+"devices.pair" = "配对手机";
+"devices.expired" = "配对码已过期，请重新配对。";
+"devices.scan" = "用 PasteMemo 扫描二维码或输入配对码。";
+"devices.cancel" = "取消";
+"devices.compare" = "请核对两台设备上的数字。";
+"devices.confirm" = "数字一致";
+"devices.remove" = "取消配对";

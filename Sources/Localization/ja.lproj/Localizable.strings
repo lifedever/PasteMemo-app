@@ -1277,3 +1277,13 @@
 "studio.done" = "キューの最後です";
 "studio.toShelf" = "シェルフに切り替える";
 "studio.toWindow" = "ウインドウに切り替える";
+
+"devices.title" = "ペアリングしたデバイス";
+"devices.phone" = "スマートフォンまたは iPad";
+"devices.pair" = "スマートフォンをペアリング";
+"devices.expired" = "コードの期限が切れました。再度ペアリングしてください。";
+"devices.scan" = "PasteMemo で読み取るか、コードを入力してください。";
+"devices.cancel" = "キャンセル";
+"devices.compare" = "両方のデバイスの数字を確認してください。";
+"devices.confirm" = "一致しています";
+"devices.remove" = "ペアリング解除";

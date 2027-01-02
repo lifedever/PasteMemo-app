@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerDiagnosticObservers()
 
         ClipboardManager.shared.modelContainer = PasteMemoApp.sharedModelContainer
+        PhoneLink.shared.resume()
         OCRTaskCoordinator.shared.configure(modelContainer: PasteMemoApp.sharedModelContainer)
         // Before monitoring starts: the first capture runs the retention cleanup. An unreadable
         // store counts as existing history — when in doubt, keep everything.

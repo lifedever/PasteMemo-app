@@ -1263,3 +1263,13 @@ Verwenden Sie %@ zum Einfügen.";
 "studio.done" = "Liste beendet";
 "studio.toShelf" = "Zur Leiste wechseln";
 "studio.toWindow" = "Zum Fenster wechseln";
+
+"devices.title" = "Gekoppelte Geräte";
+"devices.phone" = "Telefon oder iPad";
+"devices.pair" = "Telefon koppeln";
+"devices.expired" = "Code abgelaufen. Kopplung erneut starten.";
+"devices.scan" = "Mit PasteMemo scannen oder Kopplungscode eingeben.";
+"devices.cancel" = "Abbrechen";
+"devices.compare" = "Zahlen auf beiden Geräten vergleichen.";
+"devices.confirm" = "Zahlen stimmen überein";
+"devices.remove" = "Entkoppeln";

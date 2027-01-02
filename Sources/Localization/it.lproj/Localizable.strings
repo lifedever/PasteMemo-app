@@ -1241,3 +1241,13 @@ Usa %@ per incollare uno per uno.";
 "studio.done" = "Coda completata";
 "studio.toShelf" = "Passa alla barra";
 "studio.toWindow" = "Passa alla finestra";
+
+"devices.title" = "Dispositivi abbinati";
+"devices.phone" = "Telefono o iPad";
+"devices.pair" = "Abbina telefono";
+"devices.expired" = "Codice scaduto. Ripeti l’abbinamento.";
+"devices.scan" = "Scansiona con PasteMemo o inserisci il codice.";
+"devices.cancel" = "Annulla";
+"devices.compare" = "Confronta i numeri sui due dispositivi.";
+"devices.confirm" = "Corrispondono";
+"devices.remove" = "Dissocia";

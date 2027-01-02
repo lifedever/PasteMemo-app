@@ -1281,3 +1281,13 @@ Utilisez %@ pour coller un par un.";
 "studio.done" = "File terminée";
 "studio.toShelf" = "Passer à la barre";
 "studio.toWindow" = "Passer à la fenêtre";
+
+"devices.title" = "Appareils jumelés";
+"devices.phone" = "Téléphone ou iPad";
+"devices.pair" = "Jumeler un téléphone";
+"devices.expired" = "Code expiré. Relancez le jumelage.";
+"devices.scan" = "Scannez avec PasteMemo ou saisissez le code.";
+"devices.cancel" = "Annuler";
+"devices.compare" = "Comparez les chiffres sur les deux appareils.";
+"devices.confirm" = "Codes identiques";
+"devices.remove" = "Déjumeler";
