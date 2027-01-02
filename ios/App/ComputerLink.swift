@@ -38,12 +38,61 @@ import AVFoundation
 
     func remove(_ peer: PairedDevice) throws {
         if destination == peer.id { sendingLink?.close() }
+        if filePeer == peer.id { fileLink?.close() }
+        try TransferDesk.shared.revoke(peer.id)
         try PairVault.erase(peer.id)
         try store(known.filter { $0.id != peer.id })
         if selected == peer.id { selected = nil }
     }
 
+    @Published private(set) var filePeer: UUID?
+    private var fileLink: PairStream?
+
+    func transfer(_ jobs: [FileJob], with peer: PairedDevice) {
+        guard known.contains(peer), filePeer == nil, !sending else { issue = transferText("unknown"); return }
+        filePeer = peer.id
+        Task {
+            defer { filePeer = nil }
+            do {
+                if jobs.isEmpty {
+                    let remote = try await communicate(nil, peer: peer)
+                    for job in remote where job.state == .done {
+                        _ = try await communicate(job, peer: peer)
+                    }
+                } else {
+                    for job in jobs {
+                        _ = try await communicate(job, peer: peer)
+                    }
+                }
+            } catch { if known.contains(peer) { issue = transferMessage(error) } }
+        }
+    }
+
+    private func communicate(_ job: FileJob?, peer: PairedDevice) async throws -> [FileJob] {
+        guard known.contains(peer) else { throw PairFailure.expired }
+        let connection = try await PairStream.connect(name: peer.serviceName, pin: .fingerprint(peer.fingerprint))
+        fileLink = connection
+        defer { fileLink = nil; connection.close() }
+        let timeout = Task {
+            do { try await Task.sleep(for: .seconds(20)) } catch { return }
+            connection.close()
+        }
+        defer { timeout.cancel() }
+        let proof = try connection.reconnectProof(secret: PairVault.load(peer.id))
+        try await connection.send(PairEvent.proof(proof))
+        guard case .ready = try await connection.receive(PairEvent.self), known.contains(peer)
+        else { throw PairFailure.unexpected }
+        let desk = TransferDesk.shared
+        if let job {
+            timeout.cancel()
+            try await desk.request(job, peer: peer.id, link: connection)
+            return []
+        }
+        return try await desk.refresh(peer: peer.id, link: connection)
+    }
+
     func copy(_ row: Record, to peer: PairedDevice) async {
+        guard filePeer == nil else { issue = transferText("unknown"); return }
         guard !sending else { return }
         receipt?.cancel()
         sending = true

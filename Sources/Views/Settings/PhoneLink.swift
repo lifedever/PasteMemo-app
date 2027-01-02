@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import CryptoKit
 import Network
 import CoreImage.CIFilterBuiltins
@@ -47,6 +48,7 @@ import CoreImage.CIFilterBuiltins
         do {
             listeners.removeValue(forKey: device.id)?.cancel()
             active.removeValue(forKey: device.id)?.close()
+            try TransferDesk.shared.revoke(device.id)
             try PairVault.erase(device.id)
             try update(devices.filter { $0.id != device.id })
         } catch { problem = error.localizedDescription }
@@ -171,7 +173,10 @@ import CoreImage.CIFilterBuiltins
                     try await link.send(PairEvent.ready)
                     let request = try await link.receive(PairEvent.self)
                     guard self.devices.contains(peer), self.active[peer.id] === link else { return }
-                    if case let .copy(id, text, automatic) = request,
+                    if case .files(let command) = request {
+                        deadline.cancel()
+                        try await TransferDesk.shared.serve(command, peer: peer.id, link: link)
+                    } else if case let .copy(id, text, automatic) = request,
                        !MobilePrivacy.excluded(text), !text.isEmpty,
                        !automatic || UserDefaults.standard.bool(forKey: Self.copyKey(peer)) {
                         let item = ClipItem(content: text)
@@ -180,7 +185,7 @@ import CoreImage.CIFilterBuiltins
                         try await link.send(PairEvent.copied(id))
                     } else { try await link.send(PairEvent.refused) }
                 } catch {
-                    if self.active[peer.id] === link { self.problem = error.localizedDescription }
+                    if self.active[peer.id] === link { self.problem = transferMessage(error) }
                 }
             }
         }
@@ -193,6 +198,9 @@ import CoreImage.CIFilterBuiltins
 
 struct PhoneLinkSettings: View {
     @ObservedObject private var link = PhoneLink.shared
+    @ObservedObject private var desk = TransferDesk.shared
+    @State private var sendingTo: PairedDevice?
+    @State private var saving: FileJob?
     @State private var removing: PairedDevice?
     @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
 
@@ -252,11 +260,36 @@ struct PhoneLinkSettings: View {
                 HStack {
                     Text(verbatim: device.name + " · " + device.shortID)
                     Spacer()
+                    Button { sendingTo = device } label: {
+                        Label(transferText("choose"), systemImage: "arrow.up.doc")
+                    }.buttonStyle(.bordered)
                     Button(L10n.tr("devices.remove")) { removing = device }
                 }
+                ForEach(desk.items(for: device.id)) { job in
+                    FileJobRow(job: job, accept: { saving = job }, resume: {}, report: { link.problem = $0 })
+                        .tint(accent.color)
+                }
             }
+            if let message = desk.storageIssue { Text(message).foregroundStyle(.secondary) }
             if let message = link.problem { Text(message).foregroundStyle(.secondary) }
         }
+        .tint(accent.color)
+        .fileImporter(isPresented: Binding(get: { sendingTo != nil }, set: { _ in }),
+                      allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            defer { sendingTo = nil }
+            guard let device = sendingTo, link.devices.contains(device) else { return }
+            do { try desk.send(result.get(), to: device.id); link.problem = nil }
+            catch { link.problem = transferMessage(error) }
+        } onCancellation: { sendingTo = nil }
+        .fileImporter(isPresented: Binding(get: { saving != nil }, set: { _ in }),
+                      allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            defer { saving = nil }
+            do {
+                guard let job = saving, let folder = try result.get().first else { return }
+                _ = try desk.accept(job, in: folder)
+                link.problem = nil
+            } catch { link.problem = transferMessage(error) }
+        } onCancellation: { saving = nil }
         .onDisappear { link.cancel() }
         .alert(L10n.tr("devices.remove"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { device in

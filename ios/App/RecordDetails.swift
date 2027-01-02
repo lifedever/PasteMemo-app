@@ -127,13 +127,31 @@ struct RecordDetails: View {
                      copied ? "checkmark" : "square.on.square")
                     .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: copied)
             }
+            if row.kind == "file", let bookmark = row.bookmark, !peers.isEmpty, !row.localOnly {
+                Menu {
+                    ForEach(peers) { peer in
+                        Button(peer.name + " · " + peer.shortID) {
+                            do {
+                                var stale = false
+                                let url = try URL(resolvingBookmarkData: bookmark, options: .withoutUI,
+                                                  bookmarkDataIsStale: &stale)
+                                guard !stale else { throw CocoaError(.fileReadNoPermission) }
+                                let jobs = try TransferDesk.shared.send([url], to: peer.id)
+                                if row.waitingToSend { cancelSend() }
+                                devices.transfer(jobs, with: peer)
+                            } catch { devices.issue = transferMessage(error) }
+                        }
+                    }
+                } label: { chip("send.files", "square.and.arrow.up") }
+                    .disabled(devices.filePeer != nil || devices.sending)
+            }
             if editable {
                 if !peers.isEmpty && !row.localOnly && !MobilePrivacy.excluded(row.text) {
                     Menu {
                         ForEach(peers) { peer in
                             Button(peer.name + " · " + peer.shortID) { Task { await devices.copy(row, to: peer) } }
                         }
-                    } label: { chip("pair.send", "laptopcomputer") }.disabled(devices.sending)
+                    } label: { chip("pair.send", "laptopcomputer") }.disabled(devices.sending || devices.filePeer != nil)
                 } else {
                     Button { edit(row.phrase) } label: { chip("edit", "pencil") }
                 }

@@ -55,7 +55,10 @@ private struct Home: View {
     @State private var settings = false
     @State private var error: String?
     @State private var draft: Draft?
+    @ObservedObject private var desk = TransferDesk.shared
     @State private var picking = false
+    @State private var chosenPeer: PairedDevice?
+    @State private var saving: FileJob?
     @State private var phrases = false
     @State private var search = ""
     @State private var group = ""
@@ -88,13 +91,21 @@ private struct Home: View {
             Button("ok") { devices.issue = nil }
         } message: { Text(devices.issue ?? "") }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
+            defer { chosenPeer = nil }
             attempt {
-                for url in try result.get() {
+                let urls = try result.get()
+                if let peer = chosenPeer {
+                    guard devices.known.contains(peer) else { throw PairFailure.expired }
+                    let jobs = try desk.send(urls, to: peer.id)
+                    devices.transfer(jobs, with: peer)
+                    return
+                }
+                for url in urls {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     let bookmark = try url.bookmarkData(options: .minimalBookmark)
                     let record = Record(url.lastPathComponent, kind: "file", source: "files")
-                    record.deviceID = devices.selected
+                    record.deviceID = nil
                     record.bookmark = bookmark
                     record.waitingToSend = true
                     context.insert(record)
@@ -102,6 +113,15 @@ private struct Home: View {
                 }
             }
         }
+        .fileImporter(isPresented: Binding(get: { saving != nil }, set: { _ in }),
+                      allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            defer { saving = nil }
+            attempt {
+                guard let job = saving, let peer = devices.known.first(where: { $0.id == job.peer }),
+                      let directory = try result.get().first else { return }
+                devices.transfer([try desk.accept(job, in: directory)], with: peer)
+            }
+        } onCancellation: { saving = nil }
         .alert("new.group", isPresented: $creatingGroup) {
             TextField("group", text: $groupName)
             Button("cancel", role: .cancel) {}
@@ -337,7 +357,7 @@ private struct Home: View {
     }
 
     private func attempt(_ work: () throws -> Void) {
-        do { try work() } catch { self.error = error.localizedDescription }
+        do { try work() } catch { self.error = transferMessage(error) }
     }
 
     private func change(_ apply: () -> Void) throws {
@@ -394,6 +414,7 @@ private struct Home: View {
     @ViewBuilder private func list(_ page: SectionID) -> some View {
         let rows = visible(page)
         if page == .transfer {
+            let tasks = devices.current.map { desk.items(for: $0.id) } ?? []
             List {
                 VStack(spacing: 18) {
                     Button { if devices.known.isEmpty { pairing = true } else { switching = true } } label: {
@@ -409,13 +430,30 @@ private struct Home: View {
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     HStack(spacing: 10) {
-                        Button { picking = true } label: { transferAction("send.files", "square.and.arrow.up") }
-                        Button { pairing = true } label: { transferAction("receive.files", "square.and.arrow.down") }
-                            .disabled(devices.current != nil)
-                    }.buttonStyle(.plain)
+                        Button {
+                            chosenPeer = devices.current
+                            picking = true
+                        } label: { transferAction("send.files", "square.and.arrow.up") }
+                        Button {
+                            if let peer = devices.current { devices.transfer([], with: peer) }
+                            else if devices.known.isEmpty { pairing = true }
+                            else { switching = true }
+                        } label: { transferAction("receive.files", "square.and.arrow.down") }
+                    }.buttonStyle(.plain).disabled(devices.filePeer != nil || devices.sending)
+                    if devices.filePeer != nil && devices.filePeer == devices.selected {
+                        ProgressView().controlSize(.small)
+                    }
                 }.padding(.bottom, 16).listRowSeparator(.hidden)
+                if let problem = desk.storageIssue { Text(problem).foregroundStyle(.secondary) }
+                if let peer = devices.current {
+                    ForEach(tasks) { job in
+                        FileJobRow(job: job, accept: { saving = job }, resume: {
+                            attempt { devices.transfer([try desk.resume(job)], with: peer) }
+                        }, report: { error = $0 })
+                    }
+                }
                 if !rows.isEmpty { Section("transfer.pending") { entries(rows, on: page) } }
-                else { Text("transfer.empty").foregroundStyle(.secondary).listRowSeparator(.hidden) }
+                else if tasks.isEmpty { Text("transfer.empty").foregroundStyle(.secondary).listRowSeparator(.hidden) }
             }.listStyle(.plain)
         } else if local.isEmpty && page == .history && selection == nil && !today {
             FirstRecord(paste: pasteFirst) { pairing = true }

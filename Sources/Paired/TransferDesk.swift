@@ -95,6 +95,14 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
         return item
     }
 
+    func resume(_ item: FileJob) throws -> FileJob {
+        if item.state != .paused { return item }
+        try set(.ready, for: item)
+        var job = item
+        job.state = .ready
+        return job
+    }
+
     func accept(_ item: FileJob, in directory: URL) throws -> FileJob {
         guard jobs.contains(item), !item.outgoing, item.state == .waiting else { throw TransferFault.mismatchedJob }
         let scoped = directory.startAccessingSecurityScopedResource()
@@ -242,7 +250,7 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
             }
         } catch {
             if !task.isCancelled {
-                issues[id] = error.localizedDescription
+                issues[id] = transferMessage(error)
                 throw error
             }
         }
