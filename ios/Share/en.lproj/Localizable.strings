@@ -1,0 +1,6 @@
+"cancel" = "Cancel";
+"image" = "Image";
+"file" = "File";
+"share.save" = "Save to history";
+"share.send" = "Queue for transfer";
+"share.hint" = "Files are saved by name. Select the original again before sending. Images are saved as previews.";

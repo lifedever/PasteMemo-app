@@ -1,0 +1,3 @@
+"keyboard.next" = "切换键盘";
+"keyboard.empty" = "在 PasteMemo 中选择要显示的短语";
+"keyboard.unavailable" = "无法读取短语，请在 PasteMemo 中复制";
