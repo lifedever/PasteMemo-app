@@ -106,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.setActivationPolicy(.regular)
             }
             showOnboardingWindow()
-        } else if needsAccessibility {
+        } else if needsAccessibility, UpdateDistribution(info: Bundle.main.infoDictionary ?? [:]).promptsForAccessibilityOnLaunch {
             let hideDock = UserDefaults.standard.bool(forKey: "hideDockIcon")
             if !hideDock {
                 NSApp.setActivationPolicy(.regular)

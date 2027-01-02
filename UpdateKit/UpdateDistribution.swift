@@ -12,6 +12,10 @@ package enum UpdateDistribution: String {
 
     package var manifest: String { self == .legacy ? "latest.json" : "latest-v2.json" }
 
+    // An unattended migration must reach confirmLaunch even if the new
+    // identity has no Accessibility grant. The status menu offers recovery.
+    package var promptsForAccessibilityOnLaunch: Bool { self == .legacy }
+
     var requirement: String {
         let team = self == .successor ? "8KAH2JNPQ2" : "D758WSKVNP"
         return """

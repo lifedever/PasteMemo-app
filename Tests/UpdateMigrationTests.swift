@@ -5,6 +5,12 @@ import Testing
 @testable import PasteMemo
 
 struct UpdateMigrationTests {
+    @Test func missingPermissionDoesNotBlockMigrationReceipt() {
+        #expect(UpdateDistribution.legacy.promptsForAccessibilityOnLaunch)
+        #expect(!UpdateDistribution.bridge.promptsForAccessibilityOnLaunch)
+        #expect(!UpdateDistribution.successor.promptsForAccessibilityOnLaunch)
+    }
+
     @Test func trustIsDirectional() throws {
         let bridge = UpdateDistribution(info: ["PasteMemoDistribution": "bridge"])
         let next = UpdateDistribution(info: ["PasteMemoDistribution": "successor"])
