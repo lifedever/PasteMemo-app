@@ -134,7 +134,11 @@ struct PairMac: View {
     @State private var issue: String?
     @State private var stream: PairStream?
     @State private var comparison: String?
-    @State private var expected: Data?
+    @State private var expected: ServerPin?
+    @State private var nearby: [NearbyMac] = []
+    @State private var browseError: PairFailure?
+    @State private var refresh = 0
+    @State private var stillSearching = false
     @State private var attempt: UUID?
     @State private var dialing: Task<Void, Never>?
     @State private var foundMac = false
@@ -152,6 +156,10 @@ struct PairMac: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 22) {
+                    if let issue {
+                        Label(issue, systemImage: "exclamationmark.circle")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                     if let comparison {
                         confirmation(comparison)
                     } else if attempt != nil {
@@ -164,10 +172,6 @@ struct PairMac: View {
                         scanEntry
                     } else {
                         introduction
-                    }
-                    if let issue {
-                        Label(issue, systemImage: "exclamationmark.circle")
-                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
                 .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.vertical, 22)
@@ -208,14 +212,64 @@ struct PairMac: View {
 
     private var introduction: some View {
         VStack(spacing: 20) {
-            PairArt(accent: accent)
-            Text("pair.title").font(.title2.bold())
-            VStack(alignment: .leading, spacing: 18) {
-                instruction("wifi", "pair.network")
-                Divider().padding(.leading, 42)
-                instruction("laptopcomputer", "pair.hint")
-            }.padding(20).multilineTextAlignment(.leading)
-                .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 24))
+            PairArt(accent: accent, activity: nearby.isEmpty && browseError == nil ? .finding : .idle)
+            if let browseError {
+                Text(LocalizedStringKey(browseError == .localAccessDenied ? "pair.denied" : "pair.discoveryFailed"))
+                    .foregroundStyle(.secondary).font(.callout)
+                if browseError == .localAccessDenied {
+                    Button("settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }.memoGlass()
+                } else {
+                    Button("retry") { refresh += 1 }.memoGlass()
+                }
+            } else if nearby.isEmpty {
+                Text(LocalizedStringKey(stillSearching ? "pair.listening" : "pair.finding"))
+                    .font(.title3.bold())
+                    .task(id: phase) {
+                        stillSearching = false
+                        guard phase == .active else { return }
+                        do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                        stillSearching = true
+                    }
+            } else {
+                Text("pair.nearby").font(.title3.bold())
+                VStack(spacing: 10) {
+                    ForEach(nearby) { mac in
+                        Button {
+                            issue = nil
+                            if let offer = mac.offer {
+                                begin(.nearby(offer), name: mac.name, selected: mac)
+                            } else {
+                                digits = ""
+                                manual = true
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "laptopcomputer").font(.title2).foregroundStyle(.tint)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: mac.displayName).font(.headline.monospacedDigit())
+                                    Text(LocalizedStringKey(mac.offer == nil ? "pair.manual" : "pair.compare.hint"))
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.forward").font(.caption.bold()).foregroundStyle(.secondary)
+                            }.multilineTextAlignment(.leading).padding(18).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                            .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 22))
+                    }
+                }
+            }
+            if nearby.isEmpty && browseError == nil {
+                VStack(alignment: .leading, spacing: 18) {
+                    instruction("wifi", "pair.network")
+                    Divider().padding(.leading, 42)
+                    instruction("laptopcomputer", "pair.hint")
+                }.padding(20).multilineTextAlignment(.leading)
+                    .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 24))
+            }
             if DataScannerViewController.isSupported {
                 Button { requestCamera() } label: {
                     if requesting && !reduceMotion {
@@ -228,6 +282,24 @@ struct PairMac: View {
             }
             manualButton
         }
+        .task(id: phase == .active ? refresh : nil) {
+            nearby = []
+            browseError = nil
+            guard phase == .active else { return }
+            do {
+                try await NearbyMac.browse { devices in
+                    await MainActor.run {
+                        guard !Task.isCancelled else { return }
+                        nearby = devices
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                nearby = []
+                browseError = error as? PairFailure ?? .discoveryFailed
+            }
+        }
+        .onDisappear { nearby = [] }
     }
 
     private func instruction(_ icon: String, _ title: LocalizedStringKey) -> some View {
@@ -294,7 +366,7 @@ struct PairMac: View {
                         digits = String(numeric.prefix(8))
                     }
             }.padding(.vertical, 14)
-            Button { begin(digits, fingerprint: nil) } label: {
+            Button { begin(.inviteCode(digits), name: PairInvitation.service(for: digits)) } label: {
                 label("pair.connect", "arrow.right")
             }.disabled(digits.count != 8).memoGlass()
             if DataScannerViewController.isSupported {
@@ -350,6 +422,7 @@ struct PairMac: View {
         dialing?.cancel()
         dialing = nil
         foundMac = false
+        expected = nil
         stream?.close()
         stream = nil
         comparison = nil
@@ -363,22 +436,27 @@ struct PairMac: View {
             issue = String(localized: "pair.invalid")
             return
         }
-        begin(invite.digits, fingerprint: invite.fingerprint)
+        begin(.fingerprint(invite.fingerprint), name: invite.serviceName)
     }
 
-    private func begin(_ code: String, fingerprint: Data?) {
+    private func begin(_ pin: ServerPin, name: String, selected: NearbyMac? = nil) {
+        guard attempt == nil else { return }
         let token = UUID()
         typing = false
         attempt = token
-        expected = fingerprint
-        digits = code
+        expected = pin
+        foundMac = selected != nil
         scanning = false
         issue = nil
         dialing = Task {
             do {
-                let pin = fingerprint.map(ServerPin.fingerprint) ?? .inviteCode(code)
-                let connection = try await PairStream.connect(name: PairInvitation.service(for: code), pin: pin) {
-                    await MainActor.run { if attempt == token { foundMac = true } }
+                let connection: PairStream
+                if let selected {
+                    connection = try await PairStream.connect(endpoint: selected.endpoint, pin: pin)
+                } else {
+                    connection = try await PairStream.connect(name: name, pin: pin) {
+                        await MainActor.run { if attempt == token { foundMac = true } }
+                    }
                 }
                 guard attempt == token else { connection.close(); return }
                 stream = connection
@@ -399,14 +477,13 @@ struct PairMac: View {
     }
 
     private func confirm() {
-        guard let stream, let token = attempt, !waiting else { return }
+        guard let stream, let expected, let token = attempt, !waiting else { return }
         waiting = true
         Task {
             do {
                 try await stream.send(PairEvent.hello(UIDevice.current.model))
                 guard case .welcome(let peer) = try await stream.receive(PairEvent.self),
-                      attempt == token, peer.fingerprint.count == 32,
-                      ServerPin.code(peer.fingerprint) == digits, expected == nil || peer.fingerprint == expected
+                      attempt == token, expected.accepts(fingerprint: peer.fingerprint)
                 else { throw PairFailure.unexpected }
                 try link.add(peer, secret: stream.pairingSecret())
                 cancel()

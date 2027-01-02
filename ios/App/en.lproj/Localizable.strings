@@ -168,6 +168,9 @@
 "files.unknown" = "Transfer interrupted. Try again.";
 "files.cancel" = "Cancel Transfer";
 "files.cancelled" = "Cancelled";
+"pair.listening" = "No Mac found yet. Still looking…";
+"pair.nearby" = "Nearby Macs";
+"pair.compare.hint" = "Tap to compare the numbers on both devices.";
 "pair.finding" = "Looking for a nearby Mac…";
 "pair.notFound" = "Mac not found. Check that both devices are on the same local network and the code on your Mac is still valid.";
 "pair.denied" = "Allow PasteMemo to access the local network in Settings, then try again.";

@@ -168,6 +168,9 @@
 "files.unknown" = "传输中断，请重试。";
 "files.cancel" = "取消传输";
 "files.cancelled" = "已取消";
+"pair.listening" = "暂未发现 Mac，仍在查找…";
+"pair.nearby" = "附近的 Mac";
+"pair.compare.hint" = "点按后在两台设备上核对数字。";
 "pair.finding" = "正在查找附近的 Mac…";
 "pair.notFound" = "未找到这台 Mac。请确认两台设备在同一局域网，且 Mac 上的配对码仍有效。";
 "pair.denied" = "请在系统设置中允许 PasteMemo 访问本地网络，然后重试。";
