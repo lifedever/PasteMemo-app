@@ -13,6 +13,10 @@ name: Build, sign & notarize DMGs
 on:
   workflow_dispatch:
     inputs:
+      bridge:
+        description: 'Build the old-team migration bridge (latest-v2.json)'
+        type: boolean
+        default: false
       version:
         description: 'Version to build (e.g. 1.7.13 or 1.7.13-beta.1)'
         required: true
@@ -70,6 +74,7 @@ jobs:
 
       - name: Build, sign & notarize
         env:
+          PASTEMEMO_BRIDGE: ${{ inputs.bridge }}
           VERSION: ${{ inputs.version }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}

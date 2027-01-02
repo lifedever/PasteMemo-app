@@ -4,11 +4,10 @@ extension UpdateTransaction {
     package func prepare(diskImage: URL) throws {
         let source = try mount(diskImage)
         defer { source.detach() }
+        try validate(source.app)
         do { try prepare(from: source.app) }
+        catch let error as Failure { throw error }
         catch {
-            // Only offer a manual install if the original on the read-only
-            // volume passes the same checks as a staged update.
-            try validate(source.app)
             throw Failure.manualInstall
         }
     }

@@ -187,6 +187,7 @@ struct LocalizationCompletenessTests {
         #expect(!langs.isEmpty, "No .lproj directories found in resource bundle — test setup wrong")
 
         let requiredKeys = [
+            "update.signature_change",
             "settings.includeBetaChannel",
             "settings.includeBetaChannel.hint",
             "update.beta.warning",

@@ -70,7 +70,10 @@ extension UpdateTransaction {
         while getppid() == parent {
             try await Task.sleep(for: .milliseconds(100))
         }
-        let result = await job.finish(original: original, candidate: candidate) { url, background in
+        let result = await job.finish(original: original, candidate: candidate, beforeInstall: {
+            // The user may have spent time in the quit flow after the ready signal.
+            try job.validate(job.slot)
+        }) { url, background in
             let replacing = (try? job.identity(url)) == candidate
             return await launch(url, background: background, confirmation: replacing ? job : nil)
         }

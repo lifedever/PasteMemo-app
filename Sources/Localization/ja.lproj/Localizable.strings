@@ -310,6 +310,7 @@
 "update.dmg_error" = "アップデート失敗";
 "update.manual_install" = "手動でインストール";
 "update.manual_help" = "アプリを自動で置き換えられませんでした。Finder でディスクイメージ内の PasteMemo を「アプリケーション」にドラッグしてください。";
+"update.signature_change" = "PasteMemo の開発者署名が変更されます。アップデート前に履歴をバックアップしてください。アップデート後にアクセシビリティとオートメーションの再許可が必要な場合があります。";
 "update.show_backup" = "アップデートのバックアップを Finder に表示";
 "update.dmg_error.message" = "アップデートは完了しませんでした。現在のバージョンを引き続き使用できます。";
 "update.download_error.incomplete" = "ダウンロードが未完了または中断されました。ネットワークを確認して再試行してください。";

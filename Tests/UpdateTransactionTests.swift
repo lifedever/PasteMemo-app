@@ -257,4 +257,29 @@ struct UpdateTransactionTests {
         try f.check(f.update.slot, old: true)
         try f.check(f.update.installed, old: false)
     }
+
+    @Test func rejectedAfterReadyKeepsOriginal() async throws {
+        let f = try Fixture(background: true)
+        defer { f.clean() }
+        let staged = try f.stage()
+        let profile = "Contents/embedded.provisionprofile"
+        try Data("profile".utf8).write(to: f.update.slot.appendingPathComponent(profile))
+        let result = await f.update.finish(original: f.original, candidate: staged, beforeInstall: {
+            throw UpdateTransaction.Failure.invalidSignature
+        }) { url, _ in
+            #expect(url == f.update.installed)
+            return .ready
+        }
+        #expect(result == .restored)
+        try f.check(f.update.installed, old: true)
+    }
+
+    @Test func stagePreservesProvisioningProfile() throws {
+        let f = try Fixture(background: false)
+        defer { f.clean() }
+        let profile = "Contents/embedded.provisionprofile"
+        try Data("profile".utf8).write(to: f.source.appendingPathComponent(profile))
+        _ = try f.stage()
+        #expect(try Data(contentsOf: f.update.slot.appendingPathComponent(profile)) == Data("profile".utf8))
+    }
 }

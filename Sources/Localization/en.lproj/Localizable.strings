@@ -439,6 +439,7 @@
 "update.dmg_error" = "Update Failed";
 "update.manual_install" = "Install Manually";
 "update.manual_help" = "PasteMemo couldn’t replace the app automatically. In Finder, drag PasteMemo from the disk image to Applications.";
+"update.signature_change" = "PasteMemo is changing its developer signature. Back up your history before updating. You may need to grant Accessibility and Automation permissions again.";
 "update.show_backup" = "Show Update Backup in Finder";
 "update.dmg_error.message" = "The update didn’t finish. You can keep using the current version.";
 "update.download_error.incomplete" = "The download was incomplete or interrupted. Please check your network and try again.";

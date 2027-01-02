@@ -1,5 +1,5 @@
 import Testing
-@testable import PasteMemo
+import UpdateKit
 
 @Suite("SemanticVersion comparison")
 struct SemanticVersionTests {

@@ -155,6 +155,9 @@ build_arch() {
 </dict>
 </plist>
 PLIST
+    if [[ "${PASTEMEMO_BRIDGE:-false}" == true ]]; then
+        /usr/bin/plutil -insert PasteMemoDistribution -string bridge "$APP_BUNDLE/Contents/Info.plist"
+    fi
 
     mkdir -p "$APP_BUNDLE/Contents/Resources"
     cp "Sources/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"

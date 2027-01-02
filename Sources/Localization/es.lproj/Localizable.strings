@@ -293,6 +293,7 @@
 "update.dmg_error" = "Error de actualización";
 "update.manual_install" = "Instalar manualmente";
 "update.manual_help" = "No se pudo sustituir la app automáticamente. En Finder, arrastra PasteMemo desde la imagen de disco a Aplicaciones.";
+"update.signature_change" = "Cambiará la firma del desarrollador de PasteMemo. Haz una copia del historial antes de actualizar. Es posible que tengas que volver a conceder los permisos de accesibilidad y automatización.";
 "update.show_backup" = "Mostrar la copia de seguridad en Finder";
 "update.dmg_error.message" = "La actualización no se completó. Puedes seguir usando la versión actual.";
 "update.download_error.incomplete" = "La descarga fue incompleta o se interrumpió. Comprueba tu conexión de red e inténtalo de nuevo.";

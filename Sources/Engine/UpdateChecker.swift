@@ -36,7 +36,9 @@ final class UpdateChecker: ObservableObject {
     /// 定时器读不到值按 0 算、再被 max(_, 6) 抬成 6 小时，两边对不上。
     nonisolated static let defaultCheckIntervalHours = 24
 
-    private let latestJsonURL = "https://www.lifedever.com/PasteMemo/latest.json"
+    private let distribution = UpdateDistribution(info: Bundle.main.infoDictionary ?? [:])
+    var isMigrationBridge: Bool { distribution == .bridge }
+    private var latestJsonURL: String { "https://www.lifedever.com/PasteMemo/" + distribution.manifest }
     private let repoOwner = "lifedever"
     private let repoName = "PasteMemo-app"
     private let giteeRepo = "lifedever/pastememo"
@@ -69,11 +71,8 @@ final class UpdateChecker: ObservableObject {
     /// 某个版本静默安装失败过（如 /Applications 没写权限）：这个版本不再自动装，
     /// 改回发通知，免得每次检查都重新下载、重启一遍
     private static let autoInstallFailedVersionKey = "autoInstallFailedVersion"
-    /// Expected SHA-256 of the DMG, taken from `latest.json`'s `checksums`
-    /// entry. Used to verify download integrity before install. Nil when the
-    /// feed lacks a checksum (e.g. Gitee/GitHub API fallback), in which case
-    /// only the byte-size check runs.
     private var expectedSHA256: String?
+    private var expectedSize: Int64?
 
     var currentVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -134,14 +133,9 @@ final class UpdateChecker: ObservableObject {
         var remoteVersion: String?
         var notes: String?
         var archDownloadURL: URL?
-        // Reset before each check so a stale beta flag from a previous run
-        // doesn't bleed into a stable-channel result.
-        isBetaUpdate = false
-        // Same for the expected checksum: a fallback path (Gitee/GitHub API)
-        // has no sha256, so clear any value left over from a prior check to
-        // avoid verifying this download against a stale hash.
-        expectedSHA256 = nil
-
+        var checksum: String?
+        var size: Int64?
+        var beta = false
         if let info = await fetchLatestJSON() {
             // Pick stable or beta channel. Beta wins only when the user has
             // opted in AND beta is strictly newer than the stable release —
@@ -149,7 +143,7 @@ final class UpdateChecker: ObservableObject {
             // automatically fall back to the stable entry and get the upgrade.
             let useBeta = UserDefaults.standard.bool(forKey: "includeBetaChannel")
             let channel = pickChannel(info: info, useBeta: useBeta)
-            isBetaUpdate = channel.isBeta
+            beta = channel.isBeta
 
             remoteVersion = channel.version
             let zhNotes = channel.notesZh ?? ""
@@ -158,18 +152,17 @@ final class UpdateChecker: ObservableObject {
             let isChinese = lang.hasPrefix("zh")
             notes = isChinese ? (zhNotes.isEmpty ? enNotes : zhNotes) : (enNotes.isEmpty ? zhNotes : enNotes)
             let arch = currentArch()
-            // Prefer checksums (has size/sha256), fall back to downloads
-            let entry = channel.checksums?[arch] ?? channel.downloads[arch]
-            archDownloadURL = entry.flatMap { URL(string: $0.url) }
-            if let fileSize = entry?.size {
-                totalBytes = Int64(fileSize)
+            guard let entry = channel.download(for: arch, distribution: distribution) else {
+                if userInitiated { lastIssue = .checkFailed }
+                return
             }
-            expectedSHA256 = entry?.sha256
-
+            archDownloadURL = URL(string: entry.url)
+            size = entry.size.map(Int64.init)
+            checksum = entry.sha256
         }
 
         // Fallback: Gitee / GitHub API (for old releases or if JSON unavailable)
-        if remoteVersion == nil {
+        if remoteVersion == nil && distribution == .legacy {
             var release = await fetchLatestRelease(
                 from: "https://gitee.com/api/v5/repos/\(giteeRepo)/releases"
             )
@@ -185,7 +178,7 @@ final class UpdateChecker: ObservableObject {
                 let dmgName = "\(repoName)-\(remoteVersion!)-\(arch).dmg"
                 archDownloadURL = URL(string: "https://gitee.com/\(giteeRepo)/releases/download/v\(remoteVersion!)/\(dmgName)")
                 if let dmgAsset = release.assets?.first(where: { $0.name.contains(arch) && $0.name.hasSuffix(".dmg") }) {
-                    totalBytes = Int64(dmgAsset.size ?? 0)
+                    size = dmgAsset.size.map(Int64.init)
                 }
             }
         }
@@ -195,12 +188,19 @@ final class UpdateChecker: ObservableObject {
             return
         }
 
+        if downloadComplete && (downloadedVersion != remoteVersion || checksum != expectedSHA256 || size != expectedSize) {
+            discardDownload()
+        }
+        expectedSHA256 = checksum
+        expectedSize = size
+        isBetaUpdate = beta
+        totalBytes = size ?? 0
         latestVersion = remoteVersion
         releaseNotes = notes
 
         let arch = currentArch()
         let dmgName = "\(repoName)-\(remoteVersion)-\(arch).dmg"
-        githubFallbackURL = URL(string: "https://www.lifedever.com/PasteMemo/downloads/\(dmgName)")
+        githubFallbackURL = distribution == .legacy ? URL(string: "https://www.lifedever.com/PasteMemo/downloads/\(dmgName)") : nil
         downloadURL = archDownloadURL ?? githubFallbackURL
 
         let skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
@@ -215,11 +215,6 @@ final class UpdateChecker: ObservableObject {
         lastCheckedAt = now
         // 之前手动检查失败过、这次（哪怕是后台检查）成功了：页面上那行错误该消失
         if lastIssue == .checkFailed { lastIssue = nil }
-
-        // 已下好的包不是这个版本了（又发了新版，或版本被撤回）→ 作废，免得装错
-        if downloadComplete, downloadedVersion != remoteVersion {
-            discardDownload()
-        }
 
         if offersManualInstall { lastIssue = .manualInstall }
         if updateAvailable {
@@ -261,7 +256,7 @@ final class UpdateChecker: ObservableObject {
             disarmIdleInstall()
             return
         }
-        guard updateAvailable, !isDownloading, let latestVersion, Self.canRetryAutomatically(latestVersion) else { return }
+        guard !isChecking, updateAvailable, !isDownloading, let latestVersion, Self.canRetryAutomatically(latestVersion) else { return }
         if downloadComplete {
             armIdleInstall()
         } else {
@@ -320,7 +315,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     private func startDownload(background: Bool) {
-        guard let url = downloadURL else { return }
+        guard !isChecking || background, !isInstalling, !isDownloading, updateAvailable, let url = downloadURL else { return }
         isBackgroundDownload = background
         lastIssue = nil
         startDownload(from: url)
@@ -342,11 +337,18 @@ final class UpdateChecker: ObservableObject {
         if downloadedVersion == version { discardDownload() }
     }
 
+    private func removeTemporaryImage() {
+        guard let downloadedFileURL else { return }
+        do { try FileManager.default.removeItem(at: downloadedFileURL) }
+        catch { DiagnosticLog.log("UPDATE temporary image cleanup failed: \(error)") }
+    }
+
     private func discardDownload() {
         disarmIdleInstall()
         offersManualInstall = false
         if lastIssue == .manualInstall { lastIssue = nil }
         downloadComplete = false
+        removeTemporaryImage()
         downloadedFileURL = nil
         downloadedVersion = nil
         downloadProgress = 0
@@ -439,10 +441,12 @@ final class UpdateChecker: ObservableObject {
 
         isInstalling = true
         disarmIdleInstall()
+        let digest = expectedSHA256
         let job = UpdateTransaction(installed: Bundle.main.bundleURL, version: version, background: inBackground)
         Task {
             do {
                 let handoff = try await Task.detached(priority: .userInitiated) {
+                    try DownloadDelegate.verifyDigest(fileURL, expected: digest)
                     try job.prepare(diskImage: fileURL)
                     return try job.startHelper()
                 }.value
@@ -470,6 +474,7 @@ final class UpdateChecker: ObservableObject {
                 } else {
                     defaults.set(version, forKey: Self.manualInstallVersionKey)
                 }
+                removeTemporaryImage()
                 AppDelegate.shouldReallyQuit = true
                 NSApp.terminate(nil)
             } catch {
@@ -490,12 +495,16 @@ final class UpdateChecker: ObservableObject {
 
     func showManualInstaller() {
         guard !isInstalling, !isChecking, let file = downloadedFileURL, let version = downloadedVersion else { return }
+        let digest = expectedSHA256
         let job = UpdateTransaction(installed: Bundle.main.bundleURL, version: version, background: false)
         isInstalling = true
         Task {
             defer { isInstalling = false }
             do {
-                let app = try await Task.detached { try job.manualSource(diskImage: file) }.value
+                let app = try await Task.detached {
+                    try DownloadDelegate.verifyDigest(file, expected: digest)
+                    return try job.manualSource(diskImage: file)
+                }.value
                 NSWorkspace.shared.activateFileViewerSelecting([app])
             } catch {
                 DiagnosticLog.log("UPDATE manual installer validation failed: \(error)")
@@ -565,6 +574,7 @@ final class UpdateChecker: ObservableObject {
 
         let delegate = DownloadDelegate(
             expectedSHA256: expectedSHA256,
+            expectedSize: distribution == .legacy ? nil : expectedSize,
             onProgress: { [weak self] progress, received, total in
                 Task { @MainActor in
                     guard let self, self.downloadGeneration == generation else { return }
@@ -575,7 +585,10 @@ final class UpdateChecker: ObservableObject {
             },
             onComplete: { [weak self] fileURL in
                 Task { @MainActor in
-                    guard let self, self.downloadGeneration == generation else { return }
+                    guard let self, self.downloadGeneration == generation else {
+                        try? FileManager.default.removeItem(at: fileURL)
+                        return
+                    }
                     self.downloadComplete = true
                     self.downloadedFileURL = fileURL
                     self.downloadedVersion = version
@@ -618,6 +631,7 @@ final class UpdateChecker: ObservableObject {
         let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
         downloadTask = session.downloadTask(with: url)
         downloadTask?.resume()
+        session.finishTasksAndInvalidate()
     }
 
     private func fetchLatestJSON() async -> LatestInfo? {
@@ -762,6 +776,14 @@ struct ChannelView: Equatable {
     let checksums: [String: LatestInfo.DownloadEntry]?
     let isBeta: Bool
 
+    func download(for arch: String, distribution: UpdateDistribution) -> LatestInfo.DownloadEntry? {
+        if distribution == .legacy { return checksums?[arch] ?? downloads[arch] }
+        guard let entry = checksums?[arch], let size = entry.size, size > 0,
+              let hash = entry.sha256, hash.utf8.count == 64, hash.allSatisfy({ $0.isHexDigit && $0.isASCII }),
+              URL(string: entry.url)?.host != nil else { return nil }
+        return entry
+    }
+
     static func == (lhs: ChannelView, rhs: ChannelView) -> Bool {
         // Equatable on the version + isBeta is enough for tests; full struct
         // equality would require DownloadEntry to be Equatable too.
@@ -824,25 +846,33 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
     /// Expected SHA-256 (lowercase hex) of the DMG, or nil to skip hash
     /// verification (byte-size check still runs).
     let expectedSHA256: String?
+    let expectedSize: Int64?
     let onProgress: @Sendable (Double, Int64, Int64) -> Void
     let onComplete: @Sendable (URL) -> Void
     let onError: @Sendable (String) -> Void
 
     init(
         expectedSHA256: String? = nil,
+        expectedSize: Int64? = nil,
         onProgress: @escaping @Sendable (Double, Int64, Int64) -> Void,
         onComplete: @escaping @Sendable (URL) -> Void,
         onError: @escaping @Sendable (String) -> Void
     ) {
         self.expectedSHA256 = expectedSHA256
+        self.expectedSize = expectedSize
         self.onProgress = onProgress
         self.onComplete = onComplete
         self.onError = onError
     }
 
+    static func matchesSize(_ actual: Int64, manifest: Int64?, response: Int64?) -> Bool {
+        if let manifest, manifest != actual { return false }
+        if let response, response > 0, response != actual { return false }
+        return true
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("PasteMemo-update.dmg")
-        try? FileManager.default.removeItem(at: dest)
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("PasteMemo-update-\(UUID().uuidString).dmg")
 
         // The URLSession-provided `location` is a temporary file the system
         // deletes as soon as this callback returns, so it must be moved to a
@@ -865,34 +895,29 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
         // truncated download (slow/unstable CDN, interrupted connection) fails
         // here — treat it as an error so the caller can retry or fall back,
         // instead of proceeding to install a partial file.
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path),
-           let fileSize = attrs[.size] as? Int64,
-           let response = downloadTask.response as? HTTPURLResponse,
-           response.expectedContentLength > 0,
-           fileSize != response.expectedContentLength {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path),
+              let fileSize = attrs[.size] as? Int64,
+              Self.matchesSize(fileSize, manifest: expectedSize, response: downloadTask.response?.expectedContentLength)
+        else {
             try? FileManager.default.removeItem(at: dest)
             onError(Self.incompleteDownloadKey)
             return
         }
 
-        // Verify SHA-256 against the checksum from latest.json. Catches the
-        // "size matches but bytes are wrong" case — e.g. a CDN caching a stale
-        // or corrupt image. Skipped when the feed provided no checksum.
-        if let expected = expectedSHA256?.lowercased(), !expected.isEmpty {
-            guard let data = try? Data(contentsOf: dest) else {
-                try? FileManager.default.removeItem(at: dest)
-                onError(Self.incompleteDownloadKey)
-                return
-            }
-            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            if actual != expected {
-                try? FileManager.default.removeItem(at: dest)
-                onError(Self.incompleteDownloadKey)
-                return
-            }
+        do { try Self.verifyDigest(dest, expected: expectedSHA256) }
+        catch {
+            try? FileManager.default.removeItem(at: dest)
+            onError(Self.incompleteDownloadKey)
+            return
         }
-
         onComplete(dest)
+    }
+
+    static func verifyDigest(_ image: URL, expected: String?) throws {
+        guard let expected, !expected.isEmpty else { return } // Legacy feeds only
+        let data = try Data(contentsOf: image, options: .mappedIfSafe)
+        let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard actual == expected.lowercased() else { throw UpdateTransaction.Failure.wrongPackage }
     }
 
     func urlSession(

@@ -31,6 +31,14 @@ struct UpdatePane: View {
                 }
             }
 
+            if updater.isMigrationBridge {
+                SettingsGroup {
+                    Text(L10n.tr("update.signature_change"))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(L10n.tr("backup.section")) { openSettings(category: .data) }
+                }
+            }
+
             if hasPendingUpdate, let notes = updater.releaseNotes, !notes.isEmpty {
                 SettingsGroup(L10n.tr("update.section.notes")) {
                     if updater.isBetaUpdate {

@@ -390,6 +390,7 @@
 "update.dmg_error" = "更新失敗";
 "update.manual_install" = "手動安裝";
 "update.manual_help" = "無法自動替換應用程式。請在 Finder 中將更新檔內的 PasteMemo 拖到「應用程式」資料夾。";
+"update.signature_change" = "PasteMemo 將更換開發者簽章，建議更新前先備份記錄，更新後可能需要重新授予輔助使用和自動化權限。";
 "update.show_backup" = "在 Finder 中查看更新備份";
 "update.dmg_error.message" = "更新未完成，目前的版本仍可使用。";
 "update.download_error.incomplete" = "下載不完整或已中斷，請檢查網路後重試。";

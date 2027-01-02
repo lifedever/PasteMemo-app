@@ -5,14 +5,14 @@ import Foundation
 /// The previous implementation used `compactMap { Int($0) }` which silently
 /// dropped non-numeric segments — `"1.7.0-beta.1"` became `[1, 7, 1]`, ranking
 /// it ABOVE `"1.7.0"` and breaking the beta→stable upgrade path.
-enum SemanticVersion {
+package enum SemanticVersion {
     /// Returns true iff `remote` is strictly newer than `current`.
-    static func isNewer(remote: String, current: String) -> Bool {
+    package static func isNewer(remote: String, current: String) -> Bool {
         compare(remote, current) > 0
     }
 
     /// Positive if `a > b`, negative if `a < b`, zero if equal.
-    static func compare(_ a: String, _ b: String) -> Int {
+    package static func compare(_ a: String, _ b: String) -> Int {
         let (aCore, aPre) = split(a)
         let (bCore, bPre) = split(b)
 

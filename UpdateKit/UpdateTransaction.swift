@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import MachO
 
 /// Keep both applications on the installation volume. The running app is never
 /// edited in place. Before the exchange slot holds the candidate, afterwards
@@ -51,6 +52,12 @@ package struct UpdateTransaction: Sendable {
         return info
     }
 
+    #if arch(arm64)
+    static let cpuType = CPU_TYPE_ARM64
+    #else
+    static let cpuType = CPU_TYPE_X86_64
+    #endif
+
     func validate(_ candidate: URL) throws {
         let info = try Self.info(candidate)
         let current = try Self.info(installed)
@@ -66,6 +73,19 @@ package struct UpdateTransaction: Sendable {
               })
         else { throw Failure.wrongPackage }
 
+        let distribution = UpdateDistribution(info: current)
+        if distribution != .legacy {
+            guard let previous = current["CFBundleShortVersionString"] as? String,
+                  SemanticVersion.isNewer(remote: version, current: previous),
+                  ["PasteMemo", "pastememo-update"].allSatisfy({ name in
+                      let file = candidate.appendingPathComponent("Contents/MacOS/" + name)
+                      let architectures = CFBundleCopyExecutableArchitecturesForURL(file as CFURL) as? [NSNumber]
+                      return FileManager.default.isExecutableFile(atPath: file.path) &&
+                          architectures?.contains(NSNumber(value: Self.cpuType)) == true
+                  })
+            else { throw Failure.wrongPackage }
+        }
+
         // Match the running distribution's designated requirement, including its
         // signing identity, without tying future certificate renewals to a hash.
         var original, replacement: SecStaticCode?
@@ -77,9 +97,10 @@ package struct UpdateTransaction: Sendable {
               SecCodeCopyDesignatedRequirement(original, none, &requirement) == errSecSuccess,
               let requirement,
               SecStaticCodeCreateWithPath(candidate as CFURL, none, &replacement) == errSecSuccess,
-              let replacement,
-              SecStaticCodeCheckValidity(replacement, strict, requirement) == errSecSuccess
-        else { throw Failure.invalidSignature }
+              let replacement else { throw Failure.invalidSignature }
+        try distribution.verify(original: original, replacement: replacement,
+                                target: UpdateDistribution(info: info), flags: strict,
+                                matchesOriginal: SecStaticCodeCheckValidity(replacement, strict, requirement) == errSecSuccess)
     }
 
     package func discardSlot() {
@@ -106,12 +127,14 @@ package struct UpdateTransaction: Sendable {
 
     @MainActor
     func finish(original: UInt64, candidate: UInt64,
+                beforeInstall: () throws -> Void = {},
                 swap: (URL, URL) throws -> Void = Self.exchange,
                 launch: (URL, Bool) async -> Launch) async -> Result {
         do {
             guard try identity(installed) == original, try identity(slot) == candidate else {
                 throw Failure.changedInstallation
             }
+            try beforeInstall()
             try swap(installed, slot)
         } catch {
             NSLog("UPDATE exchange failed: %@", String(describing: error))
