@@ -1245,7 +1245,7 @@
 "devices.download" = "下载 App";
 "devices.pair" = "配对手机";
 "devices.expired" = "配对码已过期，请重新配对。";
-"devices.scan" = "用 PasteMemo 扫描二维码或输入配对码。";
+"devices.scan" = "在移动端选择上方的 Mac，也可以扫码或输入配对码。";
 "devices.cancel" = "取消";
 "devices.compare" = "请核对两台设备上的数字。";
 "devices.confirm" = "数字一致";

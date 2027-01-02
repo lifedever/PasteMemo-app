@@ -145,6 +145,10 @@ extension PairStream {
                         discovered: @Sendable () async -> Void = {}) async throws -> PairStream {
         let endpoint = try await discover(name: name)
         await discovered()
+        return try await connect(endpoint: endpoint, pin: pin)
+    }
+
+    static func connect(endpoint: NWEndpoint, pin: ServerPin) async throws -> PairStream {
         try Task.checkCancellation()
         let link = PairStream(NWConnection(to: endpoint, using: client(pin: pin)))
         try await link.start()

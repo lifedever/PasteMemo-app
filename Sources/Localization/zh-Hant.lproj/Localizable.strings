@@ -1257,7 +1257,7 @@
 "devices.download" = "下載 App";
 "devices.pair" = "配對手機";
 "devices.expired" = "配對碼已過期，請重新配對。";
-"devices.scan" = "使用 PasteMemo 掃描 QR 碼或輸入配對碼。";
+"devices.scan" = "在行動版選取上方的 Mac，也可以掃描 QR 碼或輸入配對碼。";
 "devices.cancel" = "取消";
 "devices.compare" = "請核對兩部裝置上的數字。";
 "devices.confirm" = "數字相同";

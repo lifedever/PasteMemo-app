@@ -113,6 +113,7 @@ final class PairStream: Sendable {
 enum ServerPin: Sendable {
     case fingerprint(Data)
     case inviteCode(String)
+    case nearby(Data)
 
     static func code(_ fingerprint: Data) -> String {
         let value = fingerprint.prefix(8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
@@ -120,9 +121,14 @@ enum ServerPin: Sendable {
     }
 
     func accepts(certificate: Data) -> Bool {
-        let hash = Data(SHA256.hash(data: certificate))
+        accepts(fingerprint: Data(SHA256.hash(data: certificate)))
+    }
+
+    func accepts(fingerprint hash: Data) -> Bool {
+        guard hash.count == 32 else { return false }
         switch self {
         case .fingerprint(let expected): return hash == expected
+        case .nearby(let offer): return PairInvitation(hash).offer == offer
         case .inviteCode(let digits): return Self.code(hash) == digits
         }
     }

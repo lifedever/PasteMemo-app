@@ -82,8 +82,7 @@ import Network
             let identity = try PairIdentity()
             let invite = PairInvitation(identity.fingerprint)
             let listener = try NWListener(using: PairStream.server(identity: identity.identity()))
-            listener.service = NWListener.Service(name: invite.serviceName, type: PairStream.service)
-            listener.service?.noAutoRename = true
+            listener.service = invite.announcement
             listener.stateUpdateHandler = { [weak self] state in
                 Task { @MainActor in
                     guard let self, self.generation == token else { return }
@@ -339,7 +338,8 @@ struct PhoneLinkSettings: View {
 
     private func manual(_ invite: PairInvitation) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.tr("devices.scan")).font(.headline).fixedSize(horizontal: false, vertical: true)
+            Label(invite.displayName, systemImage: "laptopcomputer").font(.headline).foregroundStyle(accent.color)
+            Text(L10n.tr("devices.scan")).font(.body).fixedSize(horizontal: false, vertical: true)
             Text(verbatim: String(invite.digits.prefix(4)) + "  " + String(invite.digits.suffix(4)))
                 .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit()).tracking(1)
                 .lineLimit(1).minimumScaleFactor(0.7)

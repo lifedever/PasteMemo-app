@@ -1261,7 +1261,7 @@ Usa %@ per incollare uno per uno.";
 "devices.download" = "Scarica app";
 "devices.pair" = "Abbina telefono";
 "devices.expired" = "Codice scaduto. Ripeti l’abbinamento.";
-"devices.scan" = "Scansiona con PasteMemo o inserisci il codice.";
+"devices.scan" = "Scegli questo Mac nell’app mobile, scansiona il QR o inserisci il codice.";
 "devices.cancel" = "Annulla";
 "devices.compare" = "Confronta i numeri sui due dispositivi.";
 "devices.confirm" = "Corrispondono";

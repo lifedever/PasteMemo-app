@@ -1301,7 +1301,7 @@ Usa %@ para pegar uno por uno.";
 "devices.download" = "Descargar";
 "devices.pair" = "Enlazar teléfono";
 "devices.expired" = "El código caducó. Inicia el enlace de nuevo.";
-"devices.scan" = "Escanea con PasteMemo o introduce el código.";
+"devices.scan" = "Elige este Mac en la app móvil, escanea el QR o introduce el código.";
 "devices.cancel" = "Cancelar";
 "devices.compare" = "Compara los números de ambos dispositivos.";
 "devices.confirm" = "Coinciden";

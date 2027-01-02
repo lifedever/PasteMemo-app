@@ -1297,7 +1297,7 @@
 "devices.download" = "ダウンロード";
 "devices.pair" = "スマートフォンをペアリング";
 "devices.expired" = "コードの期限が切れました。再度ペアリングしてください。";
-"devices.scan" = "PasteMemo で読み取るか、コードを入力してください。";
+"devices.scan" = "モバイル版でこの Mac を選択するか、QR コードを読み取るか、ペアリングコードを入力します。";
 "devices.cancel" = "キャンセル";
 "devices.compare" = "両方のデバイスの数字を確認してください。";
 "devices.confirm" = "一致しています";

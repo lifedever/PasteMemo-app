@@ -1271,7 +1271,7 @@ Gunakan %@ untuk menempel satu per satu.";
 "devices.download" = "Unduh App";
 "devices.pair" = "Pasangkan Ponsel";
 "devices.expired" = "Kode kedaluwarsa. Ulangi pemasangan.";
-"devices.scan" = "Pindai dengan PasteMemo atau masukkan kode.";
+"devices.scan" = "Pilih Mac ini di aplikasi seluler, pindai kode QR, atau masukkan kode pemasangan.";
 "devices.cancel" = "Batalkan";
 "devices.compare" = "Bandingkan angka di kedua perangkat.";
 "devices.confirm" = "Angka Cocok";

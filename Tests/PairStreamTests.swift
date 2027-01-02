@@ -4,7 +4,7 @@ import Testing
 @testable import PasteMemo
 
 struct PairStreamTests {
-    private func loopback(matching: Bool, manual: Bool = false,
+    private func loopback(matching: Bool, manual: Bool = false, nearby: Bool = false,
                           exchange: ((PairStream, PairStream) async throws -> Void)? = nil) async throws {
         let identity = try PairIdentity()
         let parameters = try PairStream.server(identity: identity.identity())
@@ -28,7 +28,8 @@ struct PairStreamTests {
         #expect(PairInvitation(payload: invitation.payload) == invitation)
         #expect(PairInvitation(payload: "https://example.com") == nil)
         let invalid = invitation.digits == "00000000" ? "00000001" : "00000000"
-        let pin: ServerPin = manual ? .inviteCode(matching ? invitation.digits : invalid) :
+        let pin: ServerPin = nearby ? .nearby(matching ? invitation.offer : Data(repeating: 0, count: 32)) :
+            manual ? .inviteCode(matching ? invitation.digits : invalid) :
             .fingerprint(matching ? identity.fingerprint : Data(repeating: 0, count: 32))
         let client = PairStream(NWConnection(host: "127.0.0.1", port: port,
             using: PairStream.client(pin: pin)))
@@ -220,5 +221,38 @@ extension PairStreamTests {
         #expect(!PairStream.matches(.hostPort(host: "localhost", port: .https), name: "localhost"))
         #expect(PairStream.discoveryFailure(.dns(Int32(kDNSServiceErr_PolicyDenied))) == .localAccessDenied)
         #expect(PairStream.discoveryFailure(.posix(.ENETDOWN)) == .discoveryFailed)
+    }
+}
+
+extension PairStreamTests {
+    @Test func nearbyInvitationRequiresExactOffer() async throws {
+        try await loopback(matching: true, nearby: true)
+        try await loopback(matching: false, nearby: true)
+    }
+
+    @Test func nearbyDoesNotExposeManualCredentialsOrMergeDistinctOffers() throws {
+        let invite = PairInvitation(Data(repeating: 17, count: 32))
+        let other = PairInvitation(Data(repeating: 17, count: 31) + Data([18]))
+        let endpoint = NWEndpoint.service(name: invite.serviceName, type: PairStream.service, domain: "local.", interface: nil)
+        let txt = try #require(invite.announcement.txtRecordObject)
+        #expect(txt["offer"] == invite.offer.base64EncodedString())
+        #expect(invite.offer != invite.fingerprint)
+        let candidate = try #require(NearbyMac(endpoint, metadata: .bonjour(txt)))
+        let second = try #require(NearbyMac(endpoint, metadata: .bonjour(NWTXTRecord(["offer": other.offer.base64EncodedString()]))))
+        #expect(candidate.displayName == invite.displayName)
+        #expect(candidate.displayName != second.displayName)
+        #expect(NearbyMac.distinct([candidate, candidate, second]).count == 2)
+        #expect(NearbyMac.distinct([]).isEmpty)
+        let pin = ServerPin.nearby(invite.offer)
+        #expect(pin.accepts(fingerprint: invite.fingerprint))
+        #expect(!pin.accepts(fingerprint: other.fingerprint))
+        #expect(!pin.accepts(fingerprint: Data()))
+        let old = try #require(NearbyMac(endpoint, metadata: .none))
+        #expect(old.offer == nil)
+        #expect(NearbyMac(endpoint, metadata: .bonjour(NWTXTRecord(["offer": "bad"]))) == nil)
+        for name in ["pm-join-aa", "pm-join-123", "pm-" + UUID().uuidString, "unrelated"] {
+            #expect(NearbyMac(.service(name: name, type: PairStream.service, domain: "local.", interface: nil),
+                              metadata: .none) == nil)
+        }
     }
 }

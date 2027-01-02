@@ -1245,7 +1245,7 @@
 "devices.download" = "Download App";
 "devices.pair" = "Pair Phone";
 "devices.expired" = "The code expired. Start pairing again.";
-"devices.scan" = "Scan with PasteMemo or enter the pairing code.";
+"devices.scan" = "Select this Mac in the mobile app, scan the QR code or enter the pairing code.";
 "devices.cancel" = "Cancel";
 "devices.compare" = "Check the numbers on both devices.";
 "devices.confirm" = "Numbers Match";

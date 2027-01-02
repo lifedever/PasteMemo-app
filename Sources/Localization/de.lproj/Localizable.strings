@@ -1283,7 +1283,7 @@ Verwenden Sie %@ zum Einfügen.";
 "devices.download" = "App laden";
 "devices.pair" = "Telefon koppeln";
 "devices.expired" = "Code abgelaufen. Kopplung erneut starten.";
-"devices.scan" = "Mit PasteMemo scannen oder Kopplungscode eingeben.";
+"devices.scan" = "Wähle diesen Mac in der mobilen App, scanne den QR-Code oder gib den Kopplungscode ein.";
 "devices.cancel" = "Abbrechen";
 "devices.compare" = "Zahlen auf beiden Geräten vergleichen.";
 "devices.confirm" = "Zahlen stimmen überein";
