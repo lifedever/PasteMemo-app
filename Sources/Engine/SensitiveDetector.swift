@@ -1,5 +1,7 @@
 import Foundation
+#if os(macOS)
 import AppKit
+#endif
 
 enum SensitiveDetector {
 
@@ -9,12 +11,18 @@ enum SensitiveDetector {
         UserDefaults.standard.object(forKey: "sensitiveDetectionEnabled") as? Bool ?? true
     }
 
+    #if os(macOS)
     static func isSensitive(content: String, sourceAppBundleID: String?, contentType: ClipContentType = .text) -> Bool {
         guard isEnabled else { return false }
         // Skip detection for non-text types (image, file, video, audio)
         guard !contentType.isFileBased else { return false }
         // Password manager: mark as sensitive unless it's identifiable info (email, phone, name, URL)
         if isPasswordManagerApp(sourceAppBundleID), !isIdentifiableInfo(content) { return true }
+        return containsProtectedText(content)
+    }
+    #endif
+
+    static func containsProtectedText(_ content: String) -> Bool {
         if containsKeywordWithContext(content) { return true }
         if matchesSensitivePattern(content) { return true }
         if isHighEntropyString(content) { return true }
@@ -41,6 +49,7 @@ enum SensitiveDetector {
         PASSWORD_MANAGER_BUNDLE_IDS.contains(bundleID)
     }
 
+    #if os(macOS)
     /// Returns password manager apps that are installed on this system.
     /// Uses the system-localized app name when available (e.g. "密码" for Passwords.app in Chinese).
     static func installedPasswordManagers() -> [(bundleID: String, name: String, icon: NSImage)] {
@@ -53,6 +62,8 @@ enum SensitiveDetector {
             return (bundleID: app.bundleID, name: name, icon: icon)
         }
     }
+
+    #endif
 
     private static func isPasswordManagerApp(_ bundleID: String?) -> Bool {
         guard let bundleID else { return false }

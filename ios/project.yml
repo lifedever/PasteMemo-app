@@ -21,7 +21,7 @@ targets:
   PasteMemo:
     type: application
     platform: iOS
-    sources: [App, Shared]
+    sources: [App, Shared, ../Sources/Paired, ../Sources/Engine/SensitiveDetector.swift, ../Sources/Engine/VerificationCodeExtractor.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lifedever.pastememo.ios
