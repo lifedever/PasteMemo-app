@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 
@@ -80,9 +81,24 @@ final class ShareController: UIViewController {
             return Item(id: UUID(), kind: .text, value: text)
         }
         if has(.image) {
-            let data = try await provider.loadDataRepresentation(for: .image)
-            guard let image = UIImage(data: data), let thumb = await image.byPreparingThumbnail(ofSize: CGSize(width: 1024, height: 1024))?.pngData()
-            else { throw CocoaError(.fileReadCorruptFile) }
+            // The provider owns this URL only during the completion handler.
+            let thumb: Data = try await withCheckedThrowingContinuation { continuation in
+                provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, error in
+                    if let error { continuation.resume(throwing: error); return }
+                    let options: [CFString: Any] = [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 1024
+                    ]
+                    guard let url, let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                          let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                          let data = UIImage(cgImage: preview).pngData() else {
+                        continuation.resume(throwing: CocoaError(.fileReadCorruptFile))
+                        return
+                    }
+                    continuation.resume(returning: data)
+                }
+            }
             return Item(id: UUID(), kind: .image, value: provider.suggestedName ?? NSLocalizedString("image", comment: ""), data: thumb)
         }
         return Item(id: UUID(), kind: .file, value: provider.suggestedName ?? NSLocalizedString("file", comment: ""))

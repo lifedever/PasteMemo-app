@@ -230,10 +230,10 @@ private struct Home: View {
                 }
                 if !row.phrase { Button("make.phrase") { draft = Draft(text: row.text, group: row.group, phrase: true) } }
             }
-            Button(row.favorite ? "unfavorite" : "favorite") {
+            Button(LocalizedStringKey(row.favorite ? "unfavorite" : "favorite")) {
                 attempt { row.favorite.toggle(); try Library.save(context) }
             }
-            Button(row.pinned ? "unpin" : "pin") {
+            Button(LocalizedStringKey(row.pinned ? "unpin" : "pin")) {
                 attempt { row.pinned.toggle(); try Library.save(context) }
             }
             if row.kind == "file" && row.bookmark == nil { Text("file.reselect") }
@@ -272,7 +272,7 @@ private struct Editor: View {
                 TextField("group", text: $draft.group)
                 if draft.phrase { Toggle("keyboard.show", isOn: $draft.showInKeyboard) }
             }
-            .navigationTitle(draft.phrase ? "phrase" : "history")
+            .navigationTitle(LocalizedStringKey(draft.phrase ? "phrase" : "history"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
