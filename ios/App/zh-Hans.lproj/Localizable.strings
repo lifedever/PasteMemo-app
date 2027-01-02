@@ -52,3 +52,6 @@
 "share.save" = "保存到记录";
 "share.send" = "加入待发列表";
 "share.hint" = "文件只保存名称，发送时需重新选择原件。图片保存预览。";
+"transfer.pending" = "待发送";
+"keyboard.visible" = "在键盘中显示";
+"keyboard.other" = "其他短语";

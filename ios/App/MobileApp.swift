@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
     var body: some Scene {
         WindowGroup {
             switch Library.container {
-            case .success(let container): Home().modelContainer(container)
+            case .success(let container): Home().modelContainer(container).tint(.orange)
             case .failure(let error):
                 ContentUnavailableView("store.failure", systemImage: "exclamationmark.triangle",
                                        description: Text(error.localizedDescription))
@@ -55,27 +55,7 @@ private struct Home: View {
     @State private var inboxIssue: String?
 
     var body: some View {
-        TabView(selection: $tab) {
-            ForEach(SectionID.allCases, id: \.self) { page in
-                NavigationStack {
-                    list(page)
-                        .navigationTitle(LocalizedStringKey(page.rawValue))
-                        .toolbar {
-                            ToolbarItem(placement: .topBarLeading) {
-                                Button("settings", systemImage: "gearshape") { settings = true }
-                            }
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("add", systemImage: "plus") {
-                                    if page == .transfer { picking = true }
-                                    else { draft = Draft(phrase: page == .favorites) }
-                                }
-                            }
-                        }
-                }
-                .tabItem { Label(LocalizedStringKey(page.rawValue), systemImage: page.icon) }
-                .tag(page)
-            }
-        }
+        navigation
         .onChange(of: phase, initial: true) { _, current in
             if current == .active { reload() }
         }
@@ -99,6 +79,55 @@ private struct Home: View {
         .alert("error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("ok") { error = nil }
         } message: { Text(error ?? "") }
+    }
+
+    @ViewBuilder private var navigation: some View {
+        if #available(iOS 26.1, *) {
+            let pending = records.filter(\.waitingToSend)
+            tabs
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .tabViewBottomAccessory(isEnabled: tab != .transfer && !pending.isEmpty) {
+                    Button {
+                        tab = .transfer
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.up.circle")
+                            Text("transfer.pending")
+                            Text(pending.count, format: .number).monospacedDigit()
+                            Spacer()
+                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+        } else {
+            tabs
+        }
+    }
+
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            ForEach(SectionID.allCases, id: \.self) { page in
+                NavigationStack {
+                    list(page)
+                        .navigationTitle(LocalizedStringKey(page.rawValue))
+                        .toolbar {
+                            ToolbarItemGroup(placement: .topBarTrailing) {
+                                if page != .transfer {
+                                    Button("add", systemImage: "plus") {
+                                        draft = Draft(phrase: page == .favorites)
+                                    }
+                                }
+                                Button("settings", systemImage: "gearshape") { settings = true }
+                            }
+                        }
+                }
+                .tabItem { Label(LocalizedStringKey(page.rawValue), systemImage: page.icon) }
+                .tag(page)
+            }
+        }
     }
 
     private func reload() {
@@ -143,55 +172,120 @@ private struct Home: View {
         }
     }
 
-    private func list(_ page: SectionID) -> some View {
+    @ViewBuilder private func list(_ page: SectionID) -> some View {
         let rows = visible(page)
-        return List {
-            if page == .favorites {
-                Picker("favorites", selection: $phrases) {
-                    Text("favorites").tag(false)
-                    Text("phrases").tag(true)
-                }.pickerStyle(.segmented)
-            }
-            if page == .transfer {
-                Button("select.files", systemImage: "folder.badge.plus") { picking = true }
-                Text("transfer.offline").font(.footnote).foregroundStyle(.secondary)
-            } else {
-                HStack {
-                    PasteButton(payloadType: String.self) { values in
-                        if let first = values.first { draft = Draft(text: first, phrase: page == .favorites) }
-                    }
-                    Spacer()
-                    filters
+        if page == .transfer {
+            List {
+                Section {
+                    Text("transfer.offline").foregroundStyle(.secondary)
+                    Button("select.files", systemImage: "folder.badge.plus") { picking = true }
+                }
+                if !rows.isEmpty {
+                    Section("transfer.pending") { entries(rows) }
+                } else {
+                    ContentUnavailableView("transfer.empty", systemImage: page.icon)
+                        .listRowBackground(Color.clear)
                 }
             }
-            if rows.isEmpty {
-                ContentUnavailableView(LocalizedStringKey(page.rawValue + ".empty"), systemImage: page.icon)
-            }
-            ForEach(rows) { row in
-                NavigationLink {
-                    detail(row)
-                } label: {
+        } else {
+            List {
+                Section {
+                    if page == .favorites {
+                        Picker("favorites", selection: $phrases) {
+                            Text("favorites").tag(false)
+                            Text("phrases").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: phrases) { _, _ in filter = ""; group = ""; source = "" }
+                    } else {
+                        Picker("type", selection: $filter) {
+                            Text("all").tag("")
+                            ForEach(["text", "link", "image", "file"], id: \.self) {
+                                Text(LocalizedStringKey($0)).tag($0)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     HStack {
-                        Image(systemName: row.phrase ? "text.quote" : row.kind == "file" ? "doc" : row.kind == "image" ? "photo" : "text.alignleft")
-                            .foregroundStyle(.orange)
-                        VStack(alignment: .leading) {
-                            Text(row.text).lineLimit(2)
-                            HStack {
-                                if row.pinned { Image(systemName: "pin.fill") }
-                                if row.favorite { Image(systemName: "star.fill") }
-                                if !row.group.isEmpty { Text(row.group) }
-                                Text(row.created, style: .relative)
+                        PasteButton(payloadType: String.self) { values in
+                            if let first = values.first { draft = Draft(text: first, phrase: page == .favorites) }
+                        }
+                        Spacer()
+                        filters
+                    }
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+
+                if rows.isEmpty {
+                    ContentUnavailableView(LocalizedStringKey(page.rawValue + ".empty"), systemImage: page.icon)
+                        .listRowBackground(Color.clear)
+                } else if page == .favorites && phrases {
+                    let shared = rows.filter(\.onKeyboard)
+                    let privateRows = rows.filter { !$0.onKeyboard }
+                    if !shared.isEmpty { Section("keyboard.visible") { entries(shared) } }
+                    if !privateRows.isEmpty { Section("keyboard.other") { entries(privateRows) } }
+                } else {
+                    Section { entries(rows) }
+                }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+        }
+    }
+
+    @State private var copied: UUID?
+
+    private func entries(_ rows: [Record]) -> some View {
+        ForEach(rows) { row in
+            HStack(spacing: 12) {
+                NavigationLink { detail(row) } label: {
+                    HStack(spacing: 12) {
+                        RecordIcon(row: row).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(row.text).font(.body).lineLimit(2)
+                            HStack(spacing: 5) {
+                                if row.pinned { Label("pin", systemImage: "pin.fill").labelStyle(.iconOnly) }
+                                if row.favorite { Label("favorite", systemImage: "star.fill").labelStyle(.iconOnly) }
+                                if row.group.isEmpty { Text(LocalizedStringKey(row.source)) }
+                                else { Text(row.group).lineLimit(1) }
+                                Text(row.created, style: .relative).lineLimit(1)
                             }.font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .padding(.vertical, 5)
                 }
-                .swipeActions {
-                    Button("delete", role: .destructive) {
-                        attempt { try Library.change(row, in: context) { context.delete(row) } }
+                if row.kind != "file" {
+                    Button {
+                        if let data = row.image {
+                            guard let image = UIImage(data: data) else {
+                                error = CocoaError(.fileReadCorruptFile).localizedDescription
+                                return
+                            }
+                            UIPasteboard.general.image = image
+                        } else {
+                            UIPasteboard.general.string = row.text
+                        }
+                        copied = row.id
+                    } label: {
+                        Label("copy", systemImage: copied == row.id ? "checkmark" : "doc.on.doc")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .task(id: copied) {
+                        guard copied == row.id else { return }
+                        do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
+                        if copied == row.id { copied = nil }
                     }
                 }
             }
-        }.searchable(text: $search)
+            .swipeActions {
+                Button("delete", role: .destructive) {
+                    attempt { try Library.change(row, in: context) { context.delete(row) } }
+                }
+            }
+        }
     }
 
     private var filters: some View {
@@ -261,10 +355,45 @@ private struct Home: View {
     }
 }
 
+private struct RecordIcon: View {
+    let row: Record
+
+    private var style: (String, Color) {
+        if row.phrase { return ("text.bubble", row.onKeyboard ? .orange : .secondary) }
+        switch row.kind {
+        case "file": return ("doc", .blue)
+        case "link": return ("link", .green)
+        case "image": return ("photo", .purple)
+        default: return ("text.alignleft", .orange)
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let data = row.image, let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: style.0)
+                    .font(.title3)
+                    .foregroundStyle(style.1)
+                    .frame(width: 42, height: 42)
+                    .background(style.1.opacity(0.12))
+            }
+        }
+        .frame(width: 42, height: 42)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
 private struct Editor: View {
     @State var draft: Draft
     let save: (Draft) -> Void
     @Environment(\.dismiss) private var dismiss
+    private var commit: some View {
+        Button("save", systemImage: "checkmark") { save(draft) }
+            .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -276,8 +405,11 @@ private struct Editor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("save") { save(draft) }
-                        .disabled(draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if #available(iOS 26, *) {
+                        commit.buttonStyle(.glassProminent)
+                    } else {
+                        commit
+                    }
                 }
             }
         }
