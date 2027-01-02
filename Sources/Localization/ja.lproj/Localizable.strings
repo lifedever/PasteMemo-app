@@ -1290,9 +1290,10 @@
 "devices.cloud.unavailable" = "iCloud を利用できません。アカウントとネットワークを確認してください。";
 "settings.mobileDevices" = "モバイルデバイス";
 "devices.paired" = "ペアリング済みのデバイス";
-"devices.features" = "iPhone にテキストや画像を保存し、キーボードから定型文を入力できます。";
-"devices.preview" = "iPhone 版はテスト中で、まだ公開されていません。スキャンすると公式サイトが開きます。";
-"devices.install" = "iPhone のカメラでコードを読み取り、インストール後に PasteMemo を開いてください。";
+"devices.mobile" = "モバイル版 PasteMemo";
+"devices.features" = "モバイル端末にテキストや画像を保存し、キーボードから定型文を入力できます。";
+"devices.preview" = "モバイル版はテスト中です。スキャンすると公式サイトが開きます。";
+"devices.install" = "コードを読み取ってモバイル版をダウンロードし、インストール後に PasteMemo を開いてください。";
 "devices.download" = "ダウンロード";
 "devices.pair" = "スマートフォンをペアリング";
 "devices.expired" = "コードの期限が切れました。再度ペアリングしてください。";

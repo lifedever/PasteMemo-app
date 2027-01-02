@@ -29,6 +29,20 @@ struct LocalizationFilesTests {
         return dict
     }
 
+    @Test("移动端推广适用于各类移动设备")
+    func mobilePromotion() throws {
+        for dir in try Self.lprojDirs() {
+            let copy = try Self.strings(for: dir)
+            for key in ["devices.mobile", "devices.features", "devices.preview", "devices.install"] {
+                let value = try #require(copy[key])
+                #expect(!value.isEmpty && !value.localizedCaseInsensitiveContains("iPhone"), "\(dir.lastPathComponent) \(key)")
+            }
+            if dir.lastPathComponent == "zh-Hans.lproj" {
+                #expect(copy["devices.mobile"] == "PasteMemo 移动端")
+            }
+        }
+    }
+
     @Test("所有语言的 Localizable.strings 都能被 Foundation 解析")
     func allFilesParse() throws {
         let dirs = try Self.lprojDirs()

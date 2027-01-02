@@ -211,8 +211,47 @@ extension SettingsLayoutTests {
             let small = SidebarMetrics(height: 420, groups: groups)
             #expect(small.row >= 29)
         }
-        for term in ["iCloud", "Tailscale", L10n.tr("devices.direct"), L10n.tr("devices.download")] {
+        for term in ["iCloud", "Tailscale", L10n.tr("devices.direct"), L10n.tr("devices.download"), L10n.tr("devices.mobile")] {
             #expect(SettingsCategory.mobileDevices.matches(term))
         }
+    }
+
+    @Test("Selecting a sync method remembers one choice without inviting a device")
+    func syncMethodSelection() throws {
+        _ = NSApplication.shared
+        let key = "SyncMethodTests." + UUID().uuidString
+        let prefs = try #require(UserDefaults(suiteName: key))
+        defer { prefs.removePersistentDomain(forName: key) }
+        var invitations = 0
+        func picker(in view: NSView) -> NSSegmentedControl? {
+            if let control = view as? NSSegmentedControl { return control }
+            for child in view.subviews {
+                if let control = picker(in: child) { return control }
+            }
+            return nil
+        }
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 400),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        func mount() throws -> NSSegmentedControl {
+            let host = NSHostingView(rootView: DeviceSyncChoices { invitations += 1 }.defaultAppStorage(prefs))
+            window.contentView = host
+            window.displayIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            return try #require(picker(in: host))
+        }
+        let initial = try mount()
+        #expect(initial.segmentCount == 2)
+        #expect(initial.selectedSegment == 0)
+        initial.selectedSegment = 1
+        #expect(initial.sendAction(initial.action, to: initial.target))
+        #expect(prefs.string(forKey: "recordSyncMethod") == "cloud")
+        let restored = try mount()
+        #expect(restored.selectedSegment == 1)
+        restored.selectedSegment = 0
+        #expect(restored.sendAction(restored.action, to: restored.target))
+        #expect(prefs.string(forKey: "recordSyncMethod") == "direct")
+        #expect(invitations == 0)
     }
 }

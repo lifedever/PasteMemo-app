@@ -237,7 +237,7 @@ extension SettingsCategory {
                      "backup.webdav.url", "dataPorter.importExport", "dataPorter.encrypt", "storage.autoClean", "storage.optimize"]
         case .mobileDevices:
             if "iPhone iPad".localizedCaseInsensitiveContains(query) { return true }
-            keys += ["devices.features", "devices.download", "devices.direct", "devices.direct.hint", "devices.cloud", "devices.methods", "devices.pair", "devices.scan", "devices.paired", "devices.files", "files.choose"]
+            keys += ["devices.mobile", "devices.features", "devices.download", "devices.direct", "devices.direct.hint", "devices.cloud", "devices.methods", "devices.pair", "devices.scan", "devices.paired", "devices.files", "files.choose"]
         case .appearance: keys += SettingsAccent.allCases.map { "settings.accent." + $0.rawValue }
         case .shortcuts: keys.append("relay.settings.pasteKey")
         case .about: keys += ["settings.aboutApp", "about.help", "about.license", "about.website", "menu.reportIssue"]

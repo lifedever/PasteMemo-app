@@ -40,24 +40,26 @@ struct MobileAppBanner: View {
     let offer: MobileAppOffer
     @Environment(\.settingsPalette) private var palette
     @Environment(\.settingsLayout) private var layout
-    private static let icon = Bundle.pasteMemoResources.url(forResource: "AppIcon", withExtension: "icns",
+    static let icon = Bundle.pasteMemoResources.url(forResource: "AppIcon", withExtension: "icns",
         subdirectory: "Resources").flatMap { NSImage(contentsOf: $0) }
 
     var body: some View {
-        let narrow = layout.content < 460
+        let narrow = layout.content < 405
         let flow: AnyLayout = narrow ? AnyLayout(VStackLayout(spacing: 15)) :
             AnyLayout(HStackLayout(spacing: 22))
         flow {
             VStack(alignment: narrow ? .center : .leading, spacing: 9) {
-                if let icon = Self.icon {
-                    Image(nsImage: icon).resizable().interpolation(.high)
-                        .frame(width: 62, height: 62)
-                        .padding(.leading, narrow ? 0 : -5)
-                        .accessibilityHidden(true)
+                HStack(spacing: 8) {
+                    if let icon = Self.icon {
+                        Image(nsImage: icon).resizable().interpolation(.high)
+                            .frame(width: 39, height: 39)
+                            .padding(.leading, narrow ? 0 : -4)
+                            .accessibilityHidden(true)
+                    }
+                    Text(L10n.tr("devices.mobile")).font(.system(size: 19, weight: .bold, design: .rounded))
                 }
-                Text(verbatim: "PasteMemo · iPhone").font(.system(size: 22, weight: .bold, design: .rounded))
                 Text(L10n.tr("devices.features")).font(.body)
-                Text(L10n.tr(offer.instructions)).font(.callout).foregroundStyle(.secondary)
+                Text(L10n.tr(offer.instructions)).font(.callout).foregroundStyle(palette.muted)
             }
             .multilineTextAlignment(narrow ? .center : .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -77,10 +79,7 @@ struct MobileAppBanner: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr(offer.caption))
         }
-        .padding(.vertical, 20).padding(.horizontal, 24)
-        .background(LinearGradient(colors: [palette.accent.opacity(0.13), palette.accent.opacity(0.025)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: .rect(cornerRadius: 15))
+        .padding(.vertical, 16).padding(.horizontal, 24)
         .settingsCard()
     }
 }

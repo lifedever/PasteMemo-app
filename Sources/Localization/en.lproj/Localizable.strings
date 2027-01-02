@@ -1238,9 +1238,10 @@
 "devices.cloud.unavailable" = "iCloud is unavailable. Check your account and network.";
 "settings.mobileDevices" = "Mobile Devices";
 "devices.paired" = "Paired Devices";
-"devices.features" = "Save text and images on your phone and insert phrases from the keyboard.";
-"devices.preview" = "The iPhone app is in testing. Downloads aren’t public yet. Scan to visit our website.";
-"devices.install" = "Scan with your iPhone camera to download, then open PasteMemo.";
+"devices.mobile" = "PasteMemo Mobile";
+"devices.features" = "Save text and images on your mobile device and insert phrases from the keyboard.";
+"devices.preview" = "The mobile app is in testing. Scan to visit our website.";
+"devices.install" = "Scan to download the mobile app, then open PasteMemo.";
 "devices.download" = "Download App";
 "devices.pair" = "Pair Phone";
 "devices.expired" = "The code expired. Start pairing again.";

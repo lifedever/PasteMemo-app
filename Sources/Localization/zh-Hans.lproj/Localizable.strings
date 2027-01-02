@@ -1238,9 +1238,10 @@
 "devices.cloud.unavailable" = "当前无法使用 iCloud，请检查账户和网络连接。";
 "settings.mobileDevices" = "移动设备";
 "devices.paired" = "已配对的设备";
-"devices.features" = "在手机上保存文字和图片，用键盘插入常用短语。";
-"devices.preview" = "iPhone 版正在测试，暂未开放下载。扫码访问官网。";
-"devices.install" = "用 iPhone 相机扫码下载，安装后打开 PasteMemo。";
+"devices.mobile" = "PasteMemo 移动端";
+"devices.features" = "在移动端保存文字和图片，用键盘插入常用短语。";
+"devices.preview" = "移动端正在测试，暂未开放下载。扫码访问官网。";
+"devices.install" = "用相机扫码下载移动端，安装后打开 PasteMemo。";
 "devices.download" = "下载 App";
 "devices.pair" = "配对手机";
 "devices.expired" = "配对码已过期，请重新配对。";

@@ -1250,9 +1250,10 @@
 "devices.cloud.unavailable" = "目前無法使用 iCloud，請檢查帳號和網路連線。";
 "settings.mobileDevices" = "行動裝置";
 "devices.paired" = "已配對的裝置";
-"devices.features" = "在手機上儲存文字和圖片，用鍵盤插入常用短語。";
-"devices.preview" = "iPhone 版正在測試，尚未開放下載。掃碼前往官網。";
-"devices.install" = "用 iPhone 相機掃碼下載，安裝後打開 PasteMemo。";
+"devices.mobile" = "PasteMemo 行動版";
+"devices.features" = "在行動裝置上儲存文字和圖片，用鍵盤插入常用短語。";
+"devices.preview" = "行動版正在測試，尚未開放下載。掃碼前往官網。";
+"devices.install" = "用相機掃碼下載行動版，安裝後打開 PasteMemo。";
 "devices.download" = "下載 App";
 "devices.pair" = "配對手機";
 "devices.expired" = "配對碼已過期，請重新配對。";
