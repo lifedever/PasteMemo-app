@@ -5,6 +5,44 @@ import Testing
 
 @MainActor
 struct UpdateTransactionTests {
+    @Test(arguments: [false, true])
+    func startupReceiptWorksWithoutAnInstallationSideWrite(background: Bool) throws {
+        let fixture = try Fixture(background: background)
+        defer { fixture.clean() }
+        let job = fixture.update
+        let receipt = UpdateTransaction.LaunchReceipt(job, cache: fixture.root)
+        try receipt.prepare()
+        #expect(!receipt.matches(pid: 123))
+        #expect(throws: (any Error).self) { try receipt.prepare() }
+        try receipt.write(pid: 123, userReceipt: true)
+        #expect(receipt.matches(pid: 123))
+        #expect(!receipt.matches(pid: 124))
+        #expect(throws: (any Error).self) { try receipt.write(pid: 124, userReceipt: true) }
+        #expect(!FileManager.default.fileExists(atPath: job.directory.path))
+        let other = UpdateTransaction(installed: job.installed, version: job.version, background: background)
+        #expect(!UpdateTransaction.LaunchReceipt(other, cache: fixture.root).matches(pid: 123))
+        receipt.clean()
+        #expect(!FileManager.default.fileExists(atPath: receipt.folder.path))
+        #expect(!receipt.matches(pid: 123))
+    }
+
+    @Test func compatibilityWithOldHelperAndOldClient() throws {
+        let fixture = try Fixture(background: false)
+        defer { fixture.clean() }
+        _ = try fixture.stage()
+        let job = fixture.update
+        let receipt = UpdateTransaction.LaunchReceipt(job, cache: fixture.root)
+        try receipt.write(pid: 99, userReceipt: false)
+        #expect(try Data(contentsOf: job.directory.appendingPathComponent("ready")) == Data("99".utf8))
+        try receipt.prepare()
+        defer { receipt.clean() }
+        #expect(receipt.matches(pid: 99))
+        #expect(!receipt.matches(pid: 100))
+        try receipt.write(pid: 100, userReceipt: true)
+        #expect(!receipt.matches(pid: 99))
+        #expect(receipt.matches(pid: 100))
+    }
+
     private struct Fixture {
         let root: URL
         let update: UpdateTransaction

@@ -104,7 +104,41 @@ extension UpdateTransaction {
     }
 
     private static let launchKey = "PASTEMEMO_UPDATE_JOB"
-    private var receipt: URL { directory.appendingPathComponent("ready") }
+    private static let receiptKey = "PASTEMEMO_UPDATE_USER_RECEIPT"
+
+    // The candidate can have a different Team ID and no permission to write
+    // beside the installed app. Only the helper creates the private job folder.
+    struct LaunchReceipt: Sendable {
+        let folder: URL
+        let legacy: URL
+        var file: URL { folder.appendingPathComponent("ready") }
+
+        init(_ transaction: UpdateTransaction, cache: URL = .cachesDirectory) {
+            folder = cache.appendingPathComponent("com.lifedever.pastememo.update-" + transaction.id.uuidString)
+            legacy = transaction.directory.appendingPathComponent("ready")
+        }
+
+        func prepare() throws {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+        }
+
+        func write(pid: pid_t, userReceipt: Bool) throws {
+            try Data(String(pid).utf8).write(to: userReceipt ? file : legacy, options: .withoutOverwriting)
+        }
+
+        func matches(pid: pid_t) -> Bool {
+            let expected = Data(String(pid).utf8)
+            // Old clients only know about the installation-side receipt.
+            if let current = try? Data(contentsOf: file) { return current == expected }
+            return (try? Data(contentsOf: legacy)) == expected
+        }
+
+        func clean() {
+            if unlink(file.path) != 0 && errno != ENOENT { NSLog("UPDATE receipt cleanup failed: %d", errno) }
+            if rmdir(folder.path) != 0 && errno != ENOENT { NSLog("UPDATE receipt folder cleanup failed: %d", errno) }
+        }
+    }
 
     /// Called by the newly launched client after its store, actions and panel
     /// are initialized, not merely when Launch Services has allocated a PID.
@@ -112,8 +146,13 @@ extension UpdateTransaction {
         guard let value = ProcessInfo.processInfo.environment[launchKey],
               let id = UUID(uuidString: value) else { return }
         let job = UpdateTransaction(installed: Bundle.main.bundleURL, version: "", background: false, id: id)
-        do { try Data(String(getpid()).utf8).write(to: job.receipt, options: .withoutOverwriting) }
-        catch { NSLog("UPDATE startup confirmation failed: %@", String(describing: error)) }
+        let userReceipt = ProcessInfo.processInfo.environment[receiptKey] == "1"
+        // Legacy helpers still require their sibling file. Never block the UI
+        // on consent for writing to a removable volume.
+        DispatchQueue.global(qos: .userInitiated).async {
+            do { try LaunchReceipt(job).write(pid: getpid(), userReceipt: userReceipt) }
+            catch { NSLog("UPDATE startup confirmation failed: %@", String(describing: error)) }
+        }
     }
 
     @MainActor
@@ -133,7 +172,16 @@ extension UpdateTransaction {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = !background
         configuration.promptsUserIfNeeded = false
-        if let confirmation { configuration.environment = [launchKey: confirmation.id.uuidString] }
+        let receipt = confirmation.map { LaunchReceipt($0) }
+        if let confirmation, let receipt {
+            do { try receipt.prepare() }
+            catch {
+                NSLog("UPDATE receipt setup failed: %@", String(describing: error))
+                return .failed
+            }
+            configuration.environment = [launchKey: confirmation.id.uuidString, receiptKey: "1"]
+        }
+        defer { receipt?.clean() }
         let request = OpenRequest()
         let deadline = ContinuousClock.now + .seconds(60)
         Task {
@@ -146,8 +194,8 @@ extension UpdateTransaction {
                     guard app.bundleURL?.standardizedFileURL == url.standardizedFileURL else { return .unconfirmed }
                     if exited(app) { return .failed }
                     if app.isFinishedLaunching {
-                        guard let confirmation else { return .ready }
-                        if (try? Data(contentsOf: confirmation.receipt)) == Data(String(app.processIdentifier).utf8) {
+                        guard let receipt else { return .ready }
+                        if receipt.matches(pid: app.processIdentifier) {
                             return exited(app) ? .failed : .ready
                         }
                     }
