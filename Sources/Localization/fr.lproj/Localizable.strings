@@ -1300,6 +1300,7 @@ Utilisez %@ pour coller un par un.";
 "devices.install" = "Scannez le code pour télécharger l’application, puis ouvrez PasteMemo.";
 "devices.download" = "Télécharger";
 "devices.pair" = "Jumeler un téléphone";
+"devices.unconfirmed" = "L’appareil mobile n’a pas confirmé le jumelage. Réessayez.";
 "devices.expired" = "Code expiré. Relancez le jumelage.";
 "devices.scan" = "Sélectionnez ce Mac dans l’app mobile, scannez le QR code ou saisissez le code.";
 "devices.cancel" = "Annuler";

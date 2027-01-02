@@ -1282,6 +1282,7 @@ Verwenden Sie %@ zum Einfügen.";
 "devices.install" = "Scanne den Code zum Herunterladen und öffne PasteMemo nach der Installation.";
 "devices.download" = "App laden";
 "devices.pair" = "Telefon koppeln";
+"devices.unconfirmed" = "Das Mobilgerät hat die Kopplung nicht bestätigt. Kopple es erneut.";
 "devices.expired" = "Code abgelaufen. Kopplung erneut starten.";
 "devices.scan" = "Wähle diesen Mac in der mobilen App, scanne den QR-Code oder gib den Kopplungscode ein.";
 "devices.cancel" = "Abbrechen";

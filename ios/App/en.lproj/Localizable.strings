@@ -122,7 +122,9 @@
 "pair.compare" = "Check the numbers on both devices.";
 "pair.match" = "Numbers Match";
 "pair.invalid" = "Scan the pairing QR code in PasteMemo on your Mac.";
-"pair.failed" = "Couldn’t pair. Check local network access and the pairing code, then try again.";
+"pair.failed" = "Pairing was interrupted. Start pairing again on your Mac.";
+"pair.storage" = "Couldn’t save the pairing in Keychain (%ld). Unlock the device and try again.";
+"pair.mismatch" = "The Mac doesn’t match the invitation. Start pairing again on your Mac.";
 "pair.expired" = "Pairing timed out. Start pairing again on your Mac.";
 "pair.connect" = "Connect";
 "pair.wait" = "Waiting for your Mac";

@@ -1270,6 +1270,7 @@ Gunakan %@ untuk menempel satu per satu.";
 "devices.install" = "Pindai untuk mengunduh aplikasi seluler, lalu buka PasteMemo.";
 "devices.download" = "Unduh App";
 "devices.pair" = "Pasangkan Ponsel";
+"devices.unconfirmed" = "Perangkat seluler belum mengonfirmasi pemasangan. Pasangkan lagi.";
 "devices.expired" = "Kode kedaluwarsa. Ulangi pemasangan.";
 "devices.scan" = "Pilih Mac ini di aplikasi seluler, pindai kode QR, atau masukkan kode pemasangan.";
 "devices.cancel" = "Batalkan";

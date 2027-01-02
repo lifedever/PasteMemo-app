@@ -1298,6 +1298,7 @@
 "devices.install" = "스캔하여 모바일 앱을 설치한 후 PasteMemo를 여세요.";
 "devices.download" = "앱 다운로드";
 "devices.pair" = "휴대전화 페어링";
+"devices.unconfirmed" = "모바일 기기에서 페어링을 확인하지 않았습니다. 다시 페어링하세요.";
 "devices.expired" = "코드가 만료되었습니다. 다시 페어링하세요.";
 "devices.scan" = "모바일 앱에서 이 Mac을 선택하거나 QR 코드를 스캔하거나 페어링 코드를 입력하세요.";
 "devices.cancel" = "취소";

@@ -122,7 +122,9 @@
 "pair.compare" = "请核对两台设备上的数字。";
 "pair.match" = "数字一致";
 "pair.invalid" = "请扫描 Mac 上 PasteMemo 显示的配对二维码。";
-"pair.failed" = "无法配对。请检查局域网权限和配对码，再试一次。";
+"pair.failed" = "配对中断了。在 Mac 上重新发起配对。";
+"pair.storage" = "无法将配对信息保存到钥匙串（%ld）。解锁后重试。";
+"pair.mismatch" = "Mac 身份与邀请不符。在 Mac 上重新发起配对。";
 "pair.expired" = "配对码已过期，请在 Mac 上重新配对。";
 "pair.connect" = "连接";
 "pair.wait" = "等待 Mac 确认";

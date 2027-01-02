@@ -1244,6 +1244,7 @@
 "devices.install" = "Scan to download the mobile app, then open PasteMemo.";
 "devices.download" = "Download App";
 "devices.pair" = "Pair Phone";
+"devices.unconfirmed" = "The mobile device didn’t confirm pairing. Pair again.";
 "devices.expired" = "The code expired. Start pairing again.";
 "devices.scan" = "Select this Mac in the mobile app, scan the QR code or enter the pairing code.";
 "devices.cancel" = "Cancel";

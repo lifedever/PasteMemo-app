@@ -104,23 +104,31 @@ import Network
                         self.comparison = try stream.comparisonCode()
                         let ok = await withCheckedContinuation { self.approval = $0 }
                         guard self.generation == token, ok else { if self.generation == token { self.cancel() }; return }
-                        guard case .hello(let name) = try await stream.receive(PairEvent.self),
+                        guard case .requestPairing(let name) = try await stream.receive(PairEvent.self),
                               self.generation == token else { throw PairFailure.expired }
                         let phone = PairedDevice(id: peer.id, name: name, fingerprint: peer.fingerprint)
                         let keys = Keys(identity: identity, secret: try stream.pairingSecret())
                         try PairVault.save(JSONEncoder().encode(keys), for: peer.id)
                         do {
+                            try await stream.awaitPhoneReceipt(peer, secret: keys.secret)
+                            guard self.generation == token else { throw PairFailure.expired }
                             try self.listen(phone, keys)
                             try self.update(self.devices + [phone])
-                            try await stream.send(PairEvent.welcome(peer))
+                            try await stream.send(PairEvent.ready)
                         } catch {
-                            self.remove(phone)
+                            if self.devices.contains(phone) {
+                                self.remove(phone)
+                            } else {
+                                self.listeners.removeValue(forKey: phone.id)?.cancel()
+                                try PairVault.erase(phone.id)
+                            }
                             throw error
                         }
                         if self.generation == token { self.cancel() }
                     } catch {
                         guard self.generation == token else { return }
-                        self.problem = error.localizedDescription
+                        self.problem = self.approved && (error as NSError).domain != NSOSStatusErrorDomain
+                            ? L10n.tr("devices.unconfirmed") : error.localizedDescription
                         self.cancel()
                     }
                 }

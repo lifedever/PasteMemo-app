@@ -1296,6 +1296,7 @@
 "devices.install" = "コードを読み取ってモバイル版をダウンロードし、インストール後に PasteMemo を開いてください。";
 "devices.download" = "ダウンロード";
 "devices.pair" = "スマートフォンをペアリング";
+"devices.unconfirmed" = "モバイル端末でのペアリングを確認できませんでした。もう一度ペアリングしてください。";
 "devices.expired" = "コードの期限が切れました。再度ペアリングしてください。";
 "devices.scan" = "モバイル版でこの Mac を選択するか、QR コードを読み取るか、ペアリングコードを入力します。";
 "devices.cancel" = "キャンセル";

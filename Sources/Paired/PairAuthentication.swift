@@ -14,10 +14,15 @@ struct PairedDevice: Identifiable, Codable, Equatable, Sendable {
 /// The two sides store only their own credentials. No persona is an Apple signing identity.
 enum PairVault {
     private static func query(_ id: UUID) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrAccount as String: id.uuidString,
-         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "PasteMemo") + ".pairing.v1",
-         kSecUseDataProtectionKeychain as String: true]
+        var attributes: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: id.uuidString,
+            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "PasteMemo") + ".pairing.v1"
+        ]
+        #if os(macOS)
+        attributes[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        return attributes
     }
 
     static func save(_ data: Data, for id: UUID) throws {
@@ -66,8 +71,8 @@ struct PairInvitation: Equatable, Sendable {
 
 enum PairEvent: Codable, Sendable {
     case welcome(PairedDevice)
-    case hello(String)
-    case approved
+    // A distinct request prevents older builds from committing on welcome alone.
+    case requestPairing(String)
     case proof(Data)
     case ready
     case copy(UUID, String, Bool)
@@ -77,6 +82,36 @@ enum PairEvent: Codable, Sendable {
 }
 
 extension PairStream {
+    /// Keep the invitation alive until the phone proves it read back the stored key.
+    func awaitPhoneReceipt(_ peer: PairedDevice, secret: Data) async throws {
+        try await send(PairEvent.welcome(peer))
+        guard case .proof(let proof) = try await receive(PairEvent.self) else { throw PairFailure.unexpected }
+        try verify(proof, secret: secret)
+    }
+
+    @MainActor
+    func pairPhone(name: String, pin: ServerPin, current: () -> Bool,
+                   save: (Data, UUID) throws -> Void = PairVault.save,
+                   load: (UUID) throws -> Data = PairVault.load,
+                   erase: (UUID) throws -> Void = PairVault.erase,
+                   publish: (PairedDevice) throws -> Void) async throws {
+        let secret = try pairingSecret()
+        try await send(PairEvent.requestPairing(name))
+        guard case .welcome(let peer) = try await receive(PairEvent.self),
+              current(), pin.accepts(fingerprint: peer.fingerprint) else { throw PairFailure.unexpected }
+        // SecItemAdd never replaces an existing credential. Only undo our own insert.
+        try save(secret, peer.id)
+        do {
+            let proof = try reconnectProof(secret: load(peer.id))
+            try await send(PairEvent.proof(proof))
+            guard case .ready = try await receive(PairEvent.self), current() else { throw PairFailure.expired }
+            try publish(peer)
+        } catch {
+            try erase(peer.id)
+            throw error
+        }
+    }
+
     func comparisonCode() throws -> String {
         String(ServerPin.code(try exported("EXPORTER-PasteMemo-Compare")).suffix(6))
     }

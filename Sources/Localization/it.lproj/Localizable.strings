@@ -1260,6 +1260,7 @@ Usa %@ per incollare uno per uno.";
 "devices.install" = "Scansiona il codice per scaricare l’app e apri PasteMemo dopo l’installazione.";
 "devices.download" = "Scarica app";
 "devices.pair" = "Abbina telefono";
+"devices.unconfirmed" = "Il dispositivo mobile non ha confermato l’abbinamento. Riprova.";
 "devices.expired" = "Codice scaduto. Ripeti l’abbinamento.";
 "devices.scan" = "Scegli questo Mac nell’app mobile, scansiona il QR o inserisci il codice.";
 "devices.cancel" = "Annulla";

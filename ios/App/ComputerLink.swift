@@ -29,10 +29,8 @@ import AVFoundation
         known = list
     }
 
-    func add(_ peer: PairedDevice, secret: Data) throws {
-        try PairVault.save(secret, for: peer.id)
-        do { try store(known + [peer]) }
-        catch { try PairVault.erase(peer.id); throw error }
+    func add(_ peer: PairedDevice) throws {
+        try store(known + [peer])
         selected = peer.id
     }
 
@@ -481,17 +479,21 @@ struct PairMac: View {
         waiting = true
         Task {
             do {
-                try await stream.send(PairEvent.hello(UIDevice.current.model))
-                guard case .welcome(let peer) = try await stream.receive(PairEvent.self),
-                      attempt == token, expected.accepts(fingerprint: peer.fingerprint)
-                else { throw PairFailure.unexpected }
-                try link.add(peer, secret: stream.pairingSecret())
+                try await stream.pairPhone(name: UIDevice.current.model, pin: expected,
+                                           current: { attempt == token }, publish: link.add)
                 cancel()
                 dismiss()
             } catch {
                 guard attempt == token else { return }
                 cancel()
-                issue = String(localized: "pair.failed")
+                let failure = error as NSError
+                if failure.domain == NSOSStatusErrorDomain {
+                    issue = String(format: String(localized: "pair.storage"), failure.code)
+                } else if case PairFailure.unexpected = error {
+                    issue = String(localized: "pair.mismatch")
+                } else {
+                    issue = String(localized: "pair.failed")
+                }
             }
         }
     }

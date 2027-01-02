@@ -66,6 +66,59 @@ struct PairStreamTests {
         #expect(result == [9001])
     }
 
+    enum ReceiptCase: CaseIterable { case success, saveFailed, readFailed, wrongKey, noReady, wrongMac, cancelled }
+
+    @Test(arguments: ReceiptCase.allCases)
+    func confirmationRequiresStoredCredential(_ scenario: ReceiptCase) async throws {
+        try await loopback(matching: true) { client, server in
+            let peer = PairedDevice(id: UUID(), name: "Mac", fingerprint: Data(repeating: 5, count: 32))
+            let secret = try server.pairingSecret()
+            let phone = Task { @MainActor in
+                defer { client.close() }
+                var stored: Data?
+                var visible: PairedDevice?
+                var inserted = false
+                let pin = ServerPin.nearby(PairInvitation(peer.fingerprint).offer)
+                do {
+                    try await client.pairPhone(name: "Phone", pin: pin, current: { scenario != .cancelled }, save: { key, id in
+                        #expect(peer.id == id)
+                        if scenario == .saveFailed { throw NSError(domain: NSOSStatusErrorDomain, code: -34018) }
+                        inserted = true
+                        stored = key
+                    }, load: { _ in
+                        if scenario == .readFailed { throw PairFailure.expired }
+                        return scenario == .wrongKey ? Data(repeating: 0, count: 32) : try #require(stored)
+                    }, erase: { id in
+                        #expect(id == peer.id)
+                        stored = nil
+                    }, publish: { visible = $0 })
+                    #expect(scenario == .success)
+                } catch {
+                    #expect(scenario != .success)
+                    if scenario == .saveFailed { #expect((error as NSError).code == -34018) }
+                }
+                #expect(inserted == (scenario != .saveFailed && scenario != .wrongMac && scenario != .cancelled))
+                #expect(stored == (scenario == .success ? secret : nil))
+                #expect(visible == (scenario == .success ? peer : nil))
+            }
+            guard case .requestPairing("Phone") = try await server.receive(PairEvent.self) else {
+                throw PairFailure.unexpected
+            }
+            let other = PairedDevice(id: peer.id, name: peer.name, fingerprint: Data(repeating: 9, count: 32))
+            var confirmed = false
+            do {
+                try await server.awaitPhoneReceipt(scenario == .wrongMac ? other : peer, secret: secret)
+                confirmed = true
+                if scenario != .noReady { try await server.send(PairEvent.ready) }
+            } catch {
+                #expect(scenario != .success && scenario != .noReady)
+            }
+            server.close()
+            #expect(confirmed == (scenario == .success || scenario == .noReady))
+            await phone.value
+        }
+    }
+
     @Test func encryptedLoopback() async throws { try await loopback(matching: true) }
     @Test func codeMatches() async throws { try await loopback(matching: true, manual: true) }
     @Test func codeMismatch() async throws { try await loopback(matching: false, manual: true) }

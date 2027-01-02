@@ -1256,6 +1256,7 @@
 "devices.install" = "用相機掃碼下載行動版，安裝後打開 PasteMemo。";
 "devices.download" = "下載 App";
 "devices.pair" = "配對手機";
+"devices.unconfirmed" = "未收到行動裝置的配對確認，請重新配對。";
 "devices.expired" = "配對碼已過期，請重新配對。";
 "devices.scan" = "在行動版選取上方的 Mac，也可以掃描 QR 碼或輸入配對碼。";
 "devices.cancel" = "取消";
