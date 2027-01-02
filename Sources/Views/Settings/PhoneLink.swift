@@ -48,9 +48,9 @@ import CoreImage.CIFilterBuiltins
         do {
             listeners.removeValue(forKey: device.id)?.cancel()
             active.removeValue(forKey: device.id)?.close()
-            try TransferDesk.shared.revoke(device.id)
             try PairVault.erase(device.id)
             try update(devices.filter { $0.id != device.id })
+            try TransferDesk.shared.revoke(device.id)
         } catch { problem = error.localizedDescription }
     }
 

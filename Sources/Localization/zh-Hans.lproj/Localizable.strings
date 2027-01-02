@@ -1250,3 +1250,5 @@
 "files.invalid" = "无法校验文件，请检查原文件和保存位置。";
 "files.offline" = "无法连接设备，请检查局域网连接。";
 "files.unknown" = "传输中断，请重试。";
+"files.cancel" = "取消传输";
+"files.cancelled" = "已取消";

@@ -187,6 +187,26 @@ final class TransferWriter {
         }
     }
 
+    /// Cancel only a local checkpoint's original staging inode. Never unlink the final name.
+    static func discard(item: TransferItem, destination: URL, journal: URL) throws {
+        let saved = try JSONDecoder().decode(Marker.self, from: Data(contentsOf: journal))
+        guard saved.item == item, saved.staging.hasPrefix(".pastememo-"),
+              saved.staging.hasSuffix(".part"), !saved.staging.contains("/"), !saved.staging.contains("\0")
+        else { throw TransferFault.mismatchedJob }
+        let parent = open(destination.path, O_DIRECTORY | O_NOFOLLOW | O_RDONLY | O_CLOEXEC)
+        guard parent >= 0 else { throw ioError() }
+        defer { close(parent) }
+        var info = stat()
+        guard fstat(parent, &info) == 0, info.st_dev == saved.volume, info.st_ino == saved.directory
+        else { throw TransferFault.mismatchedJob }
+        if fstatat(parent, saved.staging, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+            guard info.st_mode & S_IFMT == S_IFREG, info.st_dev == saved.volume,
+                  info.st_ino == saved.inode, info.st_nlink == 1 else { throw TransferFault.damagedFile }
+            guard unlinkat(parent, saved.staging, 0) == 0 else { throw ioError() }
+        } else if errno != ENOENT { throw ioError() }
+        try FileManager.default.removeItem(at: journal)
+    }
+
     func receive(_ block: TransferBlock) throws {
         let count = try TransferBlock.count(at: verified, total: marker.item.size)
         guard !delivered, block.session == session, block.offset == verified, count > 0,
@@ -223,6 +243,7 @@ final class TransferWriter {
               fstatat(parent, marker.staging, &info, AT_SYMLINK_NOFOLLOW) == 0,
               info.st_dev == marker.volume, info.st_ino == marker.inode,
               info.st_size == verified, info.st_nlink == 1 else { throw TransferFault.damagedFile }
+        try Task.checkCancellation()
         guard renameatx_np(parent, marker.staging, parent, marker.item.name, UInt32(RENAME_EXCL)) == 0
         else { throw ioError() }
         delivered = true

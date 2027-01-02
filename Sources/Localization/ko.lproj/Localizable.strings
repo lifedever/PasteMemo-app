@@ -1304,3 +1304,5 @@
 "files.invalid" = "파일을 확인할 수 없습니다. 원본과 저장 위치를 확인하세요.";
 "files.offline" = "연결할 수 없습니다. 로컬 네트워크를 확인하세요.";
 "files.unknown" = "전송이 중단되었습니다. 다시 시도하세요.";
+"files.cancel" = "전송 취소";
+"files.cancelled" = "취소됨";

@@ -187,7 +187,26 @@ struct PairStreamTests {
         #expect(sent.bookmark == nil && received.bookmark == nil)
         #expect(sent.digest != nil && sent.digest == received.digest)
         #expect(try Data(contentsOf: destination.appending(path: "sample.bin")) == bytes)
+        // Restore only the sender's pre-ack state. The receiver must answer
+        // from its durable receipt even if the user has moved the completed file.
+        var interrupted = upload ? sent : received
+        interrupted.state = .ready
+        interrupted.bookmark = original.bookmark
+        let senderRoot = upload ? phoneRoot : macRoot
+        try PropertyListEncoder().encode([interrupted]).write(to: senderRoot.appending(path: "jobs.plist"))
+        let moved = root.appending(path: "moved")
+        try FileManager.default.moveItem(at: destination.appending(path: "sample.bin"), to: moved)
+        let restored = await TransferDesk(root: senderRoot)
+        try await exchange(upload ? restored : client, upload ? server : restored, peer: peer,
+                           job: upload ? interrupted : sent)
+        #expect(await restored.jobs.first?.state == .done)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+        try FileManager.default.moveItem(at: moved, to: destination.appending(path: "sample.bin"))
         try await client.revoke(peer)
+        do {
+            _ = try await client.register(original.offer, from: peer)
+            Issue.record("A delayed inventory must not recreate a revoked job")
+        } catch TransferFault.mismatchedJob {}
         #expect(await TransferDesk(root: phoneRoot).jobs.isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path) == ["sample.bin"])
     }

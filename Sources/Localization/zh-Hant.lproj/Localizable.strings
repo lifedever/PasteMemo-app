@@ -1262,3 +1262,5 @@
 "files.invalid" = "無法驗證檔案，請檢查原始檔案和儲存位置。";
 "files.offline" = "無法連接裝置，請檢查區域網路連線。";
 "files.unknown" = "傳輸中斷，請重試。";
+"files.cancel" = "取消傳輸";
+"files.cancelled" = "已取消";

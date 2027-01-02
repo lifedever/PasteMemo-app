@@ -1306,3 +1306,5 @@ Usa %@ para pegar uno por uno.";
 "files.invalid" = "No se pudo verificar el archivo. Comprueba el origen y el destino.";
 "files.offline" = "No se pudo conectar. Comprueba la red local.";
 "files.unknown" = "Transferencia interrumpida. Inténtalo de nuevo.";
+"files.cancel" = "Cancelar transferencia";
+"files.cancelled" = "Cancelado";

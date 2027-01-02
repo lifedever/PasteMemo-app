@@ -25,7 +25,7 @@ struct FileJobRow: View {
     let resume: () -> Void
     let report: (String) -> Void
     private var count: UInt64? { desk.progress[job.id] }
-    private var finished: Bool { job.state == .done || job.state == .declined }
+    private var finished: Bool { job.state == .done || job.state == .declined || job.state == .cancelled }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -41,7 +41,7 @@ struct FileJobRow: View {
                     Text(count == job.offer.size ? transferText("verify") : size(count) + " / " + size(job.offer.size))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 } else {
-                    Text(size(job.offer.size) + " · " + transferText(job.state.rawValue))
+                    Text(size(job.offer.size) + " · " + transferText(status))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let issue = desk.issues[job.id], !finished {
@@ -68,6 +68,19 @@ struct FileJobRow: View {
                 }
             }
         }.padding(.vertical, 6)
+            .contextMenu {
+                if count == nil && !finished {
+                    Button(role: .destructive) { change(.cancelled) } label: {
+                        Label(transferText("cancel"), systemImage: "xmark.circle")
+                    }
+                }
+            }
+    }
+
+    private var status: String {
+        if job.state == .waiting && job.outgoing { return "ready" }
+        if job.state == .ready && !job.outgoing { return "waiting" }
+        return job.state.rawValue
     }
 
     private func size(_ bytes: UInt64) -> String {

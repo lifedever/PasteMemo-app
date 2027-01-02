@@ -39,10 +39,10 @@ import AVFoundation
     func remove(_ peer: PairedDevice) throws {
         if destination == peer.id { sendingLink?.close() }
         if filePeer == peer.id { fileLink?.close() }
-        try TransferDesk.shared.revoke(peer.id)
         try PairVault.erase(peer.id)
         try store(known.filter { $0.id != peer.id })
         if selected == peer.id { selected = nil }
+        try TransferDesk.shared.revoke(peer.id)
     }
 
     @Published private(set) var filePeer: UUID?

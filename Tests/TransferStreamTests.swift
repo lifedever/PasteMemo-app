@@ -99,4 +99,28 @@ struct TransferStreamTests {
             }
         }
     }
+
+    @Test func discardNeverTouchesFinalOrForeignFile() throws {
+        try exercise(9) { _, dir, journal, item, _ in
+            let fm = FileManager.default
+            let final = dir.appending(path: item.name)
+            try Data([123]).write(to: final)
+            _ = try TransferWriter(item: item, destination: dir, journal: journal, session: UUID())
+            let part = try #require(try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+                .first { $0.pathExtension == "part" })
+            let moved = dir.appending(path: "moved")
+            try fm.moveItem(at: part, to: moved)
+            try Data([42]).write(to: part)
+            #expect(throws: TransferFault.damagedFile) {
+                try TransferWriter.discard(item: item, destination: dir, journal: journal)
+            }
+            #expect(try Data(contentsOf: part) == Data([42]))
+            try fm.removeItem(at: part)
+            try fm.moveItem(at: moved, to: part)
+            try TransferWriter.discard(item: item, destination: dir, journal: journal)
+            #expect(!fm.fileExists(atPath: part.path))
+            #expect(!fm.fileExists(atPath: journal.path))
+            #expect(try Data(contentsOf: final) == Data([123]))
+        }
+    }
 }

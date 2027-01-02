@@ -19,7 +19,7 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
     let offer: FileOffer
     let source: SourceVersion?
     var bookmark: Data?
-    enum State: String, Codable { case waiting, ready, paused, declined, done }
+    enum State: String, Codable { case waiting, ready, paused, declined, cancelled, done }
     var state: State
     var digest: Data?
     var outgoing: Bool { source != nil }
@@ -43,6 +43,7 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
     @Published private(set) var progress: [UUID: UInt64] = [:]
     @Published private(set) var issues: [UUID: String] = [:]
     @Published private(set) var storageIssue: String?
+    private var revoked = Set<UUID>()
     private var running = [UUID: (PairStream, Task<Void, Error>)]()
 
     init(root: URL) {
@@ -71,6 +72,7 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
     }
 
     @discardableResult func send(_ urls: [URL], to peer: UUID) throws -> [FileJob] {
+        guard !revoked.contains(peer) else { throw TransferFault.mismatchedJob }
         let pending = try urls.map { url in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -85,6 +87,7 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
     }
 
     func register(_ offer: FileOffer, from peer: UUID) throws -> FileJob {
+        guard !revoked.contains(peer) else { throw TransferFault.mismatchedJob }
         try offer.check()
         if let known = jobs.first(where: { !$0.outgoing && $0.peer == peer && $0.offer.id == offer.id }) {
             guard known.offer == offer else { throw TransferFault.mismatchedJob }
@@ -115,10 +118,11 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
     }
 
     func set(_ state: FileJob.State, for job: FileJob) throws {
-        guard jobs.contains(job), job.state != .done, job.state != .declined else { throw TransferFault.mismatchedJob }
+        guard jobs.contains(job), job.state != .done, job.state != .declined, job.state != .cancelled else { throw TransferFault.mismatchedJob }
+        if state == .declined || state == .cancelled { try discard(job) }
         var item = job
         item.state = state
-        if state == .declined || state == .done { item.bookmark = nil }
+        if state == .declined || state == .cancelled || state == .done { item.bookmark = nil }
         try update(item)
         if state == .paused || state == .declined { stop(item.id) }
         issues[item.id] = nil
@@ -130,13 +134,31 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
         link.close()
     }
 
-    func revoke(_ peer: UUID) throws {
-        for job in items(for: peer) { stop(job.id) }
-        try save(jobs.filter { $0.peer != peer })
+    private func discard(_ job: FileJob) throws {
+        let journal = root.appending(path: job.id.uuidString)
+        guard !job.outgoing, job.state != .done, job.bookmark != nil,
+              FileManager.default.fileExists(atPath: journal.path) else { return }
+        let url = try job.resolve()
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let offer = job.offer
+        let item = TransferItem(peer: job.peer, task: offer.id, item: offer.id, revision: offer.revision,
+                                target: job.id, name: offer.name, size: offer.size)
+        try TransferWriter.discard(item: item, destination: url, journal: journal)
     }
+
+    func revoke(_ peer: UUID) throws {
+        revoked.insert(peer)
+        let old = items(for: peer)
+        for job in old { stop(job.id) }
+        try save(jobs.filter { $0.peer != peer })
+        for job in old where running[job.id] == nil { try discard(job) }
+    }
+
     // A response may be lost after the atomic rename. Replay the stored digest,
     // without reopening a user's completed file or handing out a second copy.
     func serve(_ command: FileCommand, peer: UUID, link: PairStream) async throws {
+        guard !revoked.contains(peer) else { throw TransferFault.mismatchedJob }
         let job: FileJob
         switch command {
         case .inventory:
@@ -164,7 +186,7 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
         }
         switch job.state {
         case .waiting, .paused: try await link.send(FileDecision.waiting)
-        case .declined, .done: try await link.send(FileDecision.refused)
+        case .declined, .cancelled, .done: try await link.send(FileDecision.refused)
         case .ready:
             try await link.send(FileDecision.accepted)
             try await run(job, link: link)
@@ -249,6 +271,7 @@ struct FileJob: Codable, Identifiable, Equatable, Sendable {
                 try set(.done, for: current)
             }
         } catch {
+            if task.isCancelled, revoked.contains(job.peer) { try discard(job) }
             if !task.isCancelled {
                 issues[id] = transferMessage(error)
                 throw error

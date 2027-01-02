@@ -166,3 +166,5 @@
 "files.invalid" = "Could not verify the file. Check the original and the destination.";
 "files.offline" = "Could not reach the device. Check the local network.";
 "files.unknown" = "Transfer interrupted. Try again.";
+"files.cancel" = "Cancel Transfer";
+"files.cancelled" = "Cancelled";

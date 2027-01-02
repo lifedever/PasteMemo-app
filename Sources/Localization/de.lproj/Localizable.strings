@@ -1288,3 +1288,5 @@ Verwenden Sie %@ zum Einfügen.";
 "files.invalid" = "Datei konnte nicht geprüft werden. Quelle und Ziel prüfen.";
 "files.offline" = "Gerät nicht erreichbar. Lokales Netzwerk prüfen.";
 "files.unknown" = "Übertragung unterbrochen. Erneut versuchen.";
+"files.cancel" = "Übertragung abbrechen";
+"files.cancelled" = "Abgebrochen";

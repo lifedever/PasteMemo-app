@@ -1276,3 +1276,5 @@ Gunakan %@ untuk menempel satu per satu.";
 "files.invalid" = "File tidak dapat diverifikasi. Periksa sumber dan tujuan.";
 "files.offline" = "Tidak dapat terhubung. Periksa jaringan lokal.";
 "files.unknown" = "Transfer terputus. Coba lagi.";
+"files.cancel" = "Batalkan Transfer";
+"files.cancelled" = "Dibatalkan";
