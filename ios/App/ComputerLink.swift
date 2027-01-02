@@ -136,6 +136,8 @@ struct PairMac: View {
     @State private var comparison: String?
     @State private var expected: Data?
     @State private var attempt: UUID?
+    @State private var dialing: Task<Void, Never>?
+    @State private var foundMac = false
     @State private var waiting = false
 
     @State private var manual = false
@@ -154,7 +156,7 @@ struct PairMac: View {
                         confirmation(comparison)
                     } else if attempt != nil {
                         PairArt(accent: accent)
-                        ProgressView("pair.connecting")
+                        ProgressView(LocalizedStringKey(foundMac ? "pair.connecting" : "pair.finding"))
                     } else if manual {
                         manualEntry
                     } else if scanning {
@@ -339,6 +341,9 @@ struct PairMac: View {
 
     private func cancel() {
         attempt = nil
+        dialing?.cancel()
+        dialing = nil
+        foundMac = false
         stream?.close()
         stream = nil
         comparison = nil
@@ -363,17 +368,26 @@ struct PairMac: View {
         digits = code
         scanning = false
         issue = nil
-        Task {
+        dialing = Task {
             do {
                 let pin = fingerprint.map(ServerPin.fingerprint) ?? .inviteCode(code)
-                let connection = try await PairStream.connect(name: PairInvitation.service(for: code), pin: pin)
+                let connection = try await PairStream.connect(name: PairInvitation.service(for: code), pin: pin) {
+                    await MainActor.run { if attempt == token { foundMac = true } }
+                }
                 guard attempt == token else { connection.close(); return }
                 stream = connection
                 comparison = try connection.comparisonCode()
             } catch {
                 guard attempt == token else { return }
+                let message: String
+                switch error {
+                case PairFailure.localAccessDenied: message = String(localized: "pair.denied")
+                case PairFailure.notFound: message = String(localized: "pair.notFound")
+                case PairFailure.discoveryFailed: message = String(localized: "pair.discoveryFailed")
+                default: message = String(localized: "pair.handshake")
+                }
                 cancel()
-                issue = String(localized: "pair.failed")
+                issue = message
             }
         }
     }

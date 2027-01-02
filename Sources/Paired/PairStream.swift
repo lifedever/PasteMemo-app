@@ -3,7 +3,10 @@ import Network
 import CryptoKit
 import Security
 
-enum PairFailure: Error { case closed, unexpected, expired, oversized, noExporter }
+enum PairFailure: Error, Equatable {
+    case closed, unexpected, expired, oversized, noExporter
+    case notFound, localAccessDenied, discoveryFailed
+}
 
 /// A single TLS stream. Callers own one receive loop per stream and issue one send per frame.
 final class PairStream: Sendable {

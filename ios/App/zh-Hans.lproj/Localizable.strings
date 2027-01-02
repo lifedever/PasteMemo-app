@@ -168,3 +168,8 @@
 "files.unknown" = "传输中断，请重试。";
 "files.cancel" = "取消传输";
 "files.cancelled" = "已取消";
+"pair.finding" = "正在查找附近的 Mac…";
+"pair.notFound" = "未找到这台 Mac。请确认两台设备在同一局域网，且 Mac 上的配对码仍有效。";
+"pair.denied" = "请在系统设置中允许 PasteMemo 访问本地网络，然后重试。";
+"pair.discoveryFailed" = "无法搜索附近的设备。请检查无线局域网连接后重试。";
+"pair.handshake" = "已找到 Mac，但未能建立安全连接。请核对配对码，或重新扫码。";

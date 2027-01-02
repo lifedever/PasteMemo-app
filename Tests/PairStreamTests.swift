@@ -211,3 +211,14 @@ struct PairStreamTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path) == ["sample.bin"])
     }
 }
+
+extension PairStreamTests {
+    @Test func discoveryFiltersUnrelatedServicesAndExplainsAccessDenial() {
+        let target = NWEndpoint.service(name: "pm-join-12", type: PairStream.service, domain: "local.", interface: nil)
+        #expect(PairStream.matches(target, name: "pm-join-12"))
+        #expect(!PairStream.matches(target, name: "pm-join-21"))
+        #expect(!PairStream.matches(.hostPort(host: "localhost", port: .https), name: "localhost"))
+        #expect(PairStream.discoveryFailure(.dns(Int32(kDNSServiceErr_PolicyDenied))) == .localAccessDenied)
+        #expect(PairStream.discoveryFailure(.posix(.ENETDOWN)) == .discoveryFailed)
+    }
+}
