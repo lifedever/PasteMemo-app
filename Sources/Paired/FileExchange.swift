@@ -17,6 +17,7 @@ struct FileOffer: Codable, Equatable, Identifiable, Sendable {
 }
 
 enum FileExchange {
+    typealias SealHandler = @Sendable (Data) async throws -> Void
     typealias Progress = @Sendable (UInt64) async throws -> Void
 
     // One receiver-chosen session per connection. Acknowledgements advance
@@ -37,7 +38,8 @@ enum FileExchange {
     }
 
     static func send(_ offer: FileOffer, from url: URL, version: SourceVersion,
-                     over link: PairStream, progress: Progress) async throws {
+                     over link: PairStream,
+                     sealed: SealHandler = { _ in }, progress: Progress) async throws {
         do {
             try offer.check()
             let source = try TransferReader(localFile: url, matching: version)
@@ -58,6 +60,7 @@ enum FileExchange {
             }
             try Task.checkCancellation()
             let digest = try source.digest()
+            try await sealed(digest)
             try await link.send(Seal(session: resume.session, digest: digest))
             guard case .delivered(resume.session, digest) = try await link.receive(Reply.self)
             else { throw TransferFault.incomplete }
@@ -68,7 +71,8 @@ enum FileExchange {
     }
 
     static func receive(_ offer: FileOffer, from peer: UUID, to directory: URL,
-                        target: UUID, journal: URL, over link: PairStream, progress: Progress) async throws {
+                        target: UUID, journal: URL, over link: PairStream,
+                     sealed: SealHandler = { _ in }, progress: Progress) async throws {
         do {
             try offer.check()
             let session = UUID()
@@ -88,6 +92,7 @@ enum FileExchange {
             guard seal.session == session else { throw TransferFault.mismatchedJob }
             try Task.checkCancellation()
             try sink.finish(expected: seal.digest)
+            try await sealed(seal.digest)
             try await link.send(Reply.delivered(session, seal.digest))
         } catch {
             link.close()

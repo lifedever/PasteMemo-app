@@ -72,6 +72,7 @@ enum PairEvent: Codable, Sendable {
     case ready
     case copy(UUID, String, Bool)
     case copied(UUID)
+    case files(FileCommand)
     case refused
 }
 

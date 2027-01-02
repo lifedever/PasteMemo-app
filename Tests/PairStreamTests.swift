@@ -126,4 +126,69 @@ struct PairStreamTests {
         var values = [UInt64]()
         func append(_ bytes: UInt64) { values.append(bytes) }
     }
+
+    private func exchange(_ phone: TransferDesk, _ mac: TransferDesk, peer: UUID,
+                          job: FileJob? = nil) async throws {
+        try await loopback(matching: true) { client, server in
+            async let service: Void = {
+                guard case .files(let command) = try await server.receive(PairEvent.self) else { throw PairFailure.unexpected }
+                try await mac.serve(command, peer: peer, link: server)
+            }()
+            if let job { try await phone.request(job, peer: peer, link: client) }
+            else { _ = try await phone.refresh(peer: peer, link: client) }
+            try await service
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func pairedFileConsent(upload: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let destination = root.appending(path: "receive")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appending(path: "sample.bin")
+        let bytes = Data(repeating: 8, count: TransferBlock.limit + 17)
+        try bytes.write(to: input)
+        let macRoot = root.appending(path: "mac")
+        let phoneRoot = root.appending(path: "phone")
+        let phone = await TransferDesk(root: phoneRoot)
+        let mac = await TransferDesk(root: macRoot)
+        let peer = UUID()
+        let original = try await (upload ? phone : mac).send([input], to: peer)[0]
+        try await exchange(phone, mac, peer: UUID())
+        #expect(await phone.jobs.count == (upload ? 1 : 0))
+        try await exchange(phone, mac, peer: peer, job: upload ? original : nil)
+        let receiver = upload ? mac : phone
+        let pending = try #require(await receiver.jobs.first)
+        #expect(pending.state == .waiting)
+        #expect(pending.bookmark == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+        var altered = FileOffer(id: pending.offer.id, revision: UUID(), name: "other.bin", size: 0)
+        do {
+            _ = try await receiver.register(altered, from: peer)
+            Issue.record("Must reject another revision under the same grant")
+        } catch TransferFault.mismatchedJob {}
+        altered = FileOffer(id: UUID(), revision: UUID(), name: "../other", size: 0)
+        do {
+            _ = try await receiver.register(altered, from: peer)
+            Issue.record("Must not accept a path")
+        } catch TransferFault.invalidName {}
+        let accepted = try await receiver.accept(pending, in: destination)
+        try await receiver.set(.paused, for: accepted)
+        let paused = try #require(await receiver.jobs.first)
+        try await receiver.set(.ready, for: paused)
+        let client = await TransferDesk(root: phoneRoot)
+        let server = await TransferDesk(root: macRoot)
+        let next = try #require(await client.jobs.first)
+        try await exchange(client, server, peer: peer, job: next)
+        let sent = try #require(await client.jobs.first)
+        let received = try #require(await server.jobs.first)
+        #expect(sent.state == .done && received.state == .done)
+        #expect(sent.bookmark == nil && received.bookmark == nil)
+        #expect(sent.digest != nil && sent.digest == received.digest)
+        #expect(try Data(contentsOf: destination.appending(path: "sample.bin")) == bytes)
+        try await client.revoke(peer)
+        #expect(await TransferDesk(root: phoneRoot).jobs.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path) == ["sample.bin"])
+    }
 }
