@@ -49,7 +49,10 @@ def stage(site, assets, meta):
 
     feed = new if role == "successor" else old
     prior = json.loads(feed.read_text())
-    if rank < order(prior["version"]):
+    stable = order(prior["version"])
+    if role == "successor" and not beta and stable[0][0] == 1 and version != "2.0.0":
+        raise ValueError("The first personal-team stable release must be 2.0.0")
+    if rank < stable:
         raise ValueError("Outdated feed version")
     if beta and "beta" in prior and rank < order(prior["beta"]["version"]):
         raise ValueError("Outdated beta version")

@@ -40,6 +40,18 @@ class FeedMigration(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.publish("successor", "1.21.5")
 
+    def test_first_personal_stable_is_exactly_2_0_0(self):
+        self.publish("bridge", "1.21.4")
+        self.publish("successor", "2.0.0-beta.1")
+        before = self.current.read_bytes()
+        with self.assertRaises(ValueError):
+            self.publish("successor", "2.0.1")
+        self.assertEqual(before, self.current.read_bytes())
+        self.assertFalse((self.site / "downloads/releases").exists())
+        self.publish("successor", "2.0.0")
+        self.publish("successor", "2.0.1")
+        self.assertEqual(json.loads(self.current.read_text())["version"], "2.0.1")
+
     def test_bridge_stays_available(self):
         self.publish("bridge", "1.21.4")
         frozen = self.legacy.read_bytes()
