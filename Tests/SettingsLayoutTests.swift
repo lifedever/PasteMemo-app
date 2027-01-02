@@ -201,3 +201,18 @@ struct SettingsLayoutTests {
         #expect(!SettingsCategory.general.matches("unrelated-search-6Q"))
     }
 }
+extension SettingsLayoutTests {
+    @Test func mobileSidebarFitsWithAutomationAndKeepsSmallWindowsScrollable() {
+        for groups in [[5, 3, 3, 2], [5, 2, 3, 2]] {
+            for height: CGFloat in [660, 700, 701, 754] {
+                let metrics = SidebarMetrics(height: height, groups: groups)
+                #expect(metrics.reserved + metrics.row * CGFloat(groups.reduce(0, +)) <= height)
+            }
+            let small = SidebarMetrics(height: 420, groups: groups)
+            #expect(small.row >= 29)
+        }
+        for term in ["iCloud", "Tailscale", L10n.tr("devices.direct"), L10n.tr("devices.download")] {
+            #expect(SettingsCategory.mobileDevices.matches(term))
+        }
+    }
+}

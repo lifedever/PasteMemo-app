@@ -1280,10 +1280,18 @@
 "studio.toShelf" = "선반으로 전환";
 "studio.toWindow" = "윈도우로 전환";
 
-"devices.title" = "파일 주고받기";
+"devices.methods" = "동기화 방법";
+"devices.direct" = "직접 동기화";
+"devices.direct.hint" = "두 기기가 온라인일 때 로컬 네트워크 또는 Tailscale로 동기화합니다.";
+"devices.cloud" = "iCloud 동기화";
+"devices.cloud.hint" = "같은 Apple 계정으로 동기화합니다. 두 기기가 동시에 온라인일 필요는 없습니다.";
+"devices.check" = "iCloud 확인";
+"devices.files" = "두 방법 모두 파일 전송을 지원합니다.";
+"devices.cloud.available" = "iCloud를 사용할 수 있습니다. 동기화가 꺼져 있습니다.";
+"devices.cloud.login" = "시스템 설정에서 Apple 계정에 로그인하세요.";
+"devices.cloud.unavailable" = "iCloud를 사용할 수 없습니다. 계정과 네트워크를 확인하세요.";
 "settings.mobileDevices" = "모바일 기기";
 "devices.paired" = "페어링된 기기";
-"devices.network" = "파일을 전송하려면 두 기기를 같은 로컬 네트워크에 연결하세요.";
 "devices.features" = "iPhone에서 텍스트와 이미지를 저장하고 키보드로 자주 쓰는 문구를 입력하세요.";
 "devices.preview" = "iPhone 앱은 테스트 중이며 아직 다운로드할 수 없습니다. 스캔하면 웹사이트가 열립니다.";
 "devices.install" = "iPhone 카메라로 스캔하여 설치한 후 PasteMemo를 여세요.";

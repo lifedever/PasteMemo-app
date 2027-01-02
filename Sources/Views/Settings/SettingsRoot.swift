@@ -237,7 +237,7 @@ extension SettingsCategory {
                      "backup.webdav.url", "dataPorter.importExport", "dataPorter.encrypt", "storage.autoClean", "storage.optimize"]
         case .mobileDevices:
             if "iPhone iPad".localizedCaseInsensitiveContains(query) { return true }
-            keys += ["devices.features", "devices.download", "devices.title", "devices.pair", "devices.scan", "devices.paired", "devices.network", "files.choose"]
+            keys += ["devices.features", "devices.download", "devices.direct", "devices.direct.hint", "devices.cloud", "devices.methods", "devices.pair", "devices.scan", "devices.paired", "devices.files", "files.choose"]
         case .appearance: keys += SettingsAccent.allCases.map { "settings.accent." + $0.rawValue }
         case .shortcuts: keys.append("relay.settings.pasteKey")
         case .about: keys += ["settings.aboutApp", "about.help", "about.license", "about.website", "menu.reportIssue"]
@@ -261,6 +261,10 @@ private struct SettingsSidebar: View {
 
     private var query: String { nav.search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private var metrics: SidebarMetrics {
+        SidebarMetrics(height: layout.height, groups: SettingsCategory.sidebarGroups.map(\.count))
+    }
+
     private var results: [[SettingsCategory]] {
         SettingsCategory.sidebarGroups.map { group in group.filter { $0.matches(query) } }
             .filter { !$0.isEmpty }
@@ -272,14 +276,14 @@ private struct SettingsSidebar: View {
             WindowDragArea().frame(height: layout.short ? 44 : 51)
             searchField.padding(.horizontal, 1).padding(.bottom, layout.short ? 9 : 13)
             ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical) {
                     VStack(spacing: 0) {
                         ForEach(groups, id: \.self) { group in
                             if group != groups.first {
                                 Rectangle().fill(palette.hairline).frame(height: 1)
-                                    .padding(.vertical, layout.short ? 6 : 9).padding(.horizontal, 10)
+                                    .padding(.vertical, metrics.separator).padding(.horizontal, 10)
                             }
-                            VStack(spacing: 2) {
+                            VStack(spacing: metrics.spacing) {
                                 ForEach(group) { row($0).id($0) }
                             }
                         }
@@ -398,11 +402,11 @@ private struct SettingsSidebar: View {
             .font(.system(size: 14, weight: selected ? .semibold : .medium))
             .foregroundStyle(palette.ink)
             .padding(.horizontal, 9)
-            .padding(.vertical, layout.short ? 4 : 6)
-            .frame(minHeight: about ? 55 : (layout.short ? 34 : 37))
+            .padding(.vertical, max(2, (metrics.row - 24) / 2))
+            .frame(minHeight: about ? 55 : metrics.row)
             .contentShape(Rectangle())
             .background {
-                SidebarHighlight(category: category, selected: nav.selection, compact: layout.short, accent: accent)
+                SidebarHighlight(category: category, selected: nav.selection, stride: metrics.row + metrics.spacing, accent: accent)
                 if !selected && hovered == category {
                     RoundedRectangle(cornerRadius: 13).fill(palette.ghost)
                 }
@@ -446,7 +450,7 @@ struct SettingsBackdrop: NSViewRepresentable {
 private struct SidebarHighlight: View {
     let category: SettingsCategory
     let selected: SettingsCategory
-    let compact: Bool
+    let stride: CGFloat
     let accent: SettingsAccent
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var travel: CGFloat = 0
@@ -471,7 +475,7 @@ private struct SidebarHighlight: View {
             guard new == category, !reduce else { return }
             let order = SettingsCategory.sidebarGroups.flatMap { $0 } + [.about]
             if let from = order.firstIndex(of: old), let to = order.firstIndex(of: new) {
-                travel = min(54, max(-54, CGFloat(from - to) * (compact ? 36 : 39)))
+                travel = min(54, max(-54, CGFloat(from - to) * stride))
                 pulse.toggle()
             }
         }

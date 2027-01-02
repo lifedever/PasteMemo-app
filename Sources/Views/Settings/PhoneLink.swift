@@ -205,8 +205,8 @@ struct PhoneLinkSettings: View {
 
     var body: some View {
         SettingsPage {
-            if link.invitation == nil { MobileAppBanner(offer: .current) }
-            pairing
+            if link.invitation != nil { pairing }
+            else { DeviceSyncChoices(invite: link.invite) }
             if let message = desk.storageIssue { Text(message).foregroundStyle(.secondary) }
             if let message = link.problem { Text(message).foregroundStyle(.secondary) }
             if !link.devices.isEmpty {
@@ -219,6 +219,7 @@ struct PhoneLinkSettings: View {
                     }
                 }
             }
+            if link.invitation == nil { MobileAppBanner(offer: .current) }
         }
         .tint(accent.color)
         .fileImporter(isPresented: Binding(get: { sendingTo != nil }, set: { _ in }),
@@ -284,20 +285,6 @@ struct PhoneLinkSettings: View {
                 }
                 .padding(18).frame(maxWidth: .infinity)
                 .background(accent.color.opacity(0.075), in: .rect(cornerRadius: 16))
-            } else {
-                HStack(spacing: 12) {
-                    Image(systemName: "laptopcomputer.and.iphone").font(.title)
-                        .foregroundStyle(accent.color).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.tr("devices.title")).font(.headline)
-                        Text(L10n.tr("devices.network")).font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    Button { link.invite() } label: {
-                        Label(L10n.tr("devices.pair"), systemImage: "qrcode")
-                    }.controlSize(.large).buttonStyle(.borderedProminent).fixedSize()
-                }
             }
         }
     }

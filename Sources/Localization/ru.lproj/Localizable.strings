@@ -1252,10 +1252,18 @@
 "studio.toShelf" = "Переключить на панель";
 "studio.toWindow" = "Переключить на окно";
 
-"devices.title" = "Отправка и получение файлов";
+"devices.methods" = "Способ синхронизации";
+"devices.direct" = "Напрямую";
+"devices.direct.hint" = "Оба устройства должны быть в сети. Используйте локальную сеть или Tailscale.";
+"devices.cloud" = "Через iCloud";
+"devices.cloud.hint" = "С одной учётной записью Apple устройства могут выходить в сеть в разное время.";
+"devices.check" = "Проверить iCloud";
+"devices.files" = "Оба способа поддерживают передачу файлов.";
+"devices.cloud.available" = "iCloud доступен. Синхронизация выключена.";
+"devices.cloud.login" = "Войдите в учётную запись Apple в Системных настройках.";
+"devices.cloud.unavailable" = "iCloud недоступен. Проверьте учётную запись и сеть.";
 "settings.mobileDevices" = "Мобильные устройства";
 "devices.paired" = "Связанные устройства";
-"devices.network" = "Для передачи файлов подключите оба устройства к одной локальной сети.";
 "devices.features" = "Сохраняйте текст и изображения на iPhone и вставляйте фразы с клавиатуры.";
 "devices.preview" = "Приложение для iPhone пока проходит тестирование. Отсканируйте код, чтобы перейти на сайт.";
 "devices.install" = "Отсканируйте код камерой iPhone и откройте PasteMemo после установки.";

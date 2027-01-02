@@ -1226,10 +1226,18 @@
 "studio.toShelf" = "Switch to shelf";
 "studio.toWindow" = "Switch to window";
 
-"devices.title" = "Send and Receive Files";
+"devices.methods" = "Sync options";
+"devices.direct" = "Direct Sync";
+"devices.direct.hint" = "Sync records over your local network or Tailscale while both devices are online.";
+"devices.cloud" = "iCloud Sync";
+"devices.cloud.hint" = "Use the same Apple Account to sync records, even when one device is offline.";
+"devices.check" = "Check iCloud";
+"devices.files" = "Both options support file transfers between devices.";
+"devices.cloud.available" = "iCloud is available. Record sync is off.";
+"devices.cloud.login" = "Sign in to your Apple Account in System Settings.";
+"devices.cloud.unavailable" = "iCloud is unavailable. Check your account and network.";
 "settings.mobileDevices" = "Mobile Devices";
 "devices.paired" = "Paired Devices";
-"devices.network" = "Connect both devices to the same local network.";
 "devices.features" = "Save text and images on your phone and insert phrases from the keyboard.";
 "devices.preview" = "The iPhone app is in testing. Downloads aren’t public yet. Scan to visit our website.";
 "devices.install" = "Scan with your iPhone camera to download, then open PasteMemo.";

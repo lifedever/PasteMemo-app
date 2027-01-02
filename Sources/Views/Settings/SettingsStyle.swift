@@ -374,3 +374,23 @@ struct SettingsKeyCaps: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Reserve the drag area, search and fixed About button before fitting the
+/// category list. At the minimum row size only the categories scroll.
+struct SidebarMetrics {
+    let row: CGFloat
+    let separator: CGFloat
+    let spacing: CGFloat
+    let reserved: CGFloat
+
+    init(height: CGFloat, groups: [Int]) {
+        let count = groups.reduce(0, +)
+        let short = SettingsLayout(height: height).short
+        separator = height < 620 ? 2 : (short ? 4 : 8)
+        spacing = height < 620 ? 1 : 2
+        let chrome: CGFloat = 16 + 10 + 33 + 55 + 6 + (short ? 44 + 9 : 51 + 13)
+        let gaps = CGFloat(groups.count - 1) * (1 + 2 * separator) + CGFloat(count - groups.count) * spacing
+        reserved = chrome + gaps
+        row = max(29, min(short ? 34 : 37, floor((height - reserved - 6) / CGFloat(count))))
+    }
+}

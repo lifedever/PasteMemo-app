@@ -1238,10 +1238,18 @@
 "studio.toShelf" = "切換為貼邊列";
 "studio.toWindow" = "切換為視窗";
 
-"devices.title" = "與行動裝置互傳檔案";
+"devices.methods" = "同步方式";
+"devices.direct" = "直接同步";
+"devices.direct.hint" = "兩台裝置同時在線時，可透過區域網路或 Tailscale 直接同步記錄。";
+"devices.cloud" = "iCloud 同步";
+"devices.cloud.hint" = "使用相同的 Apple 帳號同步記錄，兩台裝置無須同時在線。";
+"devices.check" = "檢查 iCloud";
+"devices.files" = "兩種方式都支援裝置間互傳檔案。";
+"devices.cloud.available" = "iCloud 可用，尚未開啟記錄同步。";
+"devices.cloud.login" = "請在系統設定中登入 Apple 帳號。";
+"devices.cloud.unavailable" = "目前無法使用 iCloud，請檢查帳號和網路連線。";
 "settings.mobileDevices" = "行動裝置";
 "devices.paired" = "已配對的裝置";
-"devices.network" = "請將兩台裝置連上同一區域網路。";
 "devices.features" = "在手機上儲存文字和圖片，用鍵盤插入常用短語。";
 "devices.preview" = "iPhone 版正在測試，尚未開放下載。掃碼前往官網。";
 "devices.install" = "用 iPhone 相機掃碼下載，安裝後打開 PasteMemo。";

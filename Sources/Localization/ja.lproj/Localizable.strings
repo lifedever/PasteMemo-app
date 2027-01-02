@@ -1278,10 +1278,18 @@
 "studio.toShelf" = "シェルフに切り替える";
 "studio.toWindow" = "ウインドウに切り替える";
 
-"devices.title" = "ファイルを送受信";
+"devices.methods" = "同期方法";
+"devices.direct" = "直接同期";
+"devices.direct.hint" = "両方のデバイスがオンラインのときに、ローカルネットワークまたは Tailscale で同期します。";
+"devices.cloud" = "iCloud 同期";
+"devices.cloud.hint" = "同じ Apple Account で同期します。両方のデバイスを同時に接続する必要はありません。";
+"devices.check" = "iCloud を確認";
+"devices.files" = "どちらの方法でもファイルを送受信できます。";
+"devices.cloud.available" = "iCloud は利用可能です。同期はオフです。";
+"devices.cloud.login" = "システム設定で Apple Account にサインインしてください。";
+"devices.cloud.unavailable" = "iCloud を利用できません。アカウントとネットワークを確認してください。";
 "settings.mobileDevices" = "モバイルデバイス";
 "devices.paired" = "ペアリング済みのデバイス";
-"devices.network" = "ファイルを転送するには、両方のデバイスを同じネットワークに接続します。";
 "devices.features" = "iPhone にテキストや画像を保存し、キーボードから定型文を入力できます。";
 "devices.preview" = "iPhone 版はテスト中で、まだ公開されていません。スキャンすると公式サイトが開きます。";
 "devices.install" = "iPhone のカメラでコードを読み取り、インストール後に PasteMemo を開いてください。";
