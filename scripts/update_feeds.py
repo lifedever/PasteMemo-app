@@ -82,11 +82,25 @@ def stage(site, assets, meta):
         record = dict(prior, beta=record)
     elif role != "bridge" and "beta" in prior and order(prior["beta"]["version"]) > rank:
         record["beta"] = prior["beta"]
-    outputs = [feed]
+    payload = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
+    outputs = [(feed, payload)]
     if role == "bridge":
         current = json.loads(new.read_text()) if new.exists() else None
         if not current or order(current["version"]) < rank:
-            outputs.insert(0, new)
+            outputs.insert(0, (new, payload))
+        # Static links must still work when the legacy JSON is unreachable.
+        page = site / "migration/index.html"
+        start, end = "<!-- bridge-start -->", "<!-- bridge-end -->"
+        html = page.read_text()
+        if html.count(start) != 1 or html.count(end) != 1 or html.index(start) >= html.index(end):
+            raise ValueError("Missing migration download section")
+        links = ["<ul>"]
+        for arch, label in [("arm64", "Apple Silicon"), ("x86_64", "Intel")]:
+            url = record["downloads"][arch]
+            links.append(f'<li><a href="{url}">PasteMemo {version} · {label} (DMG)</a></li>')
+        links.append("</ul>")
+        content = "\n    ".join([html.split(start)[0] + start, *links, end + html.split(end)[1]])
+        outputs.insert(0, (page, content))
     for src, dest, info in copies:
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent) as folder:
@@ -95,9 +109,9 @@ def stage(site, assets, meta):
             if describe(staged) != info:
                 raise ValueError("Copy verification failed: " + dest.name)
             os.link(staged, dest)
-    for path in outputs:
-        temp = path.with_suffix(".json.tmp")
-        temp.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+    for path, content in outputs:
+        temp = path.with_suffix(path.suffix + ".tmp")
+        temp.write_text(content)
         temp.replace(path)
 
 

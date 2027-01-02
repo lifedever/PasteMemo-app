@@ -16,6 +16,9 @@ class FeedMigration(unittest.TestCase):
         self.assets.mkdir()
         self.legacy = self.site / "latest.json"
         self.current = self.site / "latest-v2.json"
+        self.help = self.site / "migration/index.html"
+        self.help.parent.mkdir()
+        self.help.write_text("instructions<!-- bridge-start -->empty<!-- bridge-end -->")
         self.legacy.write_text('{"version":"1.21.2","beta":{"version":"1.21.3-beta.2"}}')
 
     def publish(self, role, version, payload=b"test"):
@@ -51,6 +54,29 @@ class FeedMigration(unittest.TestCase):
         self.publish("successor", "2.0.0")
         self.publish("successor", "2.0.1")
         self.assertEqual(json.loads(self.current.read_text())["version"], "2.0.1")
+
+    def test_manual_download_survives_missing_feed(self):
+        self.publish("bridge", "1.21.4")
+        self.publish("successor", "2.0.0")
+        self.publish("bridge", "1.21.5")
+        self.publish("bridge", "1.21.5")
+        downloads = json.loads(self.legacy.read_text())["downloads"]
+        self.assertEqual(json.loads(self.current.read_text())["version"], "2.0.0")
+        self.legacy.unlink()
+        html = self.help.read_text()
+        self.assertTrue(html.startswith("instructions"))
+        self.assertNotIn("1.21.4", html)
+        for url in downloads.values():
+            self.assertEqual(html.count('href="' + url + '"'), 1)
+            self.assertTrue((self.site / url.split("/PasteMemo/")[1]).is_file())
+
+    def test_incomplete_help_template_leaves_feeds_untouched(self):
+        self.help.write_text("no download section")
+        before = self.legacy.read_bytes()
+        with self.assertRaises(ValueError):
+            self.publish("bridge", "1.21.4")
+        self.assertEqual(before, self.legacy.read_bytes())
+        self.assertFalse(self.current.exists())
 
     def test_bridge_stays_available(self):
         self.publish("bridge", "1.21.4")

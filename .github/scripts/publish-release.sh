@@ -61,7 +61,7 @@ case "$(jq -r '.distribution // "legacy"' "$META")" in
 esac
 python3 "$FEEDS" "$SITE_DIR" "$WORK/assets" "$META"
 git add latest.json downloads/
-if [[ -f latest-v2.json ]]; then git add latest-v2.json; fi
+if [[ -f latest-v2.json ]]; then git add latest-v2.json migration/index.html; fi
 if git diff --cached --quiet; then
     echo "   site repo: no changes to commit"
 else
