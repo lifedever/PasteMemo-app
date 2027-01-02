@@ -3,10 +3,14 @@ import SwiftData
 import UniformTypeIdentifiers
 
 @main struct MobileApp: App {
+    @AppStorage("appearanceMode") private var theme = MobileTheme.system
+    @AppStorage("settingsAccent") private var accent = MobileAccent.orange
+    @Environment(\.colorScheme) private var systemScheme
     var body: some Scene {
         WindowGroup {
             switch Library.container {
-            case .success(let container): Home().modelContainer(container).tint(.orange)
+            case .success(let container): Home().modelContainer(container).tint(accent.ink(theme.scheme ?? systemScheme))
+                    .preferredColorScheme(theme.scheme)
             case .failure(let error):
                 ContentUnavailableView("store.failure", systemImage: "exclamationmark.triangle",
                                        description: Text(error.localizedDescription))
@@ -16,11 +20,12 @@ import UniformTypeIdentifiers
 }
 
 private enum SectionID: String, CaseIterable {
-    case history, favorites, transfer
+    case history, pinned, transfer, search
     var icon: String {
         switch self {
         case .history: "doc.on.clipboard"
-        case .favorites: "star"
+        case .pinned: "pin"
+        case .search: "magnifyingglass"
         case .transfer: "arrow.up.arrow.down"
         }
     }
@@ -32,6 +37,8 @@ private struct Draft: Identifiable {
     var text = ""
     var group = ""
     var phrase = false
+    var pinned = false
+    var localOnly = false
     var showInKeyboard = false
 }
 
@@ -39,7 +46,11 @@ private struct Home: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var phase
     @Query(sort: \Record.created, order: .reverse) private var records: [Record]
+    @Query(sort: \MobileGroup.position) private var storedGroups: [MobileGroup]
+    @State private var creatingGroup = false
+    @State private var groupName = ""
     @State private var tab = SectionID.history
+    @State private var keyboard = KeyboardAccess()
     @State private var settings = false
     @State private var error: String?
     @State private var draft: Draft?
@@ -59,8 +70,8 @@ private struct Home: View {
         .onChange(of: phase, initial: true) { _, current in
             if current == .active { reload() }
         }
-        .onChange(of: tab) { _, _ in search = ""; filter = ""; source = ""; group = ""; today = false }
-        .sheet(item: $draft) { value in Editor(draft: value, save: save) }
+        .onChange(of: tab) { _, _ in search = ""; clearFilter(); today = false }
+        .sheet(item: $draft) { value in Editor(draft: value, groups: groups, save: save) }
         .sheet(isPresented: $settings) { preferences }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
             attempt {
@@ -76,6 +87,20 @@ private struct Home: View {
                 }
             }
         }
+        .alert("new.group", isPresented: $creatingGroup) {
+            TextField("group", text: $groupName)
+            Button("cancel", role: .cancel) {}
+            Button("save") {
+                let name = groupName.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, !groups.contains(name) else { return }
+                attempt {
+                    context.insert(MobileGroup(name, position: storedGroups.count))
+                    try Library.save(context)
+                    clearFilter()
+                    group = name
+                }
+            }
+        }
         .alert("error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("ok") { error = nil }
         } message: { Text(error ?? "") }
@@ -83,7 +108,7 @@ private struct Home: View {
 
     @ViewBuilder private var navigation: some View {
         if #available(iOS 26.1, *) {
-            let pending = records.filter(\.waitingToSend)
+            let pending = records.filter { $0.deviceID == nil && $0.waitingToSend }
             tabs
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tabViewBottomAccessory(isEnabled: tab != .transfer && !pending.isEmpty) {
@@ -107,33 +132,68 @@ private struct Home: View {
         }
     }
 
-    private var tabs: some View {
-        TabView(selection: $tab) {
-            ForEach(SectionID.allCases, id: \.self) { page in
-                NavigationStack {
-                    list(page)
-                        .navigationTitle(LocalizedStringKey(page.rawValue))
-                        .toolbar {
-                            ToolbarItemGroup(placement: .topBarTrailing) {
-                                if page != .transfer {
-                                    Button("add", systemImage: "plus") {
-                                        draft = Draft(phrase: page == .favorites)
-                                    }
-                                }
-                                Button("settings", systemImage: "gearshape") { settings = true }
-                            }
-                        }
+    @ViewBuilder private var tabs: some View {
+        if #available(iOS 18, *) {
+            TabView(selection: $tab) {
+                Tab("history", systemImage: SectionID.history.icon, value: .history) { screen(.history) }
+                Tab("pinned", systemImage: SectionID.pinned.icon, value: .pinned) { screen(.pinned) }
+                Tab("transfer", systemImage: SectionID.transfer.icon, value: .transfer) { screen(.transfer) }
+                Tab("search", systemImage: SectionID.search.icon, value: .search, role: .search) { screen(.search) }
+            }
+        } else {
+            TabView(selection: $tab) {
+                ForEach(SectionID.allCases, id: \.self) { page in
+                    screen(page).tabItem { Label(LocalizedStringKey(page.rawValue), systemImage: page.icon) }.tag(page)
                 }
-                .tabItem { Label(LocalizedStringKey(page.rawValue), systemImage: page.icon) }
-                .tag(page)
             }
         }
     }
 
+    private func screen(_ page: SectionID) -> some View {
+        NavigationStack {
+            Group {
+                if page == .search {
+                    list(page).searchable(text: $search, prompt: "search")
+                } else { list(page) }
+            }
+            .navigationTitle(page == .search ? String(localized: "search") : "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if page != .search {
+                    ToolbarItem(placement: .topBarLeading) {
+                        if page == .transfer { Text("transfer").font(.headline) }
+                        else { Text(UIDevice.current.userInterfaceIdiom == .pad ? LocalizedStringKey("my.pad") : LocalizedStringKey("my.phone")).font(.title3.weight(.semibold)).lineLimit(1) }
+                    }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if page == .history || page == .search { filters }
+                    if page != .transfer {
+                        Button("add", systemImage: "plus") {
+                            draft = Draft(group: group, phrase: phrases, pinned: page == .pinned)
+                        }
+                    }
+                    Button("settings", systemImage: "gearshape") { settings = true }
+                }
+            }
+        }
+    }
+
+    private func clearFilter() {
+        group = ""; source = ""; filter = ""; phrases = false
+    }
+
+    private var local: [Record] { records.filter { $0.deviceID == nil } }
+    private var groups: [String] {
+        let stored = storedGroups.filter { $0.deviceID == nil }.map(\.name)
+        return stored + Set(local.map(\.group)).subtracting(stored + [""]).sorted()
+    }
+    private var appNames: [String] { Set(local.map { $0.sourceApp ?? "" }).sorted() }
+    private let types = ["text","image","link","color","code","file","document","video","audio","archive","application"]
+
     private func reload() {
         do { try Library.importShares(context); inboxIssue = nil }
         catch { inboxIssue = error.localizedDescription }
-        do { try Library.refreshKeyboard(context); keyboardIssue = nil }
+        do { keyboard = try Library.options(for: nil); try Library.refreshKeyboard(context); keyboardIssue = nil }
         catch { keyboardIssue = error.localizedDescription }
     }
 
@@ -143,33 +203,45 @@ private struct Home: View {
 
     private func save(_ value: Draft) {
         let row = value.record ?? Record(value.text)
-        draft = nil
         attempt {
             try Library.change(row, in: context) {
                 if value.record == nil { context.insert(row) }
                 row.text = value.text
                 row.group = value.group
                 row.phrase = value.phrase
-                row.onKeyboard = value.phrase && value.showInKeyboard
+                row.localOnly = value.localOnly
+                row.pinned = value.pinned
+                row.onKeyboard = !value.localOnly && !MobilePrivacy.excluded(value.text) && !MobilePrivacy.excluded(value.group) && (value.phrase || value.pinned) && value.showInKeyboard
+                if row.text.hasPrefix("https://") || row.text.hasPrefix("http://") { row.kind = "link" }
+                else if row.kind == "link" { row.kind = "text" }
             }
-            if value.phrase { phrases = true; tab = .favorites }
+            draft = nil
         }
     }
 
     private func visible(_ page: SectionID) -> [Record] {
-        records.filter { row in
-            switch page {
-            case .history: if row.phrase { return false }
-            case .favorites: if phrases ? !row.phrase : !row.favorite { return false }
-            case .transfer: return row.waitingToSend
-            }
-            return (search.isEmpty || row.text.localizedCaseInsensitiveContains(search) || row.group.localizedCaseInsensitiveContains(search))
-                && (group.isEmpty || row.group == group) && (filter.isEmpty || row.kind == filter)
-                && (source.isEmpty || row.source == source) && (!today || Calendar.current.isDateInToday(row.created))
+        local.filter { row in
+            if page == .transfer { return row.waitingToSend }
+            if page == .pinned { return row.pinned }
+            if phrases && !row.phrase { return false }
+            if !group.isEmpty && row.group != group { return false }
+            if !filter.isEmpty && row.kind != filter { return false }
+            if !source.isEmpty && source != ":" + (row.sourceApp ?? "") { return false }
+            if today && !Calendar.current.isDateInToday(row.created) { return false }
+            return page != .search || search.isEmpty || row.text.localizedCaseInsensitiveContains(search)
+                || row.group.localizedCaseInsensitiveContains(search)
         }.sorted { a, b in
             if a.pinned != b.pinned { return a.pinned }
-            return oldest ? a.created < b.created : a.created > b.created
+            return oldest ? a.created < b.created : (a.lastUsed ?? a.created) > (b.lastUsed ?? b.created)
         }
+    }
+
+    private var selection: String? {
+        if phrases { return String(localized: "phrases") }
+        if !group.isEmpty { return group }
+        if !filter.isEmpty { return NSLocalizedString(filter, comment: "") }
+        if !source.isEmpty { return source == ":" ? String(localized: "other") : String(source.dropFirst()) }
+        return nil
     }
 
     @ViewBuilder private func list(_ page: SectionID) -> some View {
@@ -189,48 +261,28 @@ private struct Home: View {
             }
         } else {
             List {
-                Section {
-                    if page == .favorites {
-                        Picker("favorites", selection: $phrases) {
-                            Text("favorites").tag(false)
-                            Text("phrases").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .onChange(of: phrases) { _, _ in filter = ""; group = ""; source = "" }
-                    } else {
-                        Picker("type", selection: $filter) {
-                            Text("all").tag("")
-                            ForEach(["text", "link", "image", "file"], id: \.self) {
-                                Text(LocalizedStringKey($0)).tag($0)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    HStack {
-                        PasteButton(payloadType: String.self) { values in
-                            if let first = values.first { draft = Draft(text: first, phrase: page == .favorites) }
-                        }
-                        Spacer()
-                        filters
+                if let selection, page != .pinned {
+                    Button { clearFilter() } label: {
+                        Label(selection, systemImage: "xmark.circle.fill").font(.subheadline)
                     }
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(.hidden)
-
                 if rows.isEmpty {
-                    ContentUnavailableView(LocalizedStringKey(page.rawValue + ".empty"), systemImage: page.icon)
-                        .listRowBackground(Color.clear)
-                } else if page == .favorites && phrases {
+                    ContentUnavailableView {
+                        Label(LocalizedStringKey(page.rawValue + ".empty"), systemImage: page.icon)
+                    } actions: {
+                        if page == .history {
+                            PasteButton(payloadType: String.self) { values in
+                                if let text = values.first { draft = Draft(text: text, group: group, phrase: phrases) }
+                            }.buttonBorderShape(.capsule)
+                        }
+                    }.listRowSeparator(.hidden)
+                } else if phrases && page == .history {
                     let shared = rows.filter(\.onKeyboard)
-                    let privateRows = rows.filter { !$0.onKeyboard }
+                    let others = rows.filter { !$0.onKeyboard }
                     if !shared.isEmpty { Section("keyboard.visible") { entries(shared) } }
-                    if !privateRows.isEmpty { Section("keyboard.other") { entries(privateRows) } }
-                } else {
-                    Section { entries(rows) }
-                }
-            }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+                    if !others.isEmpty { Section("keyboard.other") { entries(others) } }
+                } else { entries(rows) }
+            }.listStyle(.plain)
         }
     }
 
@@ -241,13 +293,12 @@ private struct Home: View {
             HStack(spacing: 12) {
                 NavigationLink { detail(row) } label: {
                     HStack(spacing: 12) {
-                        RecordIcon(row: row).accessibilityHidden(true)
+                        if row.image != nil || row.kind == "file" { RecordIcon(row: row).accessibilityHidden(true) }
                         VStack(alignment: .leading, spacing: 5) {
                             Text(row.text).font(.body).lineLimit(2)
                             HStack(spacing: 5) {
-                                if row.pinned { Label("pin", systemImage: "pin.fill").labelStyle(.iconOnly) }
-                                if row.favorite { Label("favorite", systemImage: "star.fill").labelStyle(.iconOnly) }
-                                if row.group.isEmpty { Text(LocalizedStringKey(row.source)) }
+                                if row.pinned { Image(systemName: "pin.fill").foregroundStyle(.tint).accessibilityLabel(Text("pin")) }
+                                if row.group.isEmpty { Text(LocalizedStringKey(row.kind)) }
                                 else { Text(row.group).lineLimit(1) }
                                 Text(row.created, style: .relative).lineLimit(1)
                             }.font(.caption).foregroundStyle(.secondary)
@@ -266,6 +317,7 @@ private struct Home: View {
                         } else {
                             UIPasteboard.general.string = row.text
                         }
+                        attempt { row.lastUsed = Date(); try Library.save(context) }
                         copied = row.id
                     } label: {
                         Label("copy", systemImage: copied == row.id ? "checkmark" : "doc.on.doc")
@@ -280,6 +332,11 @@ private struct Home: View {
                     }
                 }
             }
+            .swipeActions(edge: .leading) {
+                Button { changePin(row) } label: {
+                    Label(LocalizedStringKey(row.pinned ? "unpin" : "pin"), systemImage: row.pinned ? "pin.slash" : "pin")
+                }.tint(.accentColor)
+            }
             .swipeActions {
                 Button("delete", role: .destructive) {
                     attempt { try Library.change(row, in: context) { context.delete(row) } }
@@ -288,23 +345,47 @@ private struct Home: View {
         }
     }
 
+    private func changePin(_ row: Record) {
+        attempt {
+            try Library.change(row, in: context) {
+                row.pinned.toggle()
+                if !row.pinned && !row.phrase { row.onKeyboard = false }
+            }
+        }
+    }
+
     private var filters: some View {
         Menu {
-            Picker("type", selection: $filter) {
-                Text("all").tag("")
-                ForEach(["text","link","image","file"], id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
+            Button("all", systemImage: "tray.full") { clearFilter(); today = false }
+            Menu("types", systemImage: "square.grid.2x2") {
+                ForEach(types, id: \.self) { kind in
+                    let count = local.lazy.filter { $0.kind == kind }.count
+                    if count > 0 {
+                        Button { clearFilter(); filter = kind } label: {
+                            Text(LocalizedStringKey(kind)) + Text(verbatim: "  \(count)")
+                        }
+                    }
+                }
             }
-            Picker("source", selection: $source) {
-                Text("all").tag("")
-                ForEach(["local","share","shortcut"], id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
+            Menu("group", systemImage: "folder") {
+                ForEach(groups, id: \.self) { name in
+                    Button { clearFilter(); group = name } label: { Text(verbatim: "\(name)  \(local.filter { $0.group == name }.count)") }
+                }
+                Button("new.group", systemImage: "folder.badge.plus") { groupName = ""; creatingGroup = true }
             }
-            Picker("group", selection: $group) {
-                Text("all").tag("")
-                ForEach(Set(records.map(\.group)).subtracting([""]).sorted(), id: \.self) { Text($0).tag($0) }
+            Menu("apps", systemImage: "macbook") {
+                ForEach(appNames, id: \.self) { name in
+                    Button { clearFilter(); source = ":" + name } label: {
+                        let count = local.filter { ($0.sourceApp ?? "") == name }.count
+                        Text(verbatim: "\(name.isEmpty ? String(localized: "other") : name)  \(count)")
+                    }
+                }
             }
+            Button("phrases", systemImage: "keyboard") { clearFilter(); phrases = true }
+            Divider()
             Toggle("today", isOn: $today)
             Toggle("oldest", isOn: $oldest)
-        } label: { Label("filter", systemImage: "line.3.horizontal.decrease.circle") }
+        } label: { Label("filter", systemImage: "line.3.horizontal.decrease") }
     }
 
     private func detail(_ row: Record) -> some View {
@@ -320,16 +401,11 @@ private struct Home: View {
             }
             if row.kind == "text" || row.kind == "link" {
                 Button("edit") {
-                    draft = Draft(record: row, text: row.text, group: row.group, phrase: row.phrase, showInKeyboard: row.onKeyboard)
+                    draft = Draft(record: row, text: row.text, group: row.group, phrase: row.phrase, pinned: row.pinned, localOnly: row.localOnly, showInKeyboard: row.onKeyboard)
                 }
-                if !row.phrase { Button("make.phrase") { draft = Draft(text: row.text, group: row.group, phrase: true) } }
+                if !row.phrase { Button("make.phrase") { draft = Draft(record: row, text: row.text, group: row.group, phrase: true, pinned: row.pinned, localOnly: row.localOnly, showInKeyboard: row.onKeyboard) } }
             }
-            Button(LocalizedStringKey(row.favorite ? "unfavorite" : "favorite")) {
-                attempt { row.favorite.toggle(); try Library.save(context) }
-            }
-            Button(LocalizedStringKey(row.pinned ? "unpin" : "pin")) {
-                attempt { row.pinned.toggle(); try Library.save(context) }
-            }
+            Button(LocalizedStringKey(row.pinned ? "unpin" : "pin")) { changePin(row) }
             if row.kind == "file" && row.bookmark == nil { Text("file.reselect") }
             if row.waitingToSend {
                 Button("cancel.send") { attempt { row.waitingToSend = false; try Library.save(context) } }
@@ -337,20 +413,48 @@ private struct Home: View {
         }
     }
 
+    private func accessBinding(_ read: @escaping (KeyboardAccess) -> Bool,
+                               _ update: @escaping (inout KeyboardAccess, Bool) -> Void) -> Binding<Bool> {
+        Binding(get: { read(keyboard) }, set: { value in
+            var next = keyboard
+            update(&next, value)
+            do { try Library.setAccess(next, device: nil, context: context); keyboard = next; keyboardIssue = nil }
+            catch { keyboardIssue = error.localizedDescription }
+        })
+    }
+
+    private var keyboardSettings: some View {
+        Form {
+            Section {
+                Text("keyboard.help")
+                Toggle("keyboard.lastDay", isOn: accessBinding({ $0.recent }, { $0.recent = $1 }))
+            } footer: { Text("keyboard.scope") }
+            if !groups.isEmpty {
+                Section("group") {
+                    ForEach(groups, id: \.self) { name in
+                        Toggle(name, isOn: accessBinding({ $0.groupNames.contains(name) }, { access, enabled in
+                            if enabled { access.groupNames.insert(name) } else { access.groupNames.remove(name) }
+                        }))
+                    }
+                }
+            }
+            if let keyboardIssue { Text(keyboardIssue) }
+        }.navigationTitle("keyboard.settings").navigationBarTitleDisplayMode(.inline)
+    }
+
     private var preferences: some View {
         NavigationStack {
             Form {
                 Section("local") {
-                    LabeledContent("history", value: String(records.count))
+                    NavigationLink { MobileAppearance() } label: { Label("appearance", systemImage: "paintpalette") }
+                    NavigationLink { keyboardSettings } label: { Label("keyboard.settings", systemImage: "keyboard") }
+                    LabeledContent("history", value: String(local.count))
                     Text("local.privacy")
                 }
-                Section("phrases") {
-                    Text("keyboard.help")
-                    if let keyboardIssue { Text(keyboardIssue) }
-                }
                 if let inboxIssue { Section("share") { Text(inboxIssue) } }
+                if let keyboardIssue { Section("keyboard.settings") { Text(keyboardIssue) } }
                 Button("retry") { reload() }
-            }.navigationTitle("settings").toolbar { Button("done") { settings = false } }
+            }.navigationTitle("settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("done") { settings = false } }
         }
     }
 }
@@ -359,12 +463,12 @@ private struct RecordIcon: View {
     let row: Record
 
     private var style: (String, Color) {
-        if row.phrase { return ("text.bubble", row.onKeyboard ? .orange : .secondary) }
+        if row.phrase { return ("text.bubble", row.onKeyboard ? .accentColor : .secondary) }
         switch row.kind {
         case "file": return ("doc", .blue)
         case "link": return ("link", .green)
         case "image": return ("photo", .purple)
-        default: return ("text.alignleft", .orange)
+        default: return ("text.alignleft", .accentColor)
         }
     }
 
@@ -387,6 +491,7 @@ private struct RecordIcon: View {
 
 private struct Editor: View {
     @State var draft: Draft
+    let groups: [String]
     let save: (Draft) -> Void
     @Environment(\.dismiss) private var dismiss
     private var commit: some View {
@@ -398,15 +503,35 @@ private struct Editor: View {
         NavigationStack {
             Form {
                 TextEditor(text: $draft.text).frame(minHeight: 150)
-                TextField("group", text: $draft.group)
-                if draft.phrase { Toggle("keyboard.show", isOn: $draft.showInKeyboard) }
+                HStack {
+                    TextField("group", text: $draft.group)
+                    if !groups.isEmpty {
+                        Menu("group", systemImage: "folder") {
+                            ForEach(groups, id: \.self) { name in
+                                Button(name) { draft.group = name }
+                            }
+                        }.labelStyle(.iconOnly)
+                    }
+                }
+                PasteButton(payloadType: String.self) { if let text = $0.first { draft.text = text } }
+                Toggle("pin", isOn: $draft.pinned)
+                Toggle("phrase", isOn: $draft.phrase)
+                Toggle("private.item", isOn: $draft.localOnly)
+                if draft.phrase || draft.pinned {
+                    if draft.localOnly || MobilePrivacy.excluded(draft.text) || MobilePrivacy.excluded(draft.group) {
+                        Text("keyboard.blocked").foregroundStyle(.secondary)
+                    } else {
+                        Toggle("keyboard.show", isOn: $draft.showInKeyboard)
+                    }
+                }
             }
             .navigationTitle(LocalizedStringKey(draft.phrase ? "phrase" : "history"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if #available(iOS 26, *) {
-                        commit.buttonStyle(.glassProminent)
+                        commit.buttonStyle(.glass)
                     } else {
                         commit
                     }

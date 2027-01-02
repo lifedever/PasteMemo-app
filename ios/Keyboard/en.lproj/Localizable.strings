@@ -1,3 +1,9 @@
 "keyboard.next" = "Next keyboard";
-"keyboard.empty" = "Choose phrases in PasteMemo";
-"keyboard.unavailable" = "Phrases unavailable. Copy from PasteMemo instead.";
+"keyboard.empty" = "Choose items in PasteMemo";
+"keyboard.unavailable" = "Open PasteMemo to refresh the keyboard.";
+"keyboard.all" = "All";
+"keyboard.recent" = "Recent";
+"keyboard.pinned" = "Pinned";
+"keyboard.phrases" = "Phrases";
+"keyboard.search" = "Search";
+"keyboard.none" = "No matching items";

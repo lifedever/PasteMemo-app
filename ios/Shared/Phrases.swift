@@ -1,9 +1,14 @@
 import Foundation
 
 struct PhraseSnapshot: Codable {
-    struct Entry: Codable {
+    struct Entry: Codable, Equatable {
         let id: UUID
         let text: String
+        let sections: [String]
+        let group: String?
+        let recentUntil: Date?
+        let device: UUID?
+        let deviceName: String?
     }
     let version: Int
     let entries: [Entry]
@@ -17,7 +22,7 @@ struct PhraseSnapshot: Codable {
 
     static func read() throws -> [Entry] {
         let snapshot = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file()))
-        guard snapshot.version == 1 else { throw CocoaError(.fileReadCorruptFile) }
+        guard snapshot.version == 2 else { throw CocoaError(.fileReadCorruptFile) }
         return snapshot.entries
     }
 }

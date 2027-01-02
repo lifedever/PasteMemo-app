@@ -2,53 +2,142 @@ import UIKit
 
 final class KeyboardController: UIInputViewController, UITableViewDataSource, UITableViewDelegate {
     private let table = UITableView()
+    private let chooser = UIButton(type: .system)
+    private let search = UIButton(type: .system)
+    private let keys = UIStackView()
     private var entries: [PhraseSnapshot.Entry] = []
+    private var selectedSection = "all"
+    private var selectedGroup: String?
+    private var device: UUID?
+    private var query = ""
+    private var timer: Timer?
+
+    private func title(_ key: String) -> String { NSLocalizedString("keyboard." + key, comment: "") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         let globe = UIButton(type: .system)
         globe.setImage(UIImage(systemName: "globe"), for: .normal)
-        globe.accessibilityLabel = NSLocalizedString("keyboard.next", comment: "")
+        globe.accessibilityLabel = title("next")
         globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         table.dataSource = self
         table.delegate = self
-        let stack = UIStackView(arrangedSubviews: [table, globe])
+        table.backgroundColor = .clear
+        table.keyboardDismissMode = .none
+        chooser.showsMenuAsPrimaryAction = true
+        search.setImage(UIImage(systemName: "magnifyingglass"), for: .normal)
+        search.accessibilityLabel = title("search")
+        search.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            keys.isHidden.toggle()
+            query = ""
+            refresh()
+        }, for: .touchUpInside)
+        let toolbar = UIStackView(arrangedSubviews: [globe, chooser, UIView(), search])
+        toolbar.spacing = 8
+        for button in [globe, search] { button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true }
+        keys.axis = .vertical
+        keys.distribution = .fillEqually
+        keys.isHidden = true
+        for letters in ["ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ⌫"] {
+            let row = UIStackView()
+            row.distribution = .fillEqually
+            for letter in letters {
+                let key = UIButton(type: .system)
+                key.setTitle(String(letter), for: .normal)
+                key.addAction(UIAction { [weak self] _ in
+                    guard let self else { return }
+                    if letter == "⌫" { if !query.isEmpty { query.removeLast() } }
+                    else { query.append(letter) }
+                    refresh()
+                }, for: .touchUpInside)
+                row.addArrangedSubview(key)
+            }
+            keys.addArrangedSubview(row)
+        }
+        let stack = UIStackView(arrangedSubviews: [toolbar, table, keys])
         stack.axis = .vertical
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
+        let height = keys.heightAnchor.constraint(equalToConstant: 96)
+        height.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
             stack.topAnchor.constraint(equalTo: view.topAnchor),
             stack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            globe.heightAnchor.constraint(equalToConstant: 44)
+            toolbar.heightAnchor.constraint(equalToConstant: 44), height
         ])
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refresh()
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        timer?.invalidate()
+        timer = nil
         entries.removeAll()
+        query = ""
+        keys.isHidden = true
+        chooser.menu = nil
+        chooser.setTitle(nil, for: .normal)
         table.reloadData()
+    }
+
+    private func matches(_ text: String) -> Bool {
+        if query.isEmpty || text.localizedCaseInsensitiveContains(query) { return true }
+        let latin = text.applyingTransform(.toLatin, reverse: false)?
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) ?? ""
+        let words = latin.split(whereSeparator: \.isWhitespace)
+        return words.joined().localizedCaseInsensitiveContains(query)
+            || String(words.compactMap(\.first)).localizedCaseInsensitiveContains(query)
     }
 
     private func refresh() {
         let label = UILabel()
         label.textAlignment = .center
         label.numberOfLines = 0
+        label.font = .preferredFont(forTextStyle: .footnote)
+        var next = [PhraseSnapshot.Entry]()
         do {
-            entries = try PhraseSnapshot.read()
-            label.text = NSLocalizedString("keyboard.empty", comment: "")
+            let now = Date()
+            let items = try PhraseSnapshot.read().filter { $0.device == device }.filter {
+                $0.sections != ["recent"] || ($0.recentUntil ?? .distantPast) > now
+            }
+            let groups = Set(items.compactMap(\.group)).sorted()
+            if let selectedGroup, !groups.contains(selectedGroup) { self.selectedGroup = nil; selectedSection = "all" }
+            func action(_ section: String, group: String? = nil) -> UIAction {
+                UIAction(title: group ?? title(section), state: selectedSection == section && selectedGroup == group ? .on : .off) { [weak self] _ in
+                    self?.selectedSection = section
+                    self?.selectedGroup = group
+                    self?.refresh()
+                }
+            }
+            let choices = ["all","phrases","pinned","recent"].map { action($0) }
+            chooser.menu = UIMenu(children: choices + groups.map { action("groups", group: $0) })
+            chooser.setTitle((selectedGroup ?? title(selectedSection)) + " ﹀", for: .normal)
+            next = items.filter {
+                (selectedSection == "all" || $0.sections.contains(selectedSection))
+                && (selectedSection != "recent" || ($0.recentUntil ?? .distantPast) > now)
+                && (selectedGroup == nil || $0.group == selectedGroup)
+                && matches($0.text)
+            }
+            label.text = items.isEmpty ? title("empty") : title("none")
         } catch {
-            entries = []
-            label.text = NSLocalizedString("keyboard.unavailable", comment: "")
+            chooser.menu = nil
+            chooser.setTitle(title("all"), for: .normal)
+            label.text = title("unavailable")
         }
-        table.backgroundView = entries.isEmpty ? label : nil
-        table.reloadData()
+        search.setTitle(keys.isHidden ? nil : (query.isEmpty ? title("search") : query), for: .normal)
+        table.backgroundView = next.isEmpty ? label : nil
+        if entries != next { entries = next; table.reloadData() }
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { entries.count }
@@ -57,14 +146,18 @@ final class KeyboardController: UIInputViewController, UITableViewDataSource, UI
         let cell = tableView.dequeueReusableCell(withIdentifier: "phrase") ?? UITableViewCell(style: .default, reuseIdentifier: "phrase")
         var content = cell.defaultContentConfiguration()
         content.text = entries[indexPath.row].text
+        content.textProperties.numberOfLines = 2
         cell.contentConfiguration = content
+        cell.backgroundColor = .clear
         return cell
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        guard entries.indices.contains(indexPath.row) else { return }
         let selected = entries[indexPath.row]
         refresh()
-        guard entries.contains(where: { $0.id == selected.id && $0.text == selected.text }) else { return }
+        guard entries.contains(selected) else { return }
         textDocumentProxy.insertText(selected.text)
+        tableView.deselectRow(at: indexPath, animated: true)
     }
 }

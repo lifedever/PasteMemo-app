@@ -8,6 +8,10 @@ import SwiftUI
     var text: String
     var kind: String
     var group: String = ""
+    var deviceID: UUID?
+    var sourceApp: String?
+    var localOnly = false
+    var lastUsed: Date?
     var favorite = false
     var pinned = false
     var phrase = false
@@ -26,9 +30,22 @@ import SwiftUI
     }
 }
 
+@Model final class MobileGroup {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var deviceID: UUID?
+    var position: Int
+
+    init(_ name: String, position: Int) {
+        self.id = UUID()
+        self.name = name
+        self.position = position
+    }
+}
+
 @MainActor enum Library {
     static let container = Result {
-        try ModelContainer(for: Record.self, configurations: ModelConfiguration(groupContainer: .none, cloudKitDatabase: .none))
+        try ModelContainer(for: Record.self, MobileGroup.self, configurations: ModelConfiguration(groupContainer: .none, cloudKitDatabase: .none))
     }
 
     static func save(_ context: ModelContext) throws {
@@ -61,24 +78,57 @@ import SwiftUI
         }
     }
 
+    static func options(for device: UUID?) throws -> KeyboardAccess {
+        guard let data = UserDefaults.standard.data(forKey: keyboardKey(device)) else { return KeyboardAccess() }
+        return try JSONDecoder().decode(KeyboardAccess.self, from: data)
+    }
+
+    private static func keyboardKey(_ device: UUID?) -> String {
+        "keyboard.access." + (device?.uuidString ?? "phone")
+    }
+
+    static func setAccess(_ access: KeyboardAccess, device: UUID?, context: ModelContext) throws {
+        let data = try JSONEncoder().encode(access)
+        try invalidateKeyboard()
+        UserDefaults.standard.set(data, forKey: keyboardKey(device))
+        try refreshKeyboard(context)
+    }
+
+    static func invalidateKeyboard() throws {
+        let file = try PhraseSnapshot.file()
+        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+    }
+
     static func refreshKeyboard(_ context: ModelContext) throws {
-        let rows = try context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.phrase && $0.onKeyboard },
-                                                              sortBy: [SortDescriptor(\.created, order: .reverse)]))
-        let snapshot = PhraseSnapshot(version: 1, entries: rows.map { .init(id: $0.id, text: $0.text) })
+        let now = Date()
+        let access = try options(for: nil)
+        let oldest = access.recent ? now.addingTimeInterval(-86400) : Date.distantFuture
+        let groups = Array(access.groupNames)
+        let query = FetchDescriptor<Record>(predicate: #Predicate {
+            $0.deviceID == nil && !$0.localOnly && ($0.onKeyboard || $0.created >= oldest || groups.contains($0.group))
+        }, sortBy: [SortDescriptor(\.created, order: .reverse)])
+        let rows = try context.fetch(query)
+        var entries = [PhraseSnapshot.Entry]()
+        for row in rows {
+            let keys = access.sections(text: row.text, group: row.group, phrase: row.phrase, pinned: row.pinned,
+                                       authorized: row.onKeyboard, privateItem: row.localOnly, kind: row.kind,
+                                       created: row.created, now: now)
+            guard !keys.isEmpty else { continue }
+            entries.append(.init(id: row.id, text: row.text, sections: keys.map(\.rawValue),
+                                 group: keys.contains(.groups) ? row.group : nil,
+                                 recentUntil: keys.contains(.recent) ? row.created.addingTimeInterval(86400) : nil,
+                                 device: nil, deviceName: nil))
+        }
+        let snapshot = PhraseSnapshot(version: 2, entries: entries)
         try JSONEncoder().encode(snapshot).write(to: PhraseSnapshot.file(), options: [.atomic, .completeFileProtection])
     }
 
     static func change(_ row: Record, in context: ModelContext, _ apply: () -> Void) throws {
-        let wasShared = row.onKeyboard
-        // Invalidate before a revocation. Failed writes must not leave a revoked phrase visible.
-        if wasShared {
-            let file = try PhraseSnapshot.file()
-            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
-        }
+        // A group or recency rule can authorize a row independently of onKeyboard.
+        try invalidateKeyboard()
         apply()
-        let update = wasShared || (!row.isDeleted && row.onKeyboard)
         try save(context)
-        if update { try refreshKeyboard(context) }
+        try refreshKeyboard(context)
     }
 }
 
@@ -88,9 +138,10 @@ struct SaveText: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CocoaError(.validationMissingMandatoryProperty) }
-        let context = ModelContext(try Library.container.get())
+        let context = try Library.container.get().mainContext
         context.insert(Record(text, source: "shortcut"))
         try Library.save(context)
+        try Library.refreshKeyboard(context)
         return .result()
     }
 }

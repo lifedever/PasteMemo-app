@@ -1,3 +1,9 @@
 "keyboard.next" = "切换键盘";
-"keyboard.empty" = "在 PasteMemo 中选择要显示的短语";
-"keyboard.unavailable" = "无法读取短语，请在 PasteMemo 中复制";
+"keyboard.empty" = "在 PasteMemo 中选择可见记录";
+"keyboard.unavailable" = "请打开 PasteMemo 刷新键盘。";
+"keyboard.all" = "全部";
+"keyboard.recent" = "最近";
+"keyboard.pinned" = "置顶";
+"keyboard.phrases" = "短语";
+"keyboard.search" = "拼音或英文";
+"keyboard.none" = "没有符合条件的记录";
