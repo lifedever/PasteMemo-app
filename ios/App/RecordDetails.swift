@@ -15,6 +15,7 @@ extension Record {
 }
 
 struct RecordDetails: View {
+    @AppStorage("settingsAccent") private var accent = MobileAccent.orange
     let row: Record
     let copied: Bool
     @ObservedObject var devices: ComputerLink
@@ -108,7 +109,7 @@ struct RecordDetails: View {
                 .clipShape(.rect(cornerRadius: 18)).accessibilityLabel(row.text)
         } else if row.kind == "file" {
             VStack(spacing: 16) {
-                Image(systemName: "doc.fill").font(.system(size: 64)).foregroundStyle(.blue.gradient)
+                Image(systemName: "doc.fill").font(.system(size: 64)).foregroundStyle(accent.color.gradient)
                 Text(row.text).font(.headline).multilineTextAlignment(.center).textSelection(.enabled)
             }.frame(maxWidth: .infinity).padding(.vertical, 22)
         } else {

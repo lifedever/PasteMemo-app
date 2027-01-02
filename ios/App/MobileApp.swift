@@ -265,7 +265,7 @@ private struct Home: View {
                     Divider()
                     Button { switching = false; pairing = true } label: {
                         deviceAction("devices.new", "plus")
-                    }
+                    }.buttonStyle(.plain).foregroundStyle(.tint)
                     Divider().padding(.leading, 72)
                     Button { switching = false; settings = true } label: {
                         deviceAction("devices.manage", "gearshape")
@@ -427,8 +427,8 @@ private struct Home: View {
                 }
                 if let selection, page != .pinned {
                     Button { clearFilter() } label: {
-                        Label(selection, systemImage: "xmark.circle.fill").font(.subheadline)
-                    }
+                        Label(selection, systemImage: "xmark.circle.fill").font(.subheadline.weight(.medium))
+                    }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                 }
                 if rows.isEmpty {
                     ContentUnavailableView(LocalizedStringKey(page.rawValue + ".empty"), systemImage: page.icon)
@@ -633,7 +633,9 @@ private struct Home: View {
                             }.navigationTitle(peer.name).navigationBarTitleDisplayMode(.inline)
                         } label: { Label(peer.name + " · " + peer.shortID, systemImage: "laptopcomputer") }
                     }
-                    Button { pairing = true } label: { Label("devices.new", systemImage: "plus") }
+                    Button { pairing = true } label: {
+                        Label("devices.new", systemImage: "plus.circle.fill").frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.plain).foregroundStyle(accent.ink(systemScheme))
                 } header: { sectionHeading("devices.paired") }
                     .listRowBackground(Color(uiColor: .secondarySystemBackground))
             }
@@ -697,15 +699,16 @@ private struct Home: View {
 }
 
 private struct RecordIcon: View {
+    @AppStorage("settingsAccent") private var accent = MobileAccent.orange
     let row: Record
 
     private var style: (String, Color) {
-        if row.phrase { return ("text.bubble", row.onKeyboard ? .accentColor : .secondary) }
+        if row.phrase { return ("text.bubble", row.onKeyboard ? accent.color : .secondary) }
         switch row.kind {
-        case "file": return (row.text.hasSuffix(".pdf") ? "doc.richtext.fill" : "doc.fill", row.text.hasSuffix(".pdf") ? .red : .blue)
+        case "file": return (row.text.hasSuffix(".pdf") ? "doc.richtext.fill" : "doc.fill", row.text.hasSuffix(".pdf") ? .red : accent.color)
         case "link": return ("link", .green)
         case "image": return ("photo", .purple)
-        default: return ("text.alignleft", .accentColor)
+        default: return ("text.alignleft", accent.color)
         }
     }
 
