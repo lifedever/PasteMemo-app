@@ -356,7 +356,9 @@ struct PasteMemoApp: App {
     static let sharedModelContainer: ModelContainer = {
         let schema = Schema([ClipItem.self, AutomationRule.self, SmartGroup.self])
         try? FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
-        let config = ModelConfiguration(url: storeURL)
+        // The signed successor has CloudKit entitlements. History stays local
+        // even then. Only the explicit sync layer may export selected fields.
+        let config = ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
         do {
             let container = try ModelContainer(for: schema, configurations: [config])
             // Must run AFTER ModelContainer creates the SQLite schema. ensureIndexes

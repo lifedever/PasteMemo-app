@@ -16,10 +16,17 @@ APP_NAME="PasteMemo"
 BUNDLE_ID="com.lifedever.pastememo"
 VERSION="${1:?Usage: ci-build-dmg.sh <version>}"
 
-: "${SIGN_IDENTITY:?SIGN_IDENTITY is required}"
-: "${NOTARY_KEY_PATH:?NOTARY_KEY_PATH is required}"
-: "${NOTARY_KEY_ID:?NOTARY_KEY_ID is required}"
-: "${NOTARY_ISSUER_ID:?NOTARY_ISSUER_ID is required}"
+# The Mini consumes unsigned bundles only. Signing the successor is a
+# separate trusted queue stage, with no access to hosted CI credentials.
+ASSEMBLY_ONLY=false
+if [[ "${2:-}" == --assemble-successor ]]; then
+    ASSEMBLY_ONLY=true
+else
+    : "${SIGN_IDENTITY:?SIGN_IDENTITY is required}"
+    : "${NOTARY_KEY_PATH:?NOTARY_KEY_PATH is required}"
+    : "${NOTARY_KEY_ID:?NOTARY_KEY_ID is required}"
+    : "${NOTARY_ISSUER_ID:?NOTARY_ISSUER_ID is required}"
+fi
 
 # The version lands in Info.plist and DMG file names; reject anything that
 # isn't a plain SemVer (optionally with a pre-release tag) before it reaches
@@ -38,7 +45,7 @@ cd "$ROOT_DIR"
 # Shortcuts / Spotlight actions: extra compiler flags + a metadata step before signing.
 source "$ROOT_DIR/scripts/appintents-metadata.sh"
 
-echo "📦 Building $APP_NAME v$VERSION (signed) ..."
+echo "📦 Building $APP_NAME v$VERSION ..."
 
 # Clean every intermediate output, including the dmg staging dirs — a stale
 # dmg-<arch>/PasteMemo.app would make cp -R nest the fresh app inside the old
@@ -100,19 +107,19 @@ build_arch() {
 
     echo "  Building for $ARCH..."
     # -Osize: workaround for Swift 6.3 compiler crash in CopyPropagation pass (Xcode 26 beta)
-    swift build -c release --arch "$ARCH" -Xswiftc -Osize "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
+    swift build --build-system native -c release --arch "$ARCH" -Xswiftc -Osize "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
 
     local BIN_PATH
-    BIN_PATH=$(swift build -c release --arch "$ARCH" -Xswiftc -Osize --show-bin-path)
+    BIN_PATH=$(swift build --build-system native -c release --arch "$ARCH" -Xswiftc -Osize --show-bin-path)
     mkdir -p "$APP_BUNDLE/Contents/MacOS"
     cp "$BIN_PATH/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
     # Build and install the MCP CLI proxy alongside the main binary.
-    swift build -c release --arch "$ARCH" -Xswiftc -Osize --product pastememo-mcp "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
+    swift build --build-system native -c release --arch "$ARCH" -Xswiftc -Osize --product pastememo-mcp "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
     cp "$BIN_PATH/pastememo-mcp" "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
     chmod +x "$APP_BUNDLE/Contents/MacOS/pastememo-mcp"
 
-    swift build -c release --arch "$ARCH" -Xswiftc -Osize --product pastememo-update "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
+    swift build --build-system native -c release --arch "$ARCH" -Xswiftc -Osize --product pastememo-update "${APPINTENTS_SWIFTC_FLAGS[@]}" 2>&1
     install -m 755 "$BIN_PATH/pastememo-update" "$APP_BUNDLE/Contents/MacOS/pastememo-update"
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/pastememo-update"
     assert_linked_sdk "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
@@ -155,7 +162,9 @@ build_arch() {
 </dict>
 </plist>
 PLIST
-    if [[ "${PASTEMEMO_BRIDGE:-false}" == true ]]; then
+    if [[ "$ASSEMBLY_ONLY" == true ]]; then
+        /usr/bin/plutil -insert PasteMemoDistribution -string successor "$APP_BUNDLE/Contents/Info.plist"
+    elif [[ "${PASTEMEMO_BRIDGE:-false}" == true ]]; then
         /usr/bin/plutil -insert PasteMemoDistribution -string bridge "$APP_BUNDLE/Contents/Info.plist"
     fi
 
@@ -177,6 +186,8 @@ PLIST
     for bundle in "$BIN_PATH"/*.bundle; do
         [ -d "$bundle" ] && cp -R "$bundle" "$APP_BUNDLE/Contents/Resources/"
     done
+
+    if [[ "$ASSEMBLY_ONLY" == true ]]; then return 0; fi
 
     # Sign inner → outer: the secondary executable first (app-level codesign
     # only seals the main executable), then the app bundle itself. Hardened
@@ -211,6 +222,7 @@ PLIST
 
 build_arch arm64
 build_arch x86_64
+if [[ "$ASSEMBLY_ONLY" == true ]]; then exit 0; fi
 
 echo ""
 echo "📦 Signed DMGs ready in $RELEASE_DIR/"
