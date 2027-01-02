@@ -178,7 +178,7 @@ extension SettingsCategory {
     @MainActor static var sidebarGroups: [[Self]] {
         [[.general, .appearance, .shortcuts, .quickPanel, .preview],
          ProManager.AUTOMATION_ENABLED ? [.aiAgents, .aiService, .automation] : [.aiAgents, .aiService],
-         [.privacy, .data],
+         [.privacy, .data, .mobileDevices],
          [.update, .sponsor]]
     }
 
@@ -193,6 +193,7 @@ extension SettingsCategory {
         case .aiService: ("cube", 0x939aff, 0x5355e9)
         case .automation: ("square.3.layers.3d", 0xd075f7, 0x9244df)
         case .privacy: ("lock.circle", 0x549efc, 0x2865d8)
+        case .mobileDevices: ("iphone", 0x53c4de, 0x177693)
         case .data: ("externaldrive", 0x58d4a9, 0x13a66d)
         case .update: ("arrow.triangle.2.circlepath", 0x83b4f7, 0x5079df)
         case .sponsor: ("heart", 0xff7d9d, 0xff365e)
@@ -217,6 +218,7 @@ extension SettingsCategory {
                           "aiService.cli.executable", "aiService.cli.extraArgs", "aiService.cli.arguments",
                           "aiService.cli.outputKey", "aiService.test"]
         case .automation: ["automation.manage", "automation.enabled"]
+        case .mobileDevices: []
         case .data: ["storage", "retentionDays", "search.sync"]
         case .update: ["includeBetaChannel", "autoInstallUpdates", "autoCheckUpdates"]
         case .sponsor: []
@@ -233,6 +235,9 @@ extension SettingsCategory {
             if "WebDAV".localizedCaseInsensitiveContains(query) { return true }
             keys += ["backup.section", "backup.destination", "backup.frequency", "backup.restore",
                      "backup.webdav.url", "dataPorter.importExport", "dataPorter.encrypt", "storage.autoClean", "storage.optimize"]
+        case .mobileDevices:
+            if "iPhone iPad".localizedCaseInsensitiveContains(query) { return true }
+            keys += ["devices.title", "devices.pair", "devices.scan", "devices.paired", "devices.network", "files.choose"]
         case .appearance: keys += SettingsAccent.allCases.map { "settings.accent." + $0.rawValue }
         case .shortcuts: keys.append("relay.settings.pasteKey")
         case .about: keys += ["settings.aboutApp", "about.help", "about.license", "about.website", "menu.reportIssue"]

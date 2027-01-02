@@ -1242,8 +1242,10 @@ Usa %@ per incollare uno per uno.";
 "studio.toShelf" = "Passa alla barra";
 "studio.toWindow" = "Passa alla finestra";
 
-"devices.title" = "Dispositivi abbinati";
-"devices.phone" = "Telefono o iPad";
+"devices.title" = "Invia e ricevi file";
+"settings.mobileDevices" = "Dispositivi mobili";
+"devices.paired" = "Dispositivi abbinati";
+"devices.network" = "Collega i due dispositivi alla stessa rete locale per trasferire i file.";
 "devices.pair" = "Abbina telefono";
 "devices.expired" = "Codice scaduto. Ripeti l’abbinamento.";
 "devices.scan" = "Scansiona con PasteMemo o inserisci il codice.";

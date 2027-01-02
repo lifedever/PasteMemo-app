@@ -57,6 +57,7 @@ struct SettingsDetail: View {
         case .aiService: AIServicePane()
         case .automation: AutomationTab()
         case .data: DataPane()
+        case .mobileDevices: PhoneLinkSettings()
         case .sponsor: SponsorTab()
         case .update: UpdatePane()
         case .about: AboutTab()
@@ -68,7 +69,7 @@ struct SettingsDetail: View {
 
 enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case general, appearance, quickPanel, preview
-    case shortcuts, privacy, aiAgents, aiService, automation, data
+    case shortcuts, privacy, aiAgents, aiService, automation, data, mobileDevices
     case sponsor, update, about
 
     var id: String { rawValue }
@@ -85,6 +86,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .aiService: return "settings.aiService"
         case .automation: return "settings.automation"
         case .data: return "dataPorter.section"
+        case .mobileDevices: return "settings.mobileDevices"
         case .sponsor: return "settings.sponsor"
         case .update: return "settings.update"
         case .about: return "settings.about"

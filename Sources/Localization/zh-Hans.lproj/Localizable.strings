@@ -1226,8 +1226,10 @@
 "studio.toShelf" = "切为贴边条";
 "studio.toWindow" = "切为窗口";
 
-"devices.title" = "配对设备";
-"devices.phone" = "手机或 iPad";
+"devices.title" = "与移动设备互传文件";
+"settings.mobileDevices" = "移动设备";
+"devices.paired" = "已配对的设备";
+"devices.network" = "请将两台设备接入同一局域网。";
 "devices.pair" = "配对手机";
 "devices.expired" = "配对码已过期，请重新配对。";
 "devices.scan" = "用 PasteMemo 扫描二维码或输入配对码。";

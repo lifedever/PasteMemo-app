@@ -167,6 +167,25 @@ struct SettingsLayoutTests {
         #expect(model.subpage == .storageManage)
     }
 
+    @Test func mobileDevicesKeepsStorageNavigationIndependent() {
+        let nav = SettingsNavigationModel()
+        nav.select(.data)
+        nav.push(.storageManage)
+        nav.search = "iPhone"
+        nav.select(.mobileDevices)
+        #expect(nav.search.isEmpty && nav.subpage == nil)
+        #expect(nav.title == L10n.tr("settings.mobileDevices"))
+        for search in ["iPad", "iphone", L10n.tr("devices.pair"), L10n.tr("files.choose")] {
+            #expect(SettingsCategory.mobileDevices.matches(search))
+        }
+        #expect(!SettingsCategory.data.matches(L10n.tr("devices.pair")))
+        #expect(!SettingsCategory.mobileDevices.matches("WebDAV"))
+        nav.goBack()
+        #expect(nav.selection == .data && nav.subpage == .storageManage)
+        nav.goForward()
+        #expect(nav.selection == .mobileDevices && nav.subpage == nil)
+    }
+
     @Test("Every category is reachable once, including the separate About button")
     func categories() {
         let visible = SettingsCategory.sidebarGroups.flatMap { $0 } + [.about]

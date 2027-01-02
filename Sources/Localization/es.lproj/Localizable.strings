@@ -1282,8 +1282,10 @@ Usa %@ para pegar uno por uno.";
 "studio.toShelf" = "Cambiar a barra";
 "studio.toWindow" = "Cambiar a ventana";
 
-"devices.title" = "Dispositivos enlazados";
-"devices.phone" = "Teléfono o iPad";
+"devices.title" = "Enviar y recibir archivos";
+"settings.mobileDevices" = "Dispositivos móviles";
+"devices.paired" = "Dispositivos enlazados";
+"devices.network" = "Conecta ambos dispositivos a la misma red local para transferir archivos.";
 "devices.pair" = "Enlazar teléfono";
 "devices.expired" = "El código caducó. Inicia el enlace de nuevo.";
 "devices.scan" = "Escanea con PasteMemo o introduce el código.";

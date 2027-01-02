@@ -11,7 +11,6 @@ struct DataPane: View {
 
     var body: some View {
         SettingsPage {
-            PhoneLinkSettings()
             SettingsGroup(L10n.tr("settings.storage")) {
                 summary
                 locationRow

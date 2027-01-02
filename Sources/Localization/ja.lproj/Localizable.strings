@@ -1278,8 +1278,10 @@
 "studio.toShelf" = "シェルフに切り替える";
 "studio.toWindow" = "ウインドウに切り替える";
 
-"devices.title" = "ペアリングしたデバイス";
-"devices.phone" = "スマートフォンまたは iPad";
+"devices.title" = "ファイルを送受信";
+"settings.mobileDevices" = "モバイルデバイス";
+"devices.paired" = "ペアリング済みのデバイス";
+"devices.network" = "ファイルを転送するには、両方のデバイスを同じネットワークに接続します。";
 "devices.pair" = "スマートフォンをペアリング";
 "devices.expired" = "コードの期限が切れました。再度ペアリングしてください。";
 "devices.scan" = "PasteMemo で読み取るか、コードを入力してください。";

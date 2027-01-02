@@ -1264,8 +1264,10 @@ Verwenden Sie %@ zum Einfügen.";
 "studio.toShelf" = "Zur Leiste wechseln";
 "studio.toWindow" = "Zum Fenster wechseln";
 
-"devices.title" = "Gekoppelte Geräte";
-"devices.phone" = "Telefon oder iPad";
+"devices.title" = "Dateien senden und empfangen";
+"settings.mobileDevices" = "Mobilgeräte";
+"devices.paired" = "Gekoppelte Geräte";
+"devices.network" = "Zur Dateiübertragung beide Geräte mit demselben lokalen Netzwerk verbinden.";
 "devices.pair" = "Telefon koppeln";
 "devices.expired" = "Code abgelaufen. Kopplung erneut starten.";
 "devices.scan" = "Mit PasteMemo scannen oder Kopplungscode eingeben.";

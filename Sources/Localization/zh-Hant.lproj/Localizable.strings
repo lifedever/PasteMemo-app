@@ -1238,8 +1238,10 @@
 "studio.toShelf" = "切換為貼邊列";
 "studio.toWindow" = "切換為視窗";
 
-"devices.title" = "配對裝置";
-"devices.phone" = "手機或 iPad";
+"devices.title" = "與行動裝置互傳檔案";
+"settings.mobileDevices" = "行動裝置";
+"devices.paired" = "已配對的裝置";
+"devices.network" = "請將兩台裝置連上同一區域網路。";
 "devices.pair" = "配對手機";
 "devices.expired" = "配對碼已過期，請重新配對。";
 "devices.scan" = "使用 PasteMemo 掃描 QR 碼或輸入配對碼。";

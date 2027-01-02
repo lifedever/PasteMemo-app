@@ -1252,8 +1252,10 @@ Gunakan %@ untuk menempel satu per satu.";
 "studio.toShelf" = "Beralih ke bilah";
 "studio.toWindow" = "Beralih ke jendela";
 
-"devices.title" = "Perangkat yang dipasangkan";
-"devices.phone" = "Ponsel atau iPad";
+"devices.title" = "Kirim dan Terima File";
+"settings.mobileDevices" = "Perangkat Seluler";
+"devices.paired" = "Perangkat yang Dipasangkan";
+"devices.network" = "Hubungkan kedua perangkat ke jaringan lokal yang sama untuk mentransfer file.";
 "devices.pair" = "Pasangkan Ponsel";
 "devices.expired" = "Kode kedaluwarsa. Ulangi pemasangan.";
 "devices.scan" = "Pindai dengan PasteMemo atau masukkan kode.";

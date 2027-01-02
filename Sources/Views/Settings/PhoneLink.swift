@@ -205,7 +205,48 @@ struct PhoneLinkSettings: View {
     @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
 
     var body: some View {
-        SettingsGroup(L10n.tr("devices.title")) {
+        SettingsPage {
+            pairing
+            if let message = desk.storageIssue { Text(message).foregroundStyle(.secondary) }
+            if let message = link.problem { Text(message).foregroundStyle(.secondary) }
+            if !link.devices.isEmpty {
+                SettingsGroup(L10n.tr("devices.paired")) {
+                    ForEach(link.devices) { device in
+                        deviceRow(device)
+                        ForEach(desk.items(for: device.id)) { job in
+                            FileJobRow(job: job, accept: { saving = job }, resume: {}, report: { link.problem = $0 })
+                        }
+                    }
+                }
+            }
+        }
+        .tint(accent.color)
+        .fileImporter(isPresented: Binding(get: { sendingTo != nil }, set: { _ in }),
+                      allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            defer { sendingTo = nil }
+            guard let device = sendingTo, link.devices.contains(device) else { return }
+            do { try desk.send(result.get(), to: device.id); link.problem = nil }
+            catch { link.problem = transferMessage(error) }
+        } onCancellation: { sendingTo = nil }
+        .fileImporter(isPresented: Binding(get: { saving != nil }, set: { _ in }),
+                      allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            defer { saving = nil }
+            do {
+                guard let job = saving, let folder = try result.get().first else { return }
+                _ = try desk.accept(job, in: folder)
+                link.problem = nil
+            } catch { link.problem = transferMessage(error) }
+        } onCancellation: { saving = nil }
+        .onDisappear { link.cancel() }
+        .alert(L10n.tr("devices.remove"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+               presenting: removing) { device in
+            Button(L10n.tr("devices.remove"), role: .destructive) { link.remove(device) }
+            Button(L10n.tr("devices.cancel"), role: .cancel) {}
+        } message: { device in Text(verbatim: device.name + " · " + device.shortID) }
+    }
+
+    private var pairing: some View {
+        SettingsGroup {
             if let invite = link.invitation {
                 VStack(spacing: 18) {
                     if let code = link.comparison {
@@ -244,58 +285,70 @@ struct PhoneLinkSettings: View {
                 .padding(18).frame(maxWidth: .infinity)
                 .background(accent.color.opacity(0.075), in: .rect(cornerRadius: 16))
             } else {
-                HStack(spacing: 12) {
-                    Image(systemName: "iphone")
-                        .font(.title2).foregroundStyle(accent.color)
-                        .frame(width: 39, height: 39)
-                        .background(accent.color.opacity(0.12), in: .rect(cornerRadius: 12))
-                    Text(L10n.tr("devices.phone")).font(.headline)
-                    Spacer()
+                VStack(spacing: 12) {
+                    if link.devices.isEmpty {
+                        HStack(spacing: 14) {
+                            Image(systemName: "laptopcomputer")
+                            Image(systemName: "arrow.left.arrow.right").font(.title2)
+                                .foregroundStyle(accent.color)
+                            Image(systemName: "iphone")
+                        }
+                        .font(.system(size: 42, weight: .light))
+                        .accessibilityHidden(true)
+                        .padding(.bottom, 6)
+                    }
+                    VStack(spacing: 5) {
+                        Text(L10n.tr("devices.title")).font(.title3.weight(.semibold))
+                        Text(L10n.tr("devices.network")).font(.callout)
+                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(.center)
                     Button { link.invite() } label: {
                         Label(L10n.tr("devices.pair"), systemImage: "qrcode")
-                    }.controlSize(.large)
+                    }.controlSize(.large).buttonStyle(.borderedProminent)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, link.devices.isEmpty ? 24 : 6)
             }
-            ForEach(link.devices) { device in
-                HStack {
-                    Text(verbatim: device.name + " · " + device.shortID)
-                    Spacer()
-                    Button { sendingTo = device } label: {
-                        Label(transferText("choose"), systemImage: "arrow.up.doc")
-                    }.buttonStyle(.bordered)
-                    Button(L10n.tr("devices.remove")) { removing = device }
-                }
-                ForEach(desk.items(for: device.id)) { job in
-                    FileJobRow(job: job, accept: { saving = job }, resume: {}, report: { link.problem = $0 })
-                        .tint(accent.color)
-                }
-            }
-            if let message = desk.storageIssue { Text(message).foregroundStyle(.secondary) }
-            if let message = link.problem { Text(message).foregroundStyle(.secondary) }
         }
-        .tint(accent.color)
-        .fileImporter(isPresented: Binding(get: { sendingTo != nil }, set: { _ in }),
-                      allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-            defer { sendingTo = nil }
-            guard let device = sendingTo, link.devices.contains(device) else { return }
-            do { try desk.send(result.get(), to: device.id); link.problem = nil }
-            catch { link.problem = transferMessage(error) }
-        } onCancellation: { sendingTo = nil }
-        .fileImporter(isPresented: Binding(get: { saving != nil }, set: { _ in }),
-                      allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            defer { saving = nil }
-            do {
-                guard let job = saving, let folder = try result.get().first else { return }
-                _ = try desk.accept(job, in: folder)
-                link.problem = nil
-            } catch { link.problem = transferMessage(error) }
-        } onCancellation: { saving = nil }
-        .onDisappear { link.cancel() }
-        .alert(L10n.tr("devices.remove"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-               presenting: removing) { device in
-            Button(L10n.tr("devices.remove"), role: .destructive) { link.remove(device) }
-            Button(L10n.tr("devices.cancel"), role: .cancel) {}
-        } message: { device in Text(verbatim: device.name + " · " + device.shortID) }
+    }
+
+    private func deviceRow(_ device: PairedDevice) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                deviceLabel(device).fixedSize()
+                Spacer()
+                deviceActions(device).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                deviceLabel(device)
+                deviceActions(device)
+            }
+        }
+    }
+
+    private func deviceLabel(_ device: PairedDevice) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "iphone").font(.title2).foregroundStyle(accent.color)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: device.name).font(.headline).lineLimit(2)
+                Text(verbatim: device.shortID).font(.caption.monospaced()).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func deviceActions(_ device: PairedDevice) -> some View {
+        HStack(spacing: 8) {
+            Button { sendingTo = device } label: {
+                Label(transferText("choose"), systemImage: "arrow.up.doc")
+            }.buttonStyle(.bordered)
+            Menu {
+                Button(L10n.tr("devices.remove"), role: .destructive) { removing = device }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel(L10n.tr("devices.remove"))
+        }
     }
 
     @ViewBuilder private func qrView(_ invite: PairInvitation) -> some View {

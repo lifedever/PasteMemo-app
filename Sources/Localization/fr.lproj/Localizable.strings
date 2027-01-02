@@ -1282,8 +1282,10 @@ Utilisez %@ pour coller un par un.";
 "studio.toShelf" = "Passer à la barre";
 "studio.toWindow" = "Passer à la fenêtre";
 
-"devices.title" = "Appareils jumelés";
-"devices.phone" = "Téléphone ou iPad";
+"devices.title" = "Envoyer et recevoir des fichiers";
+"settings.mobileDevices" = "Appareils mobiles";
+"devices.paired" = "Appareils jumelés";
+"devices.network" = "Connectez les deux appareils au même réseau local pour transférer des fichiers.";
 "devices.pair" = "Jumeler un téléphone";
 "devices.expired" = "Code expiré. Relancez le jumelage.";
 "devices.scan" = "Scannez avec PasteMemo ou saisissez le code.";

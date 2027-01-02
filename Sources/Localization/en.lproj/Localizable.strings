@@ -1226,8 +1226,10 @@
 "studio.toShelf" = "Switch to shelf";
 "studio.toWindow" = "Switch to window";
 
-"devices.title" = "Paired Devices";
-"devices.phone" = "Phone or iPad";
+"devices.title" = "Send and Receive Files";
+"settings.mobileDevices" = "Mobile Devices";
+"devices.paired" = "Paired Devices";
+"devices.network" = "Connect both devices to the same local network.";
 "devices.pair" = "Pair Phone";
 "devices.expired" = "The code expired. Start pairing again.";
 "devices.scan" = "Scan with PasteMemo or enter the pairing code.";
