@@ -6,11 +6,14 @@ let package = Package(
     name: "PasteMemo",
     defaultLocalization: "en",
     platforms: [.macOS(.v14)],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-certificates.git", exact: "1.21.2"),
+    ],
     targets: [
         .target(name: "UpdateKit", path: "UpdateKit"),
         .executableTarget(
             name: "PasteMemo",
-            dependencies: ["UpdateKit"],
+            dependencies: ["UpdateKit", .product(name: "X509", package: "swift-certificates")],
             path: "Sources",
             exclude: ["MCPProxy"],
             resources: [
