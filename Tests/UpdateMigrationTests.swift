@@ -77,4 +77,32 @@ struct UpdateMigrationTests {
             try DownloadDelegate.verifyDigest(file, expected: digest)
         }
     }
+
+    @MainActor
+    @Test func lateCompletionCannotReplaceRetry() async throws {
+        let checker = UpdateChecker()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = root.appendingPathComponent("first.dmg")
+        let retry = root.appendingPathComponent("retry.dmg")
+        try Data([1]).write(to: first)
+        try Data([2]).write(to: retry)
+        checker.latestVersion = "2.0.0"
+        let stale = checker.makeDownloadDelegate(for: first)
+        checker.cancelDownload()
+        checker.latestVersion = "2.0.1"
+        let active = checker.makeDownloadDelegate(for: retry)
+        active.onComplete(retry)
+        stale.onComplete(first)
+        stale.onError("cancelled")
+        for _ in 0..<100 where !checker.downloadComplete || FileManager.default.fileExists(atPath: first.path) {
+            await Task.yield()
+        }
+        #expect(checker.downloadComplete)
+        #expect(checker.downloadedFileURL == retry)
+        #expect(checker.lastIssue == nil)
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(try Data(contentsOf: retry) == Data([2]))
+    }
 }

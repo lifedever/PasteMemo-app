@@ -36,6 +36,11 @@ if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
     exit 1
 fi
 
+if [[ "$ASSEMBLY_ONLY" == false && "$VERSION" != 1.* ]]; then
+    echo "Hosted CI signs only the 1.x line. Use Mac Build for 2.0 and later." >&2
+    exit 1
+fi
+
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 RELEASE_DIR="$ROOT_DIR/.release"
 ENTITLEMENTS="$ROOT_DIR/.github/scripts/release-entitlements.plist"

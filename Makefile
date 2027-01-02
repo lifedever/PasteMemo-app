@@ -12,6 +12,7 @@ run:
 	swift run
 
 test:
+	python3 -B scripts/test_update_feeds.py
 	swift test
 
 check:

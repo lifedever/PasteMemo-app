@@ -111,7 +111,7 @@ final class UpdateChecker: ObservableObject {
         autoCheckEnabled && UserDefaults.standard.bool(forKey: Self.autoInstallKey)
     }
 
-    private init() {}
+    init() {}
 
     // MARK: - Check
 
@@ -562,17 +562,27 @@ final class UpdateChecker: ObservableObject {
     // MARK: - Private
 
     private func startDownload(from url: URL) {
-        // 同时只留一个下载（两次后台检查撞在一起时会各起一个，写的是同一个临时文件）
+        // 同时只留一个活动下载，每个请求独占一个临时文件。
         downloadTask?.cancel()
         isDownloading = true
         downloadProgress = 0
         downloadedBytes = 0
         downloadComplete = false
         downloadGeneration += 1
+        let delegate = makeDownloadDelegate(for: url)
+        self.downloadDelegate = delegate
+
+        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+        downloadTask = session.downloadTask(with: url)
+        downloadTask?.resume()
+        session.finishTasksAndInvalidate()
+    }
+
+    func makeDownloadDelegate(for url: URL) -> DownloadDelegate {
         let generation = downloadGeneration
         let version = latestVersion
 
-        let delegate = DownloadDelegate(
+        return DownloadDelegate(
             expectedSHA256: expectedSHA256,
             expectedSize: distribution == .legacy ? nil : expectedSize,
             onProgress: { [weak self] progress, received, total in
@@ -626,12 +636,6 @@ final class UpdateChecker: ObservableObject {
                 }
             }
         )
-        self.downloadDelegate = delegate
-
-        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
-        downloadTask = session.downloadTask(with: url)
-        downloadTask?.resume()
-        session.finishTasksAndInvalidate()
     }
 
     private func fetchLatestJSON() async -> LatestInfo? {

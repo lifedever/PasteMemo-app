@@ -27,6 +27,7 @@ APP_NAME="PasteMemo"
 
 : "${CROSS_REPO_PAT:?CROSS_REPO_PAT secret not set}"
 
+FEEDS="$(cd "$(dirname "$0")/../.." && pwd)/scripts/update_feeds.py"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
@@ -41,12 +42,8 @@ for f in "$META" "$ARM_DMG" "$X86_DMG"; do
     [ -f "$f" ] || { echo "Error: missing asset $f" >&2; exit 1; }
 done
 
-NOTES_ZH=$(jq -r .notes_zh "$META")
-NOTES_EN=$(jq -r .notes_en "$META")
 ARM_SHA=$(jq -r .checksums.arm64.sha256 "$META")
 X86_SHA=$(jq -r .checksums.x86_64.sha256 "$META")
-ARM_SIZE=$(jq -r .checksums.arm64.size "$META")
-X86_SIZE=$(jq -r .checksums.x86_64.size "$META")
 
 echo "🌐 Updating site repo ($SITE_REPO)..."
 SITE_DIR="$WORK/site"
@@ -55,76 +52,16 @@ cd "$SITE_DIR"
 git config user.name "lifedever-bot"
 git config user.email "bot@lifedever.com"
 
-rm -f downloads/PasteMemo-*.dmg
-cp "$ARM_DMG" "downloads/"
-cp "$X86_DMG" "downloads/"
-
-# Build a fresh latest.json. Carry the existing `beta` field forward only
-# if it is STILL strictly newer than the new stable version — i.e. the
-# rare case where a beta of the *next* version is staged while the
-# current minor is going stable. Otherwise the beta is considered
-# promoted/superseded and dropped, so beta-channel clients fall back
-# to stable and pick up the upgrade prompt.
-python3 - "$VERSION" "$NOTES_ZH" "$NOTES_EN" "$ARM_SHA" "$X86_SHA" "$ARM_SIZE" "$X86_SIZE" "latest.json" <<'PY'
-import json, sys
-from pathlib import Path
-version, notes_zh, notes_en, arm_sha, x86_sha, arm_size, x86_size, path = sys.argv[1:]
-
-
-def newer(a: str, b: str) -> bool:
-    """Return True iff a > b under SemVer 2.0.0 §11 precedence."""
-    def split(s):
-        i = s.find("-")
-        return (s, "") if i < 0 else (s[:i], s[i + 1:])
-
-    ac, ap = split(a)
-    bc, bp = split(b)
-
-    def parts(core):
-        out = []
-        for x in core.split("."):
-            try:
-                out.append(int(x))
-            except ValueError:
-                out.append(0)
-        return out
-
-    ax, bx = parts(ac), parts(bc)
-    n = max(len(ax), len(bx))
-    ax += [0] * (n - len(ax))
-    bx += [0] * (n - len(bx))
-    if ax != bx:
-        return ax > bx
-    if not ap and not bp:
-        return False
-    if not ap:
-        return True   # a is release, b is pre-release
-    if not bp:
-        return False  # a is pre-release, b is release
-    return ap > bp    # both pre-release: lexical is good enough here
-
-
-arm_url = f"https://www.lifedever.com/PasteMemo/downloads/PasteMemo-{version}-arm64.dmg"
-x86_url = f"https://www.lifedever.com/PasteMemo/downloads/PasteMemo-{version}-x86_64.dmg"
-p = Path(path)
-existing = json.loads(p.read_text()) if p.exists() else {}
-obj = {
-    "version": version,
-    "notes_zh": notes_zh,
-    "notes_en": notes_en,
-    "downloads": {"arm64": arm_url, "x86_64": x86_url},
-    "checksums": {
-        "arm64": {"url": arm_url, "size": int(arm_size), "sha256": arm_sha},
-        "x86_64": {"url": x86_url, "size": int(x86_size), "sha256": x86_sha},
-    },
-}
-prev_beta = existing.get("beta")
-if prev_beta and newer(prev_beta.get("version", ""), version):
-    obj["beta"] = prev_beta
-p.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
-PY
-
+# Only the old team uses hosted publishing. Preserve the bridge and refuse
+# attempts to overwrite either it or an already migrated feed.
+[[ "$(jq -r .version "$META")" == "$VERSION" ]]
+case "$(jq -r '.distribution // "legacy"' "$META")" in
+    legacy|bridge) ;;
+    *) echo "Use Mac Build for successor releases" >&2; exit 1 ;;
+esac
+python3 "$FEEDS" "$SITE_DIR" "$WORK/assets" "$META"
 git add latest.json downloads/
+if [[ -f latest-v2.json ]]; then git add latest-v2.json; fi
 if git diff --cached --quiet; then
     echo "   site repo: no changes to commit"
 else
