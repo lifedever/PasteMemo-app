@@ -1,22 +1,76 @@
 import SwiftUI
 
 struct PairArt: View {
+    enum Activity { case idle, finding, connecting, waiting }
     let accent: MobileAccent
+    var activity: Activity = .idle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scene
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         ZStack {
             let (light, mid, _) = accent.paper
             Ellipse().fill(RadialGradient(colors: [light.opacity(0.29), .clear],
                                          center: .center, startRadius: 0, endRadius: 150))
-            ForEach([112, 153, 196], id: \.self) { diameter in
-                Circle().stroke(mid.opacity(0.2), lineWidth: 0.8)
-                    .frame(width: CGFloat(diameter), height: CGFloat(diameter))
-            }
-            HStack(spacing: 22) {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { tick in
+                let seconds = moving ? tick.date.timeIntervalSinceReferenceDate : 0
+                ZStack {
+                    rings(seconds, color: mid)
+                    signal(seconds, color: accent.ink(scheme))
+                }
+            }.offset(x: 28)
+            HStack(spacing: 0) {
                 DeviceArt(phone: false).scaleEffect(1.82).frame(width: 105, height: 88)
-                Image(systemName: "arrow.left.arrow.right").font(.title3.bold()).foregroundStyle(.tint)
+                Color.clear.frame(width: 78, height: 1)
                 DeviceArt(phone: true).scaleEffect(1.9).frame(width: 49, height: 88)
             }.shadow(color: mid.opacity(0.19), radius: 7, y: 6)
         }.frame(maxWidth: .infinity).frame(height: 198).accessibilityHidden(true)
+    }
+
+    private var moving: Bool { activity != .idle && !reduceMotion && scene == .active }
+
+    private func rings(_ seconds: Double, color: Color) -> some View {
+        ForEach(0..<3, id: \.self) { index in
+            let search = moving && activity == .finding
+            let progress = (seconds / 2.7 + Double(index) / 3).truncatingRemainder(dividingBy: 1)
+            let diameter = search ? 40 + 158 * progress : 112 + 42 * Double(index)
+            Circle().stroke(color.opacity(search ? 0.57 * sin(.pi * progress) : 0.2), lineWidth: search ? 1.6 : 0.8)
+                .frame(width: diameter, height: diameter)
+        }
+    }
+
+    @ViewBuilder private func signal(_ seconds: Double, color: Color) -> some View {
+        ZStack {
+            switch activity {
+            case .idle:
+                Image(systemName: "arrow.left.arrow.right")
+            case .finding:
+                Image(systemName: "antenna.radiowaves.left.and.right")
+            case .connecting where moving:
+                ForEach(0..<2, id: \.self) { lane in
+                    let t = (seconds / 1.4 + 0.12 * Double(lane)).truncatingRemainder(dividingBy: 1)
+                    let direction = lane == 0 ? 1.0 : -1.0
+                    ZStack {
+                        Capsule().fill(color.opacity(0.18)).frame(width: 54, height: 2)
+                        Capsule().fill(color.gradient).frame(width: 13, height: 5)
+                            .shadow(color: color.opacity(0.45), radius: 4)
+                            .opacity(0.25 + 0.75 * sin(.pi * t)).offset(x: direction * (t - 0.5) * 54)
+                    }.offset(y: -direction * 6)
+                }
+            case .connecting:
+                Image(systemName: "arrow.left.arrow.right")
+            case .waiting:
+                Image(systemName: "clock")
+                if moving {
+                    Circle().trim(from: 0, to: 0.3)
+                        .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: 36, height: 36)
+                        .rotationEffect(.degrees(seconds.truncatingRemainder(dividingBy: 2.4) * 150))
+                }
+            }
+        }
+        .font(.title3.bold()).foregroundStyle(color)
     }
 }
 
@@ -24,7 +78,7 @@ struct Viewfinder<Camera: View>: View {
     let accent: MobileAccent
     @ViewBuilder let camera: () -> Camera
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var sweeping = false
+    @Environment(\.scenePhase) private var scene
 
     var body: some View {
         Color.black.aspectRatio(1, contentMode: .fit)
@@ -45,11 +99,14 @@ struct Viewfinder<Camera: View>: View {
                         }.stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                             .rotationEffect(.degrees(Double(n) * 90))
                     }
-                    Rectangle().fill(line).frame(width: max(0, side - 54), height: 2)
-                        .shadow(color: color, radius: 5)
-                        .position(x: side / 2, y: reduceMotion ? side / 2 : (sweeping ? side - 47 : 47))
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 2.2).repeatForever(), value: sweeping)
-                        .onAppear { sweeping = true }
+                    let moving = !reduceMotion && scene == .active
+                    TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { tick in
+                        let t = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4.4)
+                        let y = moving ? (side / 2 - 47) * sin(t * .pi / 2.2) : 0
+                        Rectangle().fill(line).frame(width: max(0, side - 54), height: 2)
+                            .shadow(color: color, radius: 5)
+                            .position(x: side / 2, y: side / 2 + y)
+                    }
                 }.allowsHitTesting(false)
             }
             .clipShape(.rect(cornerRadius: 32))

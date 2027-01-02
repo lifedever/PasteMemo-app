@@ -155,8 +155,9 @@ struct PairMac: View {
                     if let comparison {
                         confirmation(comparison)
                     } else if attempt != nil {
-                        PairArt(accent: accent)
-                        ProgressView(LocalizedStringKey(foundMac ? "pair.connecting" : "pair.finding"))
+                        PairArt(accent: accent, activity: foundMac ? .connecting : .finding)
+                        Text(LocalizedStringKey(foundMac ? "pair.connecting" : "pair.finding"))
+                            .font(.headline).contentTransition(.opacity)
                     } else if manual {
                         manualEntry
                     } else if scanning {
@@ -217,7 +218,12 @@ struct PairMac: View {
                 .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 24))
             if DataScannerViewController.isSupported {
                 Button { requestCamera() } label: {
-                    label("pair.scan", "qrcode.viewfinder")
+                    if requesting && !reduceMotion {
+                        ProgressView().frame(minWidth: 202, minHeight: 50)
+                            .accessibilityLabel(Text("pair.scan"))
+                    } else {
+                        label("pair.scan", "qrcode.viewfinder")
+                    }
                 }.disabled(requesting).memoGlass().padding(.top, 12)
             }
             manualButton
@@ -300,7 +306,7 @@ struct PairMac: View {
 
     private func confirmation(_ code: String) -> some View {
         VStack(spacing: 22) {
-            PairArt(accent: accent)
+            PairArt(accent: accent, activity: waiting ? .waiting : .idle)
             Text("pair.compare").font(.headline)
             HStack(spacing: 14) {
                 Text(verbatim: String(code.prefix(3)))
@@ -309,7 +315,7 @@ struct PairMac: View {
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.horizontal, 24).padding(.vertical, 18)
                 .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 22))
-            if waiting { ProgressView("pair.wait") }
+            if waiting { Text("pair.wait").font(.headline).foregroundStyle(.tint).frame(minHeight: 50) }
             else {
                 Button { confirm() } label: { label("pair.match", "checkmark") }.memoGlass()
             }
