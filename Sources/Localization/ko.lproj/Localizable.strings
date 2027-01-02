@@ -1284,6 +1284,10 @@
 "settings.mobileDevices" = "모바일 기기";
 "devices.paired" = "페어링된 기기";
 "devices.network" = "파일을 전송하려면 두 기기를 같은 로컬 네트워크에 연결하세요.";
+"devices.features" = "iPhone에서 텍스트와 이미지를 저장하고 키보드로 자주 쓰는 문구를 입력하세요.";
+"devices.preview" = "iPhone 앱은 테스트 중이며 아직 다운로드할 수 없습니다. 스캔하면 웹사이트가 열립니다.";
+"devices.install" = "iPhone 카메라로 스캔하여 설치한 후 PasteMemo를 여세요.";
+"devices.download" = "앱 다운로드";
 "devices.pair" = "휴대전화 페어링";
 "devices.expired" = "코드가 만료되었습니다. 다시 페어링하세요.";
 "devices.scan" = "PasteMemo로 스캔하거나 페어링 코드를 입력하세요.";

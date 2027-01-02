@@ -1230,6 +1230,10 @@
 "settings.mobileDevices" = "移动设备";
 "devices.paired" = "已配对的设备";
 "devices.network" = "请将两台设备接入同一局域网。";
+"devices.features" = "在手机上保存文字和图片，用键盘插入常用短语。";
+"devices.preview" = "iPhone 版正在测试，暂未开放下载。扫码访问官网。";
+"devices.install" = "用 iPhone 相机扫码下载，安装后打开 PasteMemo。";
+"devices.download" = "下载 App";
 "devices.pair" = "配对手机";
 "devices.expired" = "配对码已过期，请重新配对。";
 "devices.scan" = "用 PasteMemo 扫描二维码或输入配对码。";

@@ -1282,6 +1282,10 @@
 "settings.mobileDevices" = "モバイルデバイス";
 "devices.paired" = "ペアリング済みのデバイス";
 "devices.network" = "ファイルを転送するには、両方のデバイスを同じネットワークに接続します。";
+"devices.features" = "iPhone にテキストや画像を保存し、キーボードから定型文を入力できます。";
+"devices.preview" = "iPhone 版はテスト中で、まだ公開されていません。スキャンすると公式サイトが開きます。";
+"devices.install" = "iPhone のカメラでコードを読み取り、インストール後に PasteMemo を開いてください。";
+"devices.download" = "ダウンロード";
 "devices.pair" = "スマートフォンをペアリング";
 "devices.expired" = "コードの期限が切れました。再度ペアリングしてください。";
 "devices.scan" = "PasteMemo で読み取るか、コードを入力してください。";

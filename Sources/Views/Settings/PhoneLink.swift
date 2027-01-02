@@ -2,7 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import CryptoKit
 import Network
-import CoreImage.CIFilterBuiltins
 
 @MainActor final class PhoneLink: ObservableObject {
     static let shared = PhoneLink()
@@ -206,6 +205,7 @@ struct PhoneLinkSettings: View {
 
     var body: some View {
         SettingsPage {
+            if link.invitation == nil { MobileAppBanner(offer: .current) }
             pairing
             if let message = desk.storageIssue { Text(message).foregroundStyle(.secondary) }
             if let message = link.problem { Text(message).foregroundStyle(.secondary) }
@@ -285,30 +285,19 @@ struct PhoneLinkSettings: View {
                 .padding(18).frame(maxWidth: .infinity)
                 .background(accent.color.opacity(0.075), in: .rect(cornerRadius: 16))
             } else {
-                VStack(spacing: 12) {
-                    if link.devices.isEmpty {
-                        HStack(spacing: 14) {
-                            Image(systemName: "laptopcomputer")
-                            Image(systemName: "arrow.left.arrow.right").font(.title2)
-                                .foregroundStyle(accent.color)
-                            Image(systemName: "iphone")
-                        }
-                        .font(.system(size: 42, weight: .light))
-                        .accessibilityHidden(true)
-                        .padding(.bottom, 6)
+                HStack(spacing: 12) {
+                    Image(systemName: "laptopcomputer.and.iphone").font(.title)
+                        .foregroundStyle(accent.color).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.tr("devices.title")).font(.headline)
+                        Text(L10n.tr("devices.network")).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    VStack(spacing: 5) {
-                        Text(L10n.tr("devices.title")).font(.title3.weight(.semibold))
-                        Text(L10n.tr("devices.network")).font(.callout)
-                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .multilineTextAlignment(.center)
+                    Spacer(minLength: 0)
                     Button { link.invite() } label: {
                         Label(L10n.tr("devices.pair"), systemImage: "qrcode")
-                    }.controlSize(.large).buttonStyle(.borderedProminent)
+                    }.controlSize(.large).buttonStyle(.borderedProminent).fixedSize()
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, link.devices.isEmpty ? 24 : 6)
             }
         }
     }
@@ -352,7 +341,7 @@ struct PhoneLinkSettings: View {
     }
 
     @ViewBuilder private func qrView(_ invite: PairInvitation) -> some View {
-        if let image = qr(invite, CIFilter.qrCodeGenerator()) {
+        if let image = DeviceQRCode.image(invite.payload) {
             Image(nsImage: image).interpolation(.none).resizable()
                 .frame(width: image.size.width * 4, height: image.size.height * 4)
                 .padding(16).background(.white, in: .rect(cornerRadius: 16))
@@ -375,12 +364,5 @@ struct PhoneLinkSettings: View {
                 }.foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func qr(_ invite: PairInvitation, _ filter: any CIQRCodeGenerator) -> NSImage? {
-        filter.message = Data(invite.payload.utf8)
-        guard let output = filter.outputImage,
-              let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
-        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 }

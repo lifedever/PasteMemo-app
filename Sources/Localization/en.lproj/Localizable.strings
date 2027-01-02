@@ -1230,6 +1230,10 @@
 "settings.mobileDevices" = "Mobile Devices";
 "devices.paired" = "Paired Devices";
 "devices.network" = "Connect both devices to the same local network.";
+"devices.features" = "Save text and images on your phone and insert phrases from the keyboard.";
+"devices.preview" = "The iPhone app is in testing. Downloads aren’t public yet. Scan to visit our website.";
+"devices.install" = "Scan with your iPhone camera to download, then open PasteMemo.";
+"devices.download" = "Download App";
 "devices.pair" = "Pair Phone";
 "devices.expired" = "The code expired. Start pairing again.";
 "devices.scan" = "Scan with PasteMemo or enter the pairing code.";
