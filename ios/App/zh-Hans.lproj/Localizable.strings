@@ -133,3 +133,14 @@
 "pair.camera" = "无法使用相机，请输入配对码。";
 "back" = "返回";
 "devices.remove.note" = "取消配对后，该电脑的记录会从列表和键盘中隐藏，已保存的文件会保留。";
+"source.share" = "来自分享";
+"source.paste" = "剪贴板";
+"source.files" = "文件";
+"source.edit" = "来源 App";
+"source.placeholder" = "App 名称";
+"source.help" = "可手动填写来源 App。留空时显示保存方式。";
+"copy.name" = "复制文件名";
+"copied" = "已复制";
+"created" = "保存时间";
+"devices.space" = "设备";
+"records.count" = "%ld 条记录";

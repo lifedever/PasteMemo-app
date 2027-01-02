@@ -133,3 +133,14 @@
 "pair.camera" = "Camera unavailable. Enter the pairing code.";
 "back" = "Back";
 "devices.remove.note" = "This Mac’s items will be hidden from the list and keyboard. Saved files will remain.";
+"source.share" = "Shared";
+"source.paste" = "Clipboard";
+"source.files" = "Files";
+"source.edit" = "Source App";
+"source.placeholder" = "App name";
+"source.help" = "Enter the app name, or leave it blank to show how this item was saved.";
+"copy.name" = "Copy Filename";
+"copied" = "Copied";
+"created" = "Saved";
+"devices.space" = "Device";
+"records.count" = "%ld items";

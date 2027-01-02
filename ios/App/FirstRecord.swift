@@ -34,8 +34,8 @@ struct FirstRecord: View {
                     }.memoGlass().padding(.top, 28)
                     Button("pair", action: pair).font(.callout.weight(.semibold))
                         .frame(minHeight: 44).padding(.top, 11)
-                }.padding(.horizontal, 20).padding(.bottom, 48)
-                    .frame(maxWidth: .infinity, minHeight: max(0, space.size.height - space.safeAreaInsets.bottom))
+                }.padding(.horizontal, 20).padding(.bottom, 24)
+                    .frame(maxWidth: .infinity, minHeight: space.size.height)
             }.scrollBounceBehavior(.basedOnSize)
         }
     }

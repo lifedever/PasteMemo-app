@@ -38,6 +38,7 @@ private struct Draft: Identifiable {
     var pinned = false
     var localOnly = false
     var showInKeyboard = false
+    var pasted = false
 }
 
 private struct Home: View {
@@ -89,7 +90,7 @@ private struct Home: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     let bookmark = try url.bookmarkData(options: .minimalBookmark)
-                    let record = Record(url.lastPathComponent, kind: "file")
+                    let record = Record(url.lastPathComponent, kind: "file", source: "files")
                     record.deviceID = devices.selected
                     record.bookmark = bookmark
                     record.waitingToSend = true
@@ -119,64 +120,29 @@ private struct Home: View {
         } message: { Text(error ?? "") }
     }
 
-    @Namespace private var selectedTab
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     @ViewBuilder private var navigation: some View {
-        if #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .phone {
-            screen(tab).id(tab)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    let pending = local.filter(\.waitingToSend)
-                    VStack(spacing: 8) {
-                        if tab != .transfer && tab != .search && !pending.isEmpty {
-                            Button { tab = .transfer } label: {
-                                HStack {
-                                    Image(systemName: "arrow.up.circle")
-                                    Text("transfer.pending")
-                                    Text(pending.count, format: .number).monospacedDigit()
-                                    Spacer()
-                                    Image(systemName: "chevron.forward")
-                                }.padding(.horizontal).frame(minHeight: 44).contentShape(Capsule())
-                            }.memoGlass()
+        if #available(iOS 26.1, *) {
+            let pending = records.filter { $0.deviceID == devices.selected && $0.waitingToSend }
+            tabs
+                .tabViewSearchActivation(.searchTabSelection)
+                .tabViewBottomAccessory(isEnabled: tab != .transfer && !pending.isEmpty) {
+                    Button {
+                        tab = .transfer
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.up.circle")
+                            Text("transfer.pending")
+                            Text(pending.count, format: .number).monospacedDigit()
+                            Spacer()
+                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
                         }
-                        if tab == .search { searchBar } else { dock }
-                    }.padding(.horizontal, 18).padding(.bottom, tab == .search ? 9 : -6)
-                }
-        } else { tabs }
-    }
-
-    @available(iOS 26, *)
-    private var dock: some View {
-        GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 12) {
-                HStack(spacing: 0) {
-                    ForEach([SectionID.history, .pinned, .transfer], id: \.self) { page in
-                        let chosen = tab == page
-                        Button {
-                            if chosen { settings = false }
-                            else { tab = page }
-                        } label: {
-                            VStack(spacing: 3) {
-                                Image(systemName: page.icon).font(.system(size: 22, weight: .medium))
-                                Text(LocalizedStringKey(page.rawValue)).font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                            .frame(maxWidth: .infinity, minHeight: 54)
-                            .background {
-                                if chosen {
-                                    Capsule().fill(accent.color.opacity(0.14))
-                                        .matchedGeometryEffect(id: "tab", in: selectedTab)
-                                }
-                            }.contentShape(Capsule())
-                        }.accessibilityAddTraits(chosen ? .isSelected : [])
+                        .padding(.horizontal)
+                        .contentShape(Rectangle())
                     }
-                }.padding(5).memoGlass().animation(reduceMotion ? nil : .snappy, value: tab)
-                Button { returnTab = tab; tab = .search } label: {
-                    Image(systemName: "magnifyingglass").font(.system(size: 23, weight: .medium))
-                        .frame(width: 64, height: 64).contentShape(Circle())
-                        .foregroundStyle(tab == .search ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                }.accessibilityLabel(Text("search")).glassEffect(.regular.interactive(), in: Circle())
-            }.buttonStyle(.plain)
+                    .buttonStyle(.plain)
+                }
+        } else {
+            tabs
         }
     }
 
@@ -186,8 +152,9 @@ private struct Home: View {
                 Tab("history", systemImage: SectionID.history.icon, value: .history) { screen(.history) }
                 Tab("pinned", systemImage: SectionID.pinned.icon, value: .pinned) { screen(.pinned) }
                 Tab("transfer", systemImage: SectionID.transfer.icon, value: .transfer) { screen(.transfer) }
-                Tab("search", systemImage: SectionID.search.icon, value: .search, role: .search) { screen(.search) }
+                Tab(value: .search, role: .search) { screen(.search) }
             }
+            .searchable(text: $search, prompt: "search")
         } else {
             TabView(selection: $tab) {
                 ForEach(SectionID.allCases, id: \.self) { page in
@@ -207,21 +174,6 @@ private struct Home: View {
         UIDevice.current.userInterfaceIdiom == .pad ? String(localized: "my.pad") : String(localized: "my.phone")
     }
 
-    @FocusState private var searchFocus: Bool
-    @State private var returnTab = SectionID.history
-
-    private var searchBar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                TextField("search", text: $search).focused($searchFocus)
-                    .submitLabel(.search).autocorrectionDisabled()
-            }.padding(.horizontal, 18).frame(minHeight: 54).memoGlass()
-            Button { tab = returnTab } label: { action("cancel", "xmark").frame(width: 54, height: 54) }
-                .buttonStyle(.plain).memoGlass()
-        }
-    }
-
     private func highlighted(_ text: String) -> Text {
         guard tab == .search, !search.isEmpty else { return Text(text) }
         var value = AttributedString(text)
@@ -235,22 +187,13 @@ private struct Home: View {
         NavigationStack {
             Group {
                 if page == .search {
-                    if #available(iOS 26, *), UIDevice.current.userInterfaceIdiom == .phone {
-                        list(page)
-                            .onAppear { searchFocus = true }
-                            .navigationTitle(devices.current?.name ?? myDevice)
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbar {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button("back", systemImage: "chevron.backward") { tab = returnTab }
-                                }
-                                ToolbarItem(placement: .topBarTrailing) { filters }
-                            }
-                    } else {
-                        list(page).searchable(text: $search, prompt: "search")
-                            .navigationTitle("search").navigationBarTitleDisplayMode(.inline)
-                            .toolbar { ToolbarItem(placement: .topBarTrailing) { filters } }
+                    Group {
+                        if #available(iOS 18, *) { list(page) }
+                        else { list(page).searchable(text: $search, prompt: "search") }
                     }
+                    .navigationTitle(devices.current?.name ?? myDevice)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { filters } }
                 } else {
                     VStack(spacing: 0) {
                         header(page)
@@ -259,7 +202,9 @@ private struct Home: View {
                     .toolbar(.hidden, for: .navigationBar)
                 }
             }
-            .navigationDestination(item: $selectedRow) { row in
+            .navigationDestination(item: Binding<Record?>(
+                get: { page == tab ? selectedRow : nil },
+                set: { if page == tab { selectedRow = $0 } })) { row in
                 detail(row).toolbar(.visible, for: .navigationBar).navigationBarTitleDisplayMode(.inline)
             }
             .navigationDestination(isPresented: Binding(get: { settings && page == tab },
@@ -358,9 +303,9 @@ private struct Home: View {
     private func pasteFirst() {
         let board = UIPasteboard.general
         if let text = board.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            save(Draft(text: text))
+            save(Draft(text: text, pasted: true))
         } else if let data = board.image?.pngData() {
-            let row = Record(String(localized: "image"), kind: "image")
+            let row = Record(String(localized: "image"), kind: "image", source: "paste")
             row.deviceID = devices.selected
             row.image = data
             attempt { context.insert(row); try Library.save(context) }
@@ -376,7 +321,7 @@ private struct Home: View {
         let stored = storedGroups.filter { $0.deviceID == devices.selected }.map(\.name)
         return stored + Set(local.map(\.group)).subtracting(stored + [""]).sorted()
     }
-    private var appNames: [String] { Set(local.map { $0.sourceApp ?? "" }).sorted() }
+    private var appNames: [String] { Set(local.map { $0.sourceTitle }).sorted() }
     private let types = ["text","image","link","color","code","file","document","video","audio","archive","application"]
 
     private func reload() {
@@ -399,7 +344,7 @@ private struct Home: View {
     }
 
     private func save(_ value: Draft) {
-        let row = value.record ?? Record(value.text)
+        let row = value.record ?? Record(value.text, source: value.pasted ? "paste" : "local")
         attempt {
             try change {
                 if value.record == nil { row.deviceID = devices.selected; context.insert(row) }
@@ -423,10 +368,10 @@ private struct Home: View {
             if phrases && !row.phrase { return false }
             if !group.isEmpty && row.group != group { return false }
             if !filter.isEmpty && row.kind != filter { return false }
-            if !source.isEmpty && source != ":" + (row.sourceApp ?? "") { return false }
+            if !source.isEmpty && source != ":" + (row.sourceTitle) { return false }
             if today && !Calendar.current.isDateInToday(row.created) { return false }
             return page != .search || search.isEmpty || row.text.localizedCaseInsensitiveContains(search)
-                || row.group.localizedCaseInsensitiveContains(search)
+                || row.group.localizedCaseInsensitiveContains(search) || row.sourceTitle.localizedCaseInsensitiveContains(search)
         }.sorted { a, b in
             if a.pinned != b.pinned { return a.pinned }
             return oldest ? a.created < b.created : (a.lastUsed ?? a.created) > (b.lastUsed ?? b.created)
@@ -437,7 +382,7 @@ private struct Home: View {
         if phrases { return String(localized: "phrases") }
         if !group.isEmpty { return group }
         if !filter.isEmpty { return NSLocalizedString(filter, comment: "") }
-        if !source.isEmpty { return source == ":" ? String(localized: "other") : String(source.dropFirst()) }
+        if !source.isEmpty { return String(source.dropFirst()) }
         return nil
     }
 
@@ -516,7 +461,7 @@ private struct Home: View {
                             HStack(spacing: 6) {
                                 if row.pinned { Image(systemName: "pin.fill").rotationEffect(.degrees(30)).foregroundStyle(.tint).accessibilityLabel(Text("pin")) }
                                 else { Image(systemName: metaSymbol(row)) }
-                                Text(row.sourceApp ?? (row.group.isEmpty ? NSLocalizedString(row.kind, comment: "") : row.group))
+                                Text(row.sourceTitle)
                                 Text(verbatim: "·")
                                 Text(row.lastUsed ?? row.created, format: .relative(presentation: .named))
                             }.font(.footnote).foregroundStyle(.secondary).lineLimit(1)
@@ -526,30 +471,13 @@ private struct Home: View {
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 if row.kind != "file" {
-                    Button {
-                        if let data = row.image {
-                            guard let image = UIImage(data: data) else {
-                                error = CocoaError(.fileReadCorruptFile).localizedDescription
-                                return
-                            }
-                            UIPasteboard.general.image = image
-                        } else {
-                            UIPasteboard.general.string = row.text
-                        }
-                        attempt { row.lastUsed = Date(); try Library.save(context) }
-                        copied = row.id
-                    } label: {
+                    Button { copy(row) } label: {
                         Label("copy", systemImage: copied == row.id ? "checkmark" : "doc.on.doc")
                             .labelStyle(.iconOnly)
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.borderless)
                     .font(.system(size: 20)).tint(copied == row.id ? accent.color : .secondary)
-                    .task(id: copied) {
-                        guard copied == row.id else { return }
-                        do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
-                        if copied == row.id { copied = nil }
-                    }
                 }
             }
             .listRowInsets(EdgeInsets(top: 15, leading: 22, bottom: 15, trailing: 13))
@@ -598,8 +526,8 @@ private struct Home: View {
             Menu("apps", systemImage: "macbook") {
                 ForEach(appNames, id: \.self) { name in
                     Button { clearFilter(); source = ":" + name } label: {
-                        let count = local.filter { ($0.sourceApp ?? "") == name }.count
-                        Text(verbatim: "\(name.isEmpty ? String(localized: "other") : name)  \(count)")
+                        let count = local.filter { ($0.sourceTitle) == name }.count
+                        Text(verbatim: "\(name)  \(count)")
                     }
                 }
             }
@@ -610,43 +538,40 @@ private struct Home: View {
         } label: { action("filter", "line.3.horizontal.decrease") }
     }
 
-    private func detail(_ row: Record) -> some View {
-        List {
-            if let data = row.image, let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFit()
-                Button("copy") { UIPasteboard.general.image = image }
-                ShareLink(item: Image(uiImage: image), preview: SharePreview(row.text, image: Image(uiImage: image)))
-            } else {
-                Text(row.text).textSelection(.enabled)
-                Button("copy") { UIPasteboard.general.string = row.text }
-                ShareLink(item: row.text)
+    @State private var copyFeedback: Task<Void, Never>?
+
+    private func copy(_ row: Record) {
+        if let data = row.image {
+            guard let image = UIImage(data: data) else {
+                error = CocoaError(.fileReadCorruptFile).localizedDescription
+                return
             }
-            if row.kind == "text" || row.kind == "link" {
-                if !row.localOnly && !MobilePrivacy.excluded(row.text) {
-                    ForEach(devices.known.filter { row.deviceID == nil || row.deviceID == $0.id }) { peer in
-                        Button {
-                            Task { await devices.copy(row, to: peer) }
-                        } label: {
-                            HStack {
-                                Label(LocalizedStringKey(devices.sent == row.id && devices.destination == peer.id ? "pair.sent" : "pair.send"),
-                                      systemImage: "laptopcomputer")
-                                Spacer()
-                                Text(peer.name + " · " + peer.shortID).foregroundStyle(.secondary)
-                            }
-                        }.disabled(devices.sending)
-                    }
-                }
-                Button("edit") {
-                    draft = Draft(record: row, text: row.text, group: row.group, phrase: row.phrase, pinned: row.pinned, localOnly: row.localOnly, showInKeyboard: row.onKeyboard)
-                }
-                if !row.phrase { Button("make.phrase") { draft = Draft(record: row, text: row.text, group: row.group, phrase: true, pinned: row.pinned, localOnly: row.localOnly, showInKeyboard: row.onKeyboard) } }
-            }
-            Button(LocalizedStringKey(row.pinned ? "unpin" : "pin")) { changePin(row) }
-            if row.kind == "file" && row.bookmark == nil { Text("file.reselect") }
-            if row.waitingToSend {
-                Button("cancel.send") { attempt { row.waitingToSend = false; try Library.save(context) } }
-            }
+            UIPasteboard.general.image = image
+        } else { UIPasteboard.general.string = row.text }
+        attempt { row.lastUsed = Date(); try Library.save(context) }
+        copied = row.id
+        copyFeedback?.cancel()
+        copyFeedback = Task {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            copied = nil
         }
+    }
+
+    private func detail(_ row: Record) -> some View {
+        RecordDetails(row: row, copied: copied == row.id, devices: devices,
+                      copy: { copy(row) }, pin: { changePin(row) },
+                      edit: { phrase in
+                          draft = Draft(record: row, text: row.text, group: row.group, phrase: phrase,
+                                        pinned: row.pinned, localOnly: row.localOnly, showInKeyboard: row.onKeyboard)
+                      },
+                      cancelSend: { attempt { row.waitingToSend = false; try Library.save(context) } },
+                      setSource: { name in
+                          attempt {
+                              row.sourceApp = name.isEmpty ? nil : name
+                              try Library.save(context)
+                              if !source.isEmpty { source = ":" + row.sourceTitle }
+                          }
+                      })
     }
 
     private func accessBinding(_ read: @escaping (KeyboardAccess) -> Bool,
@@ -689,29 +614,37 @@ private struct Home: View {
 
     private var preferences: some View {
         List {
-            Section {
-                ForEach(devices.known) { peer in
-                    NavigationLink {
-                        Form {
-                            LabeledContent("devices.id", value: peer.shortID)
-                            Button("devices.remove", role: .destructive) { removing = peer }
-                                .confirmationDialog("devices.remove", isPresented: Binding(get: { removing != nil },
-                                    set: { if !$0 { removing = nil } }), presenting: removing) { target in
-                                    Button("devices.remove", role: .destructive) {
-                                        attempt {
-                                            try Library.invalidateKeyboard()
-                                            try devices.remove(target)
-                                            settings = false
-                                            reload()
+            SettingsBanner(hasMacs: !devices.known.isEmpty, name: devices.current?.name ?? myDevice, accent: accent) {
+                if devices.known.isEmpty { pairing = true } else { switching = true }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            if !devices.known.isEmpty {
+                Section {
+                    ForEach(devices.known) { peer in
+                        NavigationLink {
+                            Form {
+                                LabeledContent("devices.id", value: peer.shortID)
+                                Button("devices.remove", role: .destructive) { removing = peer }
+                                    .confirmationDialog("devices.remove", isPresented: Binding(get: { removing != nil },
+                                        set: { if !$0 { removing = nil } }), presenting: removing) { target in
+                                        Button("devices.remove", role: .destructive) {
+                                            attempt {
+                                                try Library.invalidateKeyboard()
+                                                try devices.remove(target)
+                                                settings = false
+                                                reload()
+                                            }
                                         }
-                                    }
-                                } message: { _ in Text("devices.remove.note") }
-                        }.navigationTitle(peer.name).navigationBarTitleDisplayMode(.inline)
-                    } label: { Label(peer.name + " · " + peer.shortID, systemImage: "laptopcomputer") }
-                }
-                Button { pairing = true } label: { Label("devices.new", systemImage: "plus") }
-            } header: { sectionHeading("devices.paired") }
-                .listRowBackground(Color(uiColor: .secondarySystemBackground))
+                                    } message: { _ in Text("devices.remove.note") }
+                            }.navigationTitle(peer.name).navigationBarTitleDisplayMode(.inline)
+                        } label: { Label(peer.name + " · " + peer.shortID, systemImage: "laptopcomputer") }
+                    }
+                    Button { pairing = true } label: { Label("devices.new", systemImage: "plus") }
+                } header: { sectionHeading("devices.paired") }
+                    .listRowBackground(Color(uiColor: .secondarySystemBackground))
+            }
             Section {
                 NavigationLink {
                     MobileAppearance().tint(accent.color)
@@ -732,7 +665,13 @@ private struct Home: View {
                         LabeledContent("pinned", value: String(local.filter(\.pinned).count))
                         LabeledContent("group", value: String(groups.count))
                     }.navigationTitle("storage").navigationBarTitleDisplayMode(.inline)
-                } label: { Label("storage", systemImage: "folder") }
+                } label: {
+                    HStack {
+                        Label("storage", systemImage: "folder")
+                        Spacer()
+                        Text(String(format: String(localized: "records.count"), local.count)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
                 NavigationLink { keyboardSettings } label: { Label("keyboard.settings", systemImage: "keyboard") }
             } header: { sectionHeading("local") }
                 .listRowBackground(Color(uiColor: .secondarySystemBackground))
@@ -816,7 +755,7 @@ private struct Editor: View {
                             }
                         }
                     Button {
-                        if let value = UIPasteboard.general.string { draft.text = value }
+                        if let value = UIPasteboard.general.string { draft.text = value; draft.pasted = true }
                     } label: {
                         Label("paste", systemImage: "list.clipboard").font(.subheadline.bold())
                             .padding(.horizontal, 16).frame(minHeight: 44)
