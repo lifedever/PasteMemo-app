@@ -197,3 +197,10 @@ FileExchange 在已有 TLS 连接上使用版本 1、每次接收的新会话、
 - 9dc421a6a5d94340901b8bc21dca1ad5，源码 d8772a9，工具 a57ac9a，809 通过、0 失败、0 跳过。双架构签名、公证、装订与 fetch 通过，无 reason / storage_warning / cleanup_warning。2.0.0-migration.2 arm64 摘要 aca3a750034156c114bef7c3b789d71e9f63eeb78b20650b689ca0407138edf3，Intel e1d09b850490e89c82073f130dc788227c9c99cdc9c34c46aed70f31b30c67fc。
 - Mini 在外盘指定挂载点被拒后通过系统默认挂载点解包。外盘安装路径 N → N+1 后台启动，主线程停在 confirmLaunch → Data.write → open。TCC 23:38:43 对应进程请求 SystemPolicyRemovableVolumes。60 秒未确认按设计保留完整旧包，测试实例已退出，未同意外盘权限。相同包在内盘临时安装目录重演，后台模式交换、描述文件、严格验签、单实例、首次与再次启动、退出和合成库比对均通过。真实事务驱动，不含空闲门控、在线下载或父进程握手。见本地 muse/testN2.log、n2sample.txt、testN2-inner.log。
 - 影响面为设置、菜单、通知和空闲升级共用的助手 → 启动 → AppDelegate 暖机 → 回执 → 保留或删除旧包。旧助手依赖安装目录的 ready，新助手需兼容旧客户端。核对手动和后台、同名异 PID、错误任务、重复写、无回执、旧助手与新助手。启动确认必须继续等到初始化完成。用户权限、原包、同卷交换和 1.x 分支不动。
+
+### MOB06 / T03 · 大偏移与内存（2027-01-02）
+
+- 41b903f 前后对照同一合成源文件 4,294,967,419 B，4 MiB 块起始放不同序号，在 4 GiB 边界前 3 B 写入 126 B 的连续序列。命令行驱动链接当前 SwiftPM Debug 对象，两次 TLS 连接分别以两侧为发送端。第二程使用第一程落盘成品。独立 OpenSSL SHA-256 三份均为 2f82d001a22f78fd284b80112a23c17118a678f83a0f2e1ebc8c7b09d49146cf。
+- 原版功能通过但 /usr/bin/time -l 的 peak memory footprint 为 4,330,032,656 B。独立 TransferReader.digest 重现 4,320,103,856 B，排除 UI 和网络。FileHandle 在同步整文件循环中留下自动释放的临时对象，修复为在每个校验块内释放。作用于发送前末次核验、接收后复读、恢复前缀和回执复验，不改变文件格式、分块、权限或摘要。相同独立校验峰值 10,404,248 B，完整收发峰值 37,208,592 B，最大常驻 47,284,224 B。两程 30.37 和 26.79 秒，134.85 和 152.88 MiB/s。本机回环指标，不能推算手机速度。
+- 另在 Mac 进程与 iOS 27.3 模拟器临时测试副本之间运行相同生产传输逻辑。一次临时握手、四次重连，手机提交请求 → 同意后发送 → Mac 回送 → 手机按字节比对，16,777,219 B 一致。连接固定在回环地址并传入临时公钥指纹，未走 Bonjour、屏幕核对、钥匙串或真实文件选择器。调试入口不进发布源码。证据为本地 muse/long25.swift、hash25.swift、macProbe.swift、transfer-4g*.log 和 hash-*.log。
+- 源码默认测试 PairStreamTests 和 TransferStreamTests 共 10 项通过、0 失败、0 跳过。4 GiB 实流另测，不作为每次默认测试的硬盘容量要求。Build 6 与已送签的 Mac migration.3 尚未含此修复，只用于界面、升级和小文件联调，不能验收大文件。

@@ -43,7 +43,11 @@ private func hashPrefix(_ file: FileHandle, length: UInt64) throws -> SHA256 {
     while position < length {
         try Task.checkCancellation()
         let count = try TransferBlock.count(at: position, total: length)
-        hash.update(data: try readExactly(file, at: position, count: count))
+        // FileHandle.read bridges through autoreleased NSData. This synchronous
+        // loop also runs when resuming a large prefix, without an async yield.
+        try autoreleasepool {
+            hash.update(data: try readExactly(file, at: position, count: count))
+        }
         position += UInt64(count)
     }
     return hash
