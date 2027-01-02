@@ -119,7 +119,6 @@
 "options" = "Options";
 "pair.manual" = "Enter Pairing Code";
 "pair.scan" = "Scan QR Code";
-"pair.hint" = "Open Data in PasteMemo settings on your Mac and click Pair Phone.";
 "pair.compare" = "Check the numbers on both devices.";
 "pair.match" = "Numbers Match";
 "pair.invalid" = "Scan the pairing QR code in PasteMemo on your Mac.";
@@ -144,3 +143,11 @@
 "created" = "Saved";
 "devices.space" = "Device";
 "records.count" = "%ld items";
+"pair.title" = "Connect your Mac";
+"pair.network" = "Connect both devices to the same local network.";
+"pair.hint" = "On your Mac, open PasteMemo settings, select Data, then click Pair Phone.";
+"pair.scan.title" = "Scan the QR code on your Mac";
+"pair.aim" = "Center the QR code in the frame";
+"pair.below" = "Enter the 8 digits below the QR code on your Mac.";
+"pair.confirm" = "Confirm Pairing";
+"pair.connecting" = "Connecting to your Mac…";

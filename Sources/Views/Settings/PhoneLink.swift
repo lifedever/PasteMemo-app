@@ -13,6 +13,8 @@ import CoreImage.CIFilterBuiltins
     @Published private(set) var devices: [PairedDevice] = []
     @Published private(set) var invitation: PairInvitation?
     @Published private(set) var comparison: String?
+    @Published private(set) var approved = false
+    @Published private(set) var expires: Date?
     @Published var problem: String?
     private var pending: PairStream?
     private var inviteListener: NWListener?
@@ -61,9 +63,11 @@ import CoreImage.CIFilterBuiltins
         invitation = nil
         comparison = nil
         approve(false)
+        expires = nil
     }
 
     func approve(_ accepted: Bool) {
+        approved = accepted
         let waiting = approval
         approval = nil
         waiting?.resume(returning: accepted)
@@ -123,6 +127,7 @@ import CoreImage.CIFilterBuiltins
             }
             inviteListener = listener
             listener.start(queue: .main)
+            expires = Date().addingTimeInterval(120)
             expiry = Task {
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
                 if generation == token { cancel(); problem = L10n.tr("devices.expired") }
@@ -189,37 +194,59 @@ import CoreImage.CIFilterBuiltins
 struct PhoneLinkSettings: View {
     @ObservedObject private var link = PhoneLink.shared
     @State private var removing: PairedDevice?
+    @AppStorage("settingsAccent") private var accent = SettingsAccent.orange
 
     var body: some View {
         SettingsGroup(L10n.tr("devices.title")) {
-            HStack {
-                Label(L10n.tr("devices.phone"), systemImage: "iphone")
-                Spacer()
-                Button(L10n.tr("devices.pair")) { link.invite() }
-                    .disabled(link.invitation != nil)
-            }
             if let invite = link.invitation {
-                VStack(spacing: 12) {
+                VStack(spacing: 18) {
                     if let code = link.comparison {
-                        Text(L10n.tr("devices.compare"))
-                        Text(verbatim: code).font(.title.monospacedDigit())
+                        HStack(spacing: 18) {
+                            Image(systemName: "laptopcomputer")
+                            Image(systemName: "arrow.left.arrow.right").font(.title3).foregroundStyle(accent.color)
+                            Image(systemName: "iphone")
+                        }.font(.system(size: 34)).padding(.top, 4)
+                        Text(L10n.tr("devices.compare")).font(.headline)
+                        Text(verbatim: String(code.prefix(3)) + "  " + String(code.suffix(3)))
+                            .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
+                            .tracking(3)
+                            .padding(.horizontal, 24).padding(.vertical, 10)
+                            .background(.background, in: .rect(cornerRadius: 14))
                     } else {
-                        let filter = CIFilter.qrCodeGenerator()
-                        let image = qr(invite, filter)
-                        if let image {
-                            Image(nsImage: image).interpolation(.none).resizable()
-                                .frame(width: 162, height: 162).padding(14).background(.white, in: .rect(cornerRadius: 14))
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 28) {
+                                qrView(invite)
+                                manual(invite).frame(width: 210)
+                            }
+                            VStack(spacing: 16) {
+                                qrView(invite)
+                                manual(invite)
+                            }
                         }
-                        Text(L10n.tr("devices.scan"))
-                        Text(verbatim: invite.digits).font(.title2.monospacedDigit())
                     }
-                    HStack {
+                    HStack(spacing: 12) {
                         Button(L10n.tr("devices.cancel")) { link.cancel() }
-                        if link.comparison != nil {
+                        if link.approved { ProgressView().controlSize(.small) }
+                        else if link.comparison != nil {
                             Button(L10n.tr("devices.confirm")) { link.approve(true) }
+                                .buttonStyle(.borderedProminent).tint(accent.color)
                         }
-                    }
-                }.frame(maxWidth: .infinity).padding(.vertical)
+                    }.controlSize(.large)
+                }
+                .padding(18).frame(maxWidth: .infinity)
+                .background(accent.color.opacity(0.075), in: .rect(cornerRadius: 16))
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: "iphone")
+                        .font(.title2).foregroundStyle(accent.color)
+                        .frame(width: 39, height: 39)
+                        .background(accent.color.opacity(0.12), in: .rect(cornerRadius: 12))
+                    Text(L10n.tr("devices.phone")).font(.headline)
+                    Spacer()
+                    Button { link.invite() } label: {
+                        Label(L10n.tr("devices.pair"), systemImage: "qrcode")
+                    }.controlSize(.large)
+                }
             }
             ForEach(link.devices) { device in
                 HStack {
@@ -238,10 +265,36 @@ struct PhoneLinkSettings: View {
         } message: { device in Text(verbatim: device.name + " · " + device.shortID) }
     }
 
+    @ViewBuilder private func qrView(_ invite: PairInvitation) -> some View {
+        if let image = qr(invite, CIFilter.qrCodeGenerator()) {
+            Image(nsImage: image).interpolation(.none).resizable()
+                .frame(width: image.size.width * 4, height: image.size.height * 4)
+                .padding(16).background(.white, in: .rect(cornerRadius: 16))
+                .shadow(color: .black.opacity(0.08), radius: 6, y: 3)
+                .accessibilityLabel(L10n.tr("devices.scan"))
+        }
+    }
+
+    private func manual(_ invite: PairInvitation) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.tr("devices.scan")).font(.headline).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: String(invite.digits.prefix(4)) + "  " + String(invite.digits.suffix(4)))
+                .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit()).tracking(1)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            if let end = link.expires {
+                HStack {
+                    Image(systemName: "timer")
+                    Text(timerInterval: Date.now...max(end, Date.now), countsDown: true)
+                        .monospacedDigit()
+                }.foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func qr(_ invite: PairInvitation, _ filter: any CIQRCodeGenerator) -> NSImage? {
         filter.message = Data(invite.payload.utf8)
         guard let output = filter.outputImage,
               let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
-        return NSImage(cgImage: image, size: .zero)
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 }

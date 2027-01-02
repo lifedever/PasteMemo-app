@@ -89,59 +89,203 @@ struct PairMac: View {
     @State private var attempt: UUID?
     @State private var waiting = false
 
+    @State private var manual = false
+    @State private var requesting = false
+    @FocusState private var typing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("settingsAccent") private var accent = MobileAccent.orange
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 22) {
                     if let comparison {
-                        DeviceArt(phone: false)
-                        Text("pair.compare").font(.headline)
-                        Text(verbatim: comparison).font(.largeTitle.bold().monospacedDigit()).tracking(5)
-                        if waiting { ProgressView("pair.wait") }
-                        else { Button("pair.match") { confirm() }.buttonStyle(.bordered) }
+                        confirmation(comparison)
                     } else if attempt != nil {
-                        ProgressView()
+                        PairArt(accent: accent)
+                        ProgressView("pair.connecting")
+                    } else if manual {
+                        manualEntry
+                    } else if scanning {
+                        scanEntry
                     } else {
-                        if scanning {
-                            Scanner(onCode: scan, onError: { issue = $0; scanning = false })
-                                .aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 26))
-                        } else {
-                            Image(systemName: "qrcode.viewfinder").font(.system(size: 68)).foregroundStyle(.tint)
-                        }
-                        Text("pair.hint").multilineTextAlignment(.center).foregroundStyle(.secondary)
-                        if DataScannerViewController.isSupported && !scanning {
-                            Button("pair.scan", systemImage: "qrcode.viewfinder") {
-                                Task {
-                                    if await AVCaptureDevice.requestAccess(for: .video), DataScannerViewController.isAvailable {
-                                        issue = nil
-                                        scanning = true
-                                    } else { issue = String(localized: "pair.camera") }
-                                }
-                            }.buttonStyle(.bordered).buttonBorderShape(.capsule)
-                        }
-                        Divider()
-                        TextField("pair.manual", text: $digits)
-                            .multilineTextAlignment(.center).font(.title3.monospacedDigit()).keyboardType(.numberPad)
-                            .padding(14).background(Color(uiColor: .secondarySystemBackground), in: Capsule())
-                            .onChange(of: digits) { _, value in
-                                digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(8))
-                            }
-                        Button("pair.connect") { begin(digits, fingerprint: nil) }
-                            .disabled(digits.count != 8)
+                        introduction
                     }
-                    if let issue { Text(issue).font(.subheadline).foregroundStyle(.secondary) }
-                }.padding(28).frame(maxWidth: 440)
-            }.navigationTitle("pair").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel", systemImage: "xmark") { cancel(); dismiss() }
-                } }
+                    if let issue {
+                        Label(issue, systemImage: "exclamationmark.circle")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.vertical, 22)
+                .frame(maxWidth: 480).frame(maxWidth: .infinity)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: manual)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: scanning)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: comparison)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .navigationTitle(LocalizedStringKey(comparison == nil ? "pair" : "pair.confirm"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if manual || scanning || attempt != nil {
+                        Button("back", systemImage: "chevron.backward") {
+                            cancel()
+                            typing = false
+                            scanning = false
+                            manual = false
+                            digits = ""
+                            issue = nil
+                        }
+                    } else {
+                        Button("cancel", systemImage: "xmark") { dismiss() }
+                    }
+                }
+            }
         }
+        .tint(accent.ink(scheme))
+        .sensoryFeedback(.selection, trigger: comparison) { _, code in code != nil }
         .onDisappear { cancel() }
         .task(id: attempt) {
             guard let token = attempt else { return }
             do { try await Task.sleep(for: .seconds(120)) } catch { return }
             if attempt == token { cancel(); issue = String(localized: "pair.expired") }
         }
+    }
+
+    private var introduction: some View {
+        VStack(spacing: 20) {
+            PairArt(accent: accent)
+            Text("pair.title").font(.title2.bold())
+            VStack(alignment: .leading, spacing: 18) {
+                instruction("wifi", "pair.network")
+                Divider().padding(.leading, 42)
+                instruction("laptopcomputer", "pair.hint")
+            }.padding(20).multilineTextAlignment(.leading)
+                .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 24))
+            if DataScannerViewController.isSupported {
+                Button { requestCamera() } label: {
+                    label("pair.scan", "qrcode.viewfinder")
+                }.disabled(requesting).memoGlass().padding(.top, 12)
+            }
+            manualButton
+        }
+    }
+
+    private func instruction(_ icon: String, _ title: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.title3).foregroundStyle(.tint).frame(width: 28)
+            Text(title).font(.callout).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func label(_ title: LocalizedStringKey, _ icon: String) -> some View {
+        Label(title, systemImage: icon).font(.headline).padding(.horizontal, 26)
+            .frame(minWidth: 202, minHeight: 50).contentShape(Capsule())
+    }
+
+    private var manualButton: some View {
+        Button {
+            scanning = false
+            manual = true
+            issue = nil
+        } label: { label("pair.manual", "keyboard") }
+            .foregroundStyle(.primary)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+    }
+
+    private var scanEntry: some View {
+        VStack(spacing: 18) {
+            Text("pair.scan.title").font(.title2.bold())
+            Text("pair.hint").foregroundStyle(.secondary).font(.subheadline).lineSpacing(4)
+            Viewfinder(accent: accent) {
+                if phase == .active {
+                    Scanner(onCode: scan, onError: { _ in cameraFailed() })
+                }
+            }.frame(maxWidth: 338).padding(.vertical, 8)
+            Text("pair.aim").font(.subheadline).foregroundStyle(.secondary)
+            manualButton.padding(.top, 14)
+        }
+    }
+
+    private var manualEntry: some View {
+        VStack(spacing: 20) {
+            Text("pair.manual").font(.title2.bold())
+            Text("pair.below").foregroundStyle(.secondary).font(.subheadline)
+            HStack(spacing: 5) {
+                ForEach(0..<8, id: \.self) { index in
+                    let filled = index < digits.count
+                    Text(verbatim: filled ? String(digits.dropFirst(index).prefix(1)) : " ")
+                        .font(.title2.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, minHeight: 53)
+                        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 11))
+                        .overlay {
+                            if typing && index == min(digits.count, 7) {
+                                RoundedRectangle(cornerRadius: 11).stroke(.tint, lineWidth: 1.8)
+                            }
+                        }.padding(.leading, index == 4 ? 6 : 0)
+                }
+            }
+            .accessibilityHidden(true)
+            .overlay {
+                TextField("pair.manual", text: $digits, prompt: Text(verbatim: ""))
+                    .focused($typing).keyboardType(.numberPad).foregroundStyle(.clear).tint(.clear)
+                    .frame(height: 54).contentShape(Rectangle())
+                    .onChange(of: digits) { _, value in
+                        let numeric = value.filter { $0.isASCII && $0.isNumber }
+                        digits = String(numeric.prefix(8))
+                    }
+            }.padding(.vertical, 14)
+            Button { begin(digits, fingerprint: nil) } label: {
+                label("pair.connect", "arrow.right")
+            }.disabled(digits.count != 8).memoGlass()
+            if DataScannerViewController.isSupported {
+                Button("pair.scan", systemImage: "qrcode.viewfinder") { requestCamera() }
+                    .frame(minHeight: 44)
+            }
+        }.onAppear { typing = true }
+    }
+
+    private func confirmation(_ code: String) -> some View {
+        VStack(spacing: 22) {
+            PairArt(accent: accent)
+            Text("pair.compare").font(.headline)
+            HStack(spacing: 14) {
+                Text(verbatim: String(code.prefix(3)))
+                Text(verbatim: String(code.suffix(3)))
+            }.font(.largeTitle.bold().monospacedDigit()).tracking(4)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, 24).padding(.vertical, 18)
+                .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 22))
+            if waiting { ProgressView("pair.wait") }
+            else {
+                Button { confirm() } label: { label("pair.match", "checkmark") }.memoGlass()
+            }
+            Button("cancel") { cancel(); dismiss() }.frame(minHeight: 44).foregroundStyle(.primary)
+        }
+    }
+
+    private func requestCamera() {
+        guard !requesting, attempt == nil else { return }
+        requesting = true
+        Task {
+            defer { requesting = false }
+            let authorized = await AVCaptureDevice.requestAccess(for: .video)
+            guard attempt == nil else { return }
+            if authorized, DataScannerViewController.isAvailable {
+                issue = nil
+                typing = false
+                manual = false
+                scanning = true
+            } else { cameraFailed() }
+        }
+    }
+
+    private func cameraFailed() {
+        scanning = false
+        manual = true
+        issue = String(localized: "pair.camera")
     }
 
     private func cancel() {
@@ -164,6 +308,7 @@ struct PairMac: View {
 
     private func begin(_ code: String, fingerprint: Data?) {
         let token = UUID()
+        typing = false
         attempt = token
         expected = fingerprint
         digits = code
@@ -212,7 +357,15 @@ private struct Scanner: UIViewControllerRepresentable {
 
     @MainActor final class Delegate: NSObject, DataScannerViewControllerDelegate {
         let read: (String) -> Void
-        init(_ read: @escaping (String) -> Void) { self.read = read }
+        let failed: (String) -> Void
+        init(_ read: @escaping (String) -> Void, failed: @escaping (String) -> Void) {
+            self.read = read
+            self.failed = failed
+        }
+        func dataScanner(_ dataScanner: DataScannerViewController,
+                         becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+            failed(error.localizedDescription)
+        }
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
                          allItems: [RecognizedItem]) {
             for case .barcode(let barcode) in addedItems {
@@ -221,9 +374,9 @@ private struct Scanner: UIViewControllerRepresentable {
         }
     }
 
-    func makeCoordinator() -> Delegate { Delegate(onCode) }
+    func makeCoordinator() -> Delegate { Delegate(onCode, failed: onError) }
     func makeUIViewController(context: Context) -> DataScannerViewController {
-        let camera = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])])
+        let camera = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isGuidanceEnabled: false)
         camera.delegate = context.coordinator
         Task { @MainActor in
             do { try camera.startScanning() }

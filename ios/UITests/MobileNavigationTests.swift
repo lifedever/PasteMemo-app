@@ -56,7 +56,19 @@ import XCTest
         app.buttons["设置"].tap()
         XCTAssertTrue(app.buttons["settings.banner"].waitForExistence(timeout: 3))
         app.buttons["settings.banner"].tap()
-        XCTAssertTrue(app.navigationBars["配对电脑"].waitForExistence(timeout: 3)
-                      || app.navigationBars["切换设备"].exists)
+        if app.navigationBars["配对电脑"].waitForExistence(timeout: 3) {
+            let manual = app.buttons["输入配对码"]
+            XCTAssertTrue(manual.exists)
+            manual.tap()
+            let connect = app.buttons["连接"]
+            XCTAssertTrue(connect.waitForExistence(timeout: 3))
+            XCTAssertFalse(connect.isEnabled)
+            app.textFields.firstMatch.typeText("82017364")
+            XCTAssertTrue(connect.isEnabled)
+            app.navigationBars["配对电脑"].buttons["返回"].tap()
+            XCTAssertTrue(manual.waitForExistence(timeout: 3))
+        } else {
+            XCTAssertTrue(app.navigationBars["切换设备"].exists)
+        }
     }
 }

@@ -119,7 +119,6 @@
 "options" = "选项";
 "pair.manual" = "输入配对码";
 "pair.scan" = "扫描二维码";
-"pair.hint" = "在 Mac 的 PasteMemo 设置中打开「数据」，点按「配对手机」。";
 "pair.compare" = "请核对两台设备上的数字。";
 "pair.match" = "数字一致";
 "pair.invalid" = "请扫描 Mac 上 PasteMemo 显示的配对二维码。";
@@ -144,3 +143,11 @@
 "created" = "保存时间";
 "devices.space" = "设备";
 "records.count" = "%ld 条记录";
+"pair.title" = "连接 Mac";
+"pair.network" = "让两台设备连接同一局域网。";
+"pair.hint" = "在 Mac 上打开 PasteMemo 设置，进入「数据」，点按「配对手机」。";
+"pair.scan.title" = "扫描电脑上的二维码";
+"pair.aim" = "将二维码放入框内";
+"pair.below" = "输入 Mac 上二维码下方的 8 位数字。";
+"pair.confirm" = "确认配对";
+"pair.connecting" = "正在连接 Mac…";
