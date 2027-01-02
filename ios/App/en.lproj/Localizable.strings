@@ -131,3 +131,5 @@
 "pair.sent" = "Copied to Mac";
 "pair.unsent" = "Your Mac didn’t confirm the copy.";
 "pair.camera" = "Camera unavailable. Enter the pairing code.";
+"back" = "Back";
+"devices.remove.note" = "This Mac’s items will be hidden from the list and keyboard. Saved files will remain.";

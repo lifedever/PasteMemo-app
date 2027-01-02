@@ -7,3 +7,5 @@
 "keyboard.phrases" = "短语";
 "keyboard.search" = "拼音或英文";
 "keyboard.none" = "没有符合条件的记录";
+"keyboard.devices" = "切换设备";
+"keyboard.local" = "本机";

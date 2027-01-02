@@ -3,7 +3,12 @@ import VisionKit
 import AVFoundation
 
 @MainActor final class ComputerLink: ObservableObject {
-    private let key = "pasteMemo.pairedMacs"
+    private static let key = "pasteMemo.pairedMacs"
+
+    static func saved() throws -> [PairedDevice] {
+        guard let data = UserDefaults.standard.data(forKey: Self.key) else { return [] }
+        return try JSONDecoder().decode([PairedDevice].self, from: data)
+    }
     @Published private(set) var known: [PairedDevice] = []
     @Published var selected: UUID?
     @Published var issue: String?
@@ -15,15 +20,12 @@ import AVFoundation
     var current: PairedDevice? { known.first { $0.id == selected } }
 
     init() {
-        do {
-            if let data = UserDefaults.standard.data(forKey: key) {
-                known = try JSONDecoder().decode([PairedDevice].self, from: data)
-            }
-        } catch { issue = error.localizedDescription }
+        do { known = try Self.saved() }
+        catch { issue = error.localizedDescription }
     }
 
     private func store(_ list: [PairedDevice]) throws {
-        UserDefaults.standard.set(try JSONEncoder().encode(list), forKey: key)
+        UserDefaults.standard.set(try JSONEncoder().encode(list), forKey: Self.key)
         known = list
     }
 
@@ -34,13 +36,11 @@ import AVFoundation
         selected = peer.id
     }
 
-    func remove(_ peer: PairedDevice) {
-        do {
-            if destination == peer.id { sendingLink?.close() }
-            try PairVault.erase(peer.id)
-            try store(known.filter { $0.id != peer.id })
-            if selected == peer.id { selected = nil }
-        } catch { issue = error.localizedDescription }
+    func remove(_ peer: PairedDevice) throws {
+        if destination == peer.id { sendingLink?.close() }
+        try PairVault.erase(peer.id)
+        try store(known.filter { $0.id != peer.id })
+        if selected == peer.id { selected = nil }
     }
 
     func copy(_ row: Record, to peer: PairedDevice) async {

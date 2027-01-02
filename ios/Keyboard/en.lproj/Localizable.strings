@@ -7,3 +7,5 @@
 "keyboard.phrases" = "Phrases";
 "keyboard.search" = "Search";
 "keyboard.none" = "No matching items";
+"keyboard.devices" = "Switch Device";
+"keyboard.local" = "On This Device";

@@ -131,3 +131,5 @@
 "pair.sent" = "已复制到 Mac";
 "pair.unsent" = "未收到 Mac 的复制确认。";
 "pair.camera" = "无法使用相机，请输入配对码。";
+"back" = "返回";
+"devices.remove.note" = "取消配对后，该电脑的记录会从列表和键盘中隐藏，已保存的文件会保留。";

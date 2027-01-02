@@ -108,9 +108,20 @@ final class KeyboardController: UIInputViewController, UITableViewDataSource, UI
         var next = [PhraseSnapshot.Entry]()
         do {
             let now = Date()
-            let items = try PhraseSnapshot.read().filter { $0.device == device }.filter {
+            let live = try PhraseSnapshot.read().filter {
                 $0.sections != ["recent"] || ($0.recentUntil ?? .distantPast) > now
             }
+            var macs: [UUID: String] = [:]
+            for row in live {
+                if let id = row.device, let name = row.deviceName { macs[id] = name }
+            }
+            if let device, macs[device] == nil {
+                self.device = nil
+                selectedSection = "all"
+                selectedGroup = nil
+                query = ""
+            }
+            let items = live.filter { $0.device == device }
             let groups = Set(items.compactMap(\.group)).sorted()
             if let selectedGroup, !groups.contains(selectedGroup) { self.selectedGroup = nil; selectedSection = "all" }
             func action(_ section: String, group: String? = nil) -> UIAction {
@@ -121,8 +132,23 @@ final class KeyboardController: UIInputViewController, UITableViewDataSource, UI
                 }
             }
             let choices = ["all","phrases","pinned","recent"].map { action($0) }
-            chooser.menu = UIMenu(children: choices + groups.map { action("groups", group: $0) })
-            chooser.setTitle((selectedGroup ?? title(selectedSection)) + " ﹀", for: .normal)
+            var menu: [UIMenuElement] = choices + groups.map { action("groups", group: $0) }
+            if !macs.isEmpty {
+                func choose(_ id: UUID?, _ name: String) -> UIAction {
+                    UIAction(title: name, state: device == id ? .on : .off) { [weak self] _ in
+                        self?.device = id
+                        self?.selectedGroup = nil
+                        self?.selectedSection = "all"
+                        self?.query = ""
+                        self?.refresh()
+                    }
+                }
+                let options = [choose(nil, title("local"))] + macs.sorted { $0.value < $1.value }.map { choose($0.key, $0.value) }
+                menu.insert(UIMenu(title: title("devices"), children: options), at: 0)
+            }
+            chooser.menu = UIMenu(children: menu)
+            let prefix = device.flatMap { macs[$0] }.map { $0 + " · " } ?? ""
+            chooser.setTitle(prefix + (selectedGroup ?? title(selectedSection)) + " ﹀", for: .normal)
             next = items.filter {
                 (selectedSection == "all" || $0.sections.contains(selectedSection))
                 && (selectedSection != "recent" || ($0.recentUntil ?? .distantPast) > now)

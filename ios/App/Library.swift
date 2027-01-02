@@ -101,34 +101,29 @@ import SwiftUI
 
     static func refreshKeyboard(_ context: ModelContext) throws {
         let now = Date()
-        let access = try options(for: nil)
-        let oldest = access.recent ? now.addingTimeInterval(-86400) : Date.distantFuture
-        let groups = Array(access.groupNames)
-        let query = FetchDescriptor<Record>(predicate: #Predicate {
-            $0.deviceID == nil && !$0.localOnly && ($0.onKeyboard || $0.created >= oldest || groups.contains($0.group))
-        }, sortBy: [SortDescriptor(\.created, order: .reverse)])
-        let rows = try context.fetch(query)
+        let macs = try ComputerLink.saved()
         var entries = [PhraseSnapshot.Entry]()
-        for row in rows {
-            let keys = access.sections(text: row.text, group: row.group, phrase: row.phrase, pinned: row.pinned,
-                                       authorized: row.onKeyboard, privateItem: row.localOnly, kind: row.kind,
-                                       created: row.created, now: now)
-            guard !keys.isEmpty else { continue }
-            entries.append(.init(id: row.id, text: row.text, sections: keys.map(\.rawValue),
-                                 group: keys.contains(.groups) ? row.group : nil,
-                                 recentUntil: keys.contains(.recent) ? row.created.addingTimeInterval(86400) : nil,
-                                 device: nil, deviceName: nil))
+        for peer in [nil] + macs.map(Optional.some) {
+            let id = peer?.id
+            let access = try options(for: id)
+            let oldest = access.recent ? now.addingTimeInterval(-86400) : Date.distantFuture
+            let groups = Array(access.groupNames)
+            let query = FetchDescriptor<Record>(predicate: #Predicate {
+                $0.deviceID == id && !$0.localOnly && ($0.onKeyboard || $0.created >= oldest || groups.contains($0.group))
+            }, sortBy: [SortDescriptor(\.created, order: .reverse)])
+            for row in try context.fetch(query) {
+                let keys = access.sections(text: row.text, group: row.group, phrase: row.phrase, pinned: row.pinned,
+                                           authorized: row.onKeyboard, privateItem: row.localOnly, kind: row.kind,
+                                           created: row.created, now: now)
+                guard !keys.isEmpty else { continue }
+                entries.append(.init(id: row.id, text: row.text, sections: keys.map(\.rawValue),
+                                     group: keys.contains(.groups) ? row.group : nil,
+                                     recentUntil: keys.contains(.recent) ? row.created.addingTimeInterval(86400) : nil,
+                                     device: id, deviceName: peer.map { $0.name + " · " + $0.shortID }))
+            }
         }
         let snapshot = PhraseSnapshot(version: 2, entries: entries)
         try JSONEncoder().encode(snapshot).write(to: PhraseSnapshot.file(), options: [.atomic, .completeFileProtection])
-    }
-
-    static func change(_ row: Record, in context: ModelContext, _ apply: () -> Void) throws {
-        // A group or recency rule can authorize a row independently of onKeyboard.
-        try invalidateKeyboard()
-        apply()
-        try save(context)
-        try refreshKeyboard(context)
     }
 }
 

@@ -3,7 +3,7 @@ import SwiftUI
 extension View {
     @ViewBuilder func memoGlass() -> some View {
         if #available(iOS 26, *) {
-            glassEffect(.regular, in: Capsule())
+            glassEffect(.regular, in: Capsule()).shadow(color: .black.opacity(0.055), radius: 6, y: 2)
         } else {
             background(.regularMaterial, in: Capsule())
         }
@@ -13,6 +13,7 @@ extension View {
 // Coordinates follow the 200 × 170 vector artwork in the approved design.
 struct FirstRecord: View {
     @AppStorage("settingsAccent") private var accent = MobileAccent.orange
+    @ScaledMetric(relativeTo: .title2) private var headingSize = 23.5
     let paste: () -> Void
     let pair: () -> Void
     var body: some View {
@@ -20,11 +21,11 @@ struct FirstRecord: View {
             ScrollView {
                 VStack(spacing: 0) {
                     artwork.frame(width: 200, height: 170).scaleEffect(0.86)
-                    Text("first.title").font(.title2.bold()).padding(.top, 5)
+                    Text("first.title").font(.system(size: headingSize, weight: .bold)).padding(.top, 5)
                     VStack(spacing: 5) {
                         Text("first.line")
                         Text("first.share")
-                    }.font(.subheadline).foregroundStyle(.secondary)
+                    }.font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
                         .multilineTextAlignment(.center).padding(.top, 13)
                     Button(action: paste) {
                         Label("paste.save", systemImage: "list.clipboard")
@@ -33,8 +34,8 @@ struct FirstRecord: View {
                     }.memoGlass().padding(.top, 28)
                     Button("pair", action: pair).font(.callout.weight(.semibold))
                         .frame(minHeight: 44).padding(.top, 11)
-                }.padding(.horizontal, 20).padding(.bottom, 12)
-                    .frame(maxWidth: .infinity, minHeight: space.size.height)
+                }.padding(.horizontal, 20).padding(.bottom, 48)
+                    .frame(maxWidth: .infinity, minHeight: max(0, space.size.height - space.safeAreaInsets.bottom))
             }.scrollBounceBehavior(.basedOnSize)
         }
     }
