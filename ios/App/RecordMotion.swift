@@ -22,6 +22,8 @@ extension View {
 }
 
 struct RecordCopyButton: View {
+    @AppStorage("settingsAccent") private var accent = MobileAccent.orange
+    @Environment(\.colorScheme) private var scheme
     let copied: Bool
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -30,10 +32,10 @@ struct RecordCopyButton: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(copied ? Color.green.opacity(0.15) : Color(uiColor: .tertiarySystemFill))
+                    .fill(copied ? accent.color.opacity(0.15) : Color(uiColor: .tertiarySystemFill))
                 Image(systemName: copied ? "checkmark" : "square.on.square")
                     .font(.system(size: 16, weight: copied ? .bold : .medium))
-                    .foregroundStyle(copied ? Color.green : Color(uiColor: .secondaryLabel))
+                    .foregroundStyle(copied ? accent.ink(scheme) : Color(uiColor: .secondaryLabel))
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
             }
             .frame(width: 35, height: 35)

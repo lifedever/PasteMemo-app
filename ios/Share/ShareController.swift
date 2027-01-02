@@ -11,9 +11,14 @@ final class ShareController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        view.tintColor = ExtensionPalette.inbox.tint
         let cancel = UIButton(type: .system)
         for (button, title) in [(save,"share.save"),(send,"share.send"),(cancel,"cancel")] {
-            button.setTitle(NSLocalizedString(title, comment: ""), for: .normal)
+            var style = button == save ? UIButton.Configuration.tinted() : .gray()
+            style.cornerStyle = .capsule
+            style.baseForegroundColor = button == save ? view.tintColor : .label
+            style.title = NSLocalizedString(title, comment: "")
+            button.configuration = style
             button.titleLabel?.font = .preferredFont(forTextStyle: .headline)
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         }

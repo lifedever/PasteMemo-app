@@ -45,6 +45,7 @@ final class KeyboardController: UIInputViewController, UITableViewDataSource, UI
             for letter in letters {
                 let key = UIButton(type: .system)
                 key.setTitle(String(letter), for: .normal)
+                key.tintColor = .label
                 key.addAction(UIAction { [weak self] _ in
                     guard let self else { return }
                     if letter == "⌫" { if !query.isEmpty { query.removeLast() } }
@@ -72,6 +73,7 @@ final class KeyboardController: UIInputViewController, UITableViewDataSource, UI
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        view.tintColor = ExtensionPalette.phrases.tint
         refresh()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in

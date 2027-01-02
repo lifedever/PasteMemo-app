@@ -137,9 +137,9 @@ struct PairMac: View {
                             manual = false
                             digits = ""
                             issue = nil
-                        }
+                        }.tint(.primary)
                     } else {
-                        Button("cancel", systemImage: "xmark") { dismiss() }
+                        Button("cancel", systemImage: "xmark") { dismiss() }.tint(.primary)
                     }
                 }
             }
@@ -241,8 +241,8 @@ struct PairMac: View {
                 label("pair.connect", "arrow.right")
             }.disabled(digits.count != 8).memoGlass()
             if DataScannerViewController.isSupported {
-                Button("pair.scan", systemImage: "qrcode.viewfinder") { requestCamera() }
-                    .frame(minHeight: 44)
+                Button { requestCamera() } label: { label("pair.scan", "qrcode.viewfinder") }
+                    .buttonStyle(.plain).background(Color(uiColor: .tertiarySystemFill), in: Capsule())
             }
         }.onAppear { typing = true }
     }

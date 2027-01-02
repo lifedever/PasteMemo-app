@@ -68,7 +68,7 @@ private struct Home: View {
 
     var body: some View {
         navigation
-        .tint(accent.ink(systemScheme))
+        .onChange(of: accent, initial: true) { _, next in ExtensionPalette.publish(next) }
         .sensoryFeedback(.impact(weight: .light), trigger: copyPulse)
         .sensoryFeedback(.selection, trigger: pinPulse)
         .onChange(of: phase, initial: true) { _, current in
@@ -76,8 +76,9 @@ private struct Home: View {
         }
         .onChange(of: tab) { _, _ in settings = false; selectedRow = nil; search = ""; clearFilter(); today = false }
         .sheet(item: $draft) { value in Editor(draft: value, groups: groups, save: save)
+                .tint(accent.ink(systemScheme))
                 .presentationDetents([.height(350), .large]).presentationDragIndicator(.visible) }
-        .sheet(isPresented: $switching) { devicePicker }
+        .sheet(isPresented: $switching) { devicePicker.tint(accent.ink(systemScheme)) }
         .sheet(isPresented: $pairing) { PairMac(link: devices) }
         .onChange(of: devices.selected) {
             selectedRow = nil; settings = false
@@ -120,6 +121,7 @@ private struct Home: View {
         .alert("error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("ok") { error = nil }
         } message: { Text(error ?? "") }
+        .tint(accent.ink(systemScheme))
     }
 
     @ViewBuilder private var navigation: some View {
@@ -271,7 +273,7 @@ private struct Home: View {
                 }.padding(.horizontal, 22)
             }.scrollBounceBehavior(.basedOnSize)
                 .navigationTitle("devices.switch").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("cancel", systemImage: "xmark") { switching = false } }
+                .toolbar { Button("cancel", systemImage: "xmark") { switching = false }.tint(.primary) }
         }.presentationDetents([.height(320 + 76 * CGFloat(min(devices.known.count, 3))), .large])
             .presentationDragIndicator(.visible)
     }
@@ -482,7 +484,7 @@ private struct Home: View {
             .swipeActions(edge: .leading) {
                 Button { changePin(row) } label: {
                     Label(LocalizedStringKey(row.pinned ? "unpin" : "pin"), systemImage: row.pinned ? "pin.slash" : "pin")
-                }.tint(.accentColor)
+                }.tint(accent.color)
             }
             .swipeActions {
                 Button("delete", role: .destructive) {
@@ -637,7 +639,7 @@ private struct Home: View {
             }
             Section {
                 NavigationLink {
-                    MobileAppearance().tint(accent.color)
+                    MobileAppearance().tint(accent.ink(systemScheme))
                 } label: {
                     HStack {
                         Label("appearance", systemImage: "paintpalette")
@@ -662,7 +664,7 @@ private struct Home: View {
                         Text(String(format: String(localized: "records.count"), local.count)).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                NavigationLink { keyboardSettings } label: { Label("keyboard.settings", systemImage: "keyboard") }
+                NavigationLink { keyboardSettings.tint(accent.color) } label: { Label("keyboard.settings", systemImage: "keyboard") }
             } header: { sectionHeading("local") }
                 .listRowBackground(Color(uiColor: .secondarySystemBackground))
             Section {
@@ -679,7 +681,7 @@ private struct Home: View {
                 .listRowBackground(Color(uiColor: .secondarySystemBackground))
             if let inboxIssue { Section("share") { Text(inboxIssue) } }
             if let keyboardIssue { Section("keyboard.settings") { Text(keyboardIssue) } }
-            if inboxIssue != nil || keyboardIssue != nil { Button("retry") { reload() } }
+            if inboxIssue != nil || keyboardIssue != nil { Button("retry") { reload() }.buttonStyle(.bordered).tint(accent.ink(systemScheme)) }
         }.listStyle(.insetGrouped)
             .environment(\.defaultMinListRowHeight, 54)
             .listSectionSpacing(18)
@@ -763,7 +765,7 @@ private struct Editor: View {
                             }.labelStyle(.iconOnly)
                         }
                     }.frame(minHeight: 44)
-                    DisclosureGroup("options") {
+                    DisclosureGroup {
                         Toggle("pin", isOn: $draft.pinned)
                         Toggle("phrase", isOn: $draft.phrase)
                         Toggle("private.item", isOn: $draft.localOnly)
@@ -774,13 +776,13 @@ private struct Editor: View {
                                 Toggle("keyboard.show", isOn: $draft.showInKeyboard)
                             }
                         }
-                    }
+                    } label: { Text("options").foregroundStyle(.primary) }
                 }.padding(.horizontal, 22).padding(.top, 10)
             }
             .navigationTitle(LocalizedStringKey(draft.phrase ? "phrase" : draft.record == nil ? "new.record" : "edit"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("cancel", systemImage: "xmark") { dismiss() }.tint(.primary) }
                 ToolbarItem(placement: .confirmationAction) {
                     if #available(iOS 26, *) {
                         commit.buttonStyle(.glass)

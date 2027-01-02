@@ -55,7 +55,7 @@ targets:
   PasteMemoShare:
     type: app-extension
     platform: iOS
-    sources: [Share, Shared/Inbox.swift]
+    sources: [Share, Shared/Inbox.swift, Shared/Palette.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lifedever.pastememo.ios.share
@@ -83,7 +83,7 @@ targets:
   PasteMemoKeyboard:
     type: app-extension
     platform: iOS
-    sources: [Keyboard, Shared/Phrases.swift]
+    sources: [Keyboard, Shared/Phrases.swift, Shared/Palette.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lifedever.pastememo.ios.keyboard
