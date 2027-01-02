@@ -3,6 +3,18 @@ import SwiftUI
 enum MobileAccent: String, CaseIterable {
     case orange, blue, purple, pink, teal, graphite, nativeClear
 
+    var paper: (Color, Color, Color) {
+        switch self {
+        case .orange: (Color(rgb: 0xffac4d), Color(rgb: 0xf47b33), Color(rgb: 0xe5551b))
+        case .blue: (Color(rgb: 0x77ccff), Color(rgb: 0x3089ef), Color(rgb: 0x135dce))
+        case .purple: (Color(rgb: 0xbf9dfe), Color(rgb: 0x8967e4), Color(rgb: 0x5841c2))
+        case .pink: (Color(rgb: 0xff9e95), Color(rgb: 0xe4587e), Color(rgb: 0xb23161))
+        case .teal: (Color(rgb: 0x63d4bd), Color(rgb: 0x17a494), Color(rgb: 0x08766f))
+        case .graphite: (Color(rgb: 0xa7aeba), Color(rgb: 0x777d8f), Color(rgb: 0x494d5a))
+        case .nativeClear: (Color(rgb: 0xffffff), Color(rgb: 0x999999), Color(rgb: 0x545454))
+        }
+    }
+
     var color: Color {
         switch self {
         case .orange: Color(rgb: 0xf36a25)
@@ -102,13 +114,20 @@ struct MobileAppearance: View {
                 }.padding(10).background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 22))
                 Text("preview").font(.headline).padding(.top, 8)
                 VStack(alignment: .leading, spacing: 14) {
-                    Label("preview.text", systemImage: "pin.fill").foregroundStyle(accent.ink(scheme))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("preview.text")
+                        HStack {
+                            Image(systemName: "pin.fill").foregroundStyle(accent.ink(scheme))
+                            Text("preview.notes").foregroundStyle(.secondary)
+                        }.font(.footnote)
+                    }
                     Divider()
                     HStack {
                         Image(systemName: "folder.fill").font(.largeTitle).foregroundStyle(.blue)
                         VStack(alignment: .leading) {
                             Text("preview.folder")
                             ProgressView(value: 0.625).tint(accent.color)
+                            Text(verbatim: "80 / 128 GB").font(.footnote).foregroundStyle(.secondary)
                         }
                         Image(systemName: "pause.circle").font(.title2).foregroundStyle(accent.ink(scheme))
                     }

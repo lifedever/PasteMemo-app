@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "4"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: 8KAH2JNPQ2
@@ -21,6 +21,14 @@ targets:
   PasteMemo:
     type: application
     platform: iOS
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: Scan the PasteMemo pairing code on your Mac.
+        NSLocalNetworkUsageDescription: Pair with your Mac and transfer files on your local network.
+        NSBonjourServices: [_pastememo._tcp]
     sources: [App, Shared, ../Sources/Paired, ../Sources/Engine/SensitiveDetector.swift, ../Sources/Engine/VerificationCodeExtractor.swift]
     settings:
       base:
